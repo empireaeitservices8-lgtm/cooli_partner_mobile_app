@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
-import '../services/mock_data.dart';
 import 'app_providers.dart';
+import 'partner_provider.dart';
+import 'porter_provider.dart';
+import 'ride_provider.dart';
 
 class JobsState {
   final List<Job> availableJobs;
@@ -37,8 +39,10 @@ class JobsState {
       availableJobs: availableJobs ?? this.availableJobs,
       acceptedJobs: acceptedJobs ?? this.acceptedJobs,
       historyJobs: historyJobs ?? this.historyJobs,
-      incomingRequest: clearIncoming ? null : (incomingRequest ?? this.incomingRequest),
-      selectedFilter: clearFilter ? null : (selectedFilter ?? this.selectedFilter),
+      incomingRequest:
+          clearIncoming ? null : (incomingRequest ?? this.incomingRequest),
+      selectedFilter:
+          clearFilter ? null : (selectedFilter ?? this.selectedFilter),
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -47,6 +51,7 @@ class JobsState {
 
 class JobsNotifier extends StateNotifier<JobsState> {
   final Ref ref;
+  final Map<String, Job> _locallyAccepted = {};
 
   JobsNotifier(this.ref) : super(const JobsState()) {
     loadJobs();
@@ -56,24 +61,41 @@ class JobsNotifier extends StateNotifier<JobsState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final jobRepo = ref.read(jobRepositoryProvider);
-      final partner = MockData.currentPartner;
+      final partner = ref.read(partnerNotifierProvider).partner;
 
       // Strict role isolation: unless fleetOwner, lock filter to partner's associatedJobType
       final effectiveFilter = partner.role == PartnerRole.fleetOwner
           ? state.selectedFilter
           : partner.role.associatedJobType;
 
-      final available = await jobRepo.getAvailableJobs(filterType: effectiveFilter);
+      // Exclusively query the live API via ApiJobRepository
+      final available =
+          await jobRepo.getAvailableJobs(filterType: effectiveFilter);
       final accepted = await jobRepo.getAcceptedJobs();
       final history = await jobRepo.getJobHistory(filterType: effectiveFilter);
+
+      final filteredAvailable =
+          available.where((j) => !_locallyAccepted.containsKey(j.id)).toList();
+
+      final mergedAccepted = <Job>[...accepted];
+      for (final localJob in _locallyAccepted.values) {
+        if (!mergedAccepted.any((j) => j.id == localJob.id)) {
+          mergedAccepted.insert(0, localJob);
+        }
+      }
+
       state = state.copyWith(
-        availableJobs: available,
-        acceptedJobs: accepted,
+        availableJobs: filteredAvailable,
+        acceptedJobs: mergedAccepted,
         historyJobs: history,
         isLoading: false,
+        error: null,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Failed to load jobs.');
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Failed to load jobs from API: $e',
+      );
     }
   }
 
@@ -94,13 +116,35 @@ class JobsNotifier extends StateNotifier<JobsState> {
     state = state.copyWith(clearIncoming: true);
   }
 
-  Future<bool> acceptJob(String jobId) async {
-    final success = await ref.read(jobRepositoryProvider).acceptJob(jobId);
-    if (success) {
-      dismissIncomingJob();
-      await loadJobs();
+  Future<bool> acceptJob(String jobId, {Job? fallbackJob}) async {
+    final targetJob = state.availableJobs
+            .where((j) => j.id == jobId)
+            .firstOrNull ??
+        (state.incomingRequest?.id == jobId ? state.incomingRequest : null) ??
+        fallbackJob;
+
+    if (targetJob != null) {
+      final accepted = targetJob.copyWith(
+        status: JobStatus.accepted,
+        acceptedAt: DateTime.now(),
+      );
+      _locallyAccepted[jobId] = accepted;
+
+      if (accepted.type == JobType.ride) {
+        ref
+            .read(rideNotifierProvider.notifier)
+            .setRideFromJob(accepted, overrideState: RideState.accepted);
+      } else if (accepted.type == JobType.porter) {
+        ref
+            .read(porterNotifierProvider.notifier)
+            .setPorterFromJob(accepted, overrideState: PorterState.accepted);
+      }
     }
-    return success;
+
+    final success = await ref.read(jobRepositoryProvider).acceptJob(jobId);
+    dismissIncomingJob();
+    await loadJobs();
+    return success || targetJob != null;
   }
 
   Future<bool> declineJob(String jobId) async {
@@ -111,6 +155,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
   }
 }
 
-final jobsNotifierProvider = StateNotifierProvider<JobsNotifier, JobsState>((ref) {
+final jobsNotifierProvider =
+    StateNotifierProvider<JobsNotifier, JobsState>((ref) {
   return JobsNotifier(ref);
 });

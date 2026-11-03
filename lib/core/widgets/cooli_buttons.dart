@@ -13,6 +13,7 @@ class CooliPrimaryButton extends StatelessWidget {
   final Color? textColor;
   final double height;
   final double? width;
+  final EdgeInsetsGeometry? padding;
 
   const CooliPrimaryButton({
     super.key,
@@ -24,6 +25,7 @@ class CooliPrimaryButton extends StatelessWidget {
     this.textColor,
     this.height = 54.0,
     this.width,
+    this.padding,
   });
 
   @override
@@ -38,30 +40,33 @@ class CooliPrimaryButton extends StatelessWidget {
           foregroundColor: textColor ?? Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: AppSpacing.buttonRadius),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: padding ?? const EdgeInsets.symmetric(horizontal: 16),
         ),
         child: isLoading
             ? const SizedBox(
-                height: 24,
-                width: 24,
+                height: 20,
+                width: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                 ),
               )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 20, color: textColor ?? Colors.white),
-                    const SizedBox(width: 8),
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 18, color: textColor ?? Colors.white),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      label,
+                      style: AppTextStyles.button.copyWith(color: textColor ?? Colors.white),
+                    ),
                   ],
-                  Text(
-                    label,
-                    style: AppTextStyles.button.copyWith(color: textColor ?? Colors.white),
-                  ),
-                ],
+                ),
               ),
       ),
     );
@@ -73,20 +78,24 @@ class CooliSecondaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  final bool isLoading;
   final double height;
   final double? width;
   final Color? borderColor;
   final Color? textColor;
+  final EdgeInsetsGeometry? padding;
 
   const CooliSecondaryButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.icon,
+    this.isLoading = false,
     this.height = 54.0,
     this.width,
     this.borderColor,
     this.textColor,
+    this.padding,
   });
 
   @override
@@ -96,27 +105,40 @@ class CooliSecondaryButton extends StatelessWidget {
       width: width ?? double.infinity,
       height: height,
       child: OutlinedButton(
-        onPressed: onPressed,
+        onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
           side: BorderSide(color: borderColor ?? AppColors.cardBorder, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: AppSpacing.buttonRadius),
           backgroundColor: Colors.white,
           foregroundColor: color,
+          padding: padding ?? const EdgeInsets.symmetric(horizontal: 14),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 20, color: color),
-              const SizedBox(width: 8),
-            ],
-            Text(
-              label,
-              style: AppTextStyles.button.copyWith(color: color),
-            ),
-          ],
-        ),
+        child: isLoading
+            ? SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              )
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 18, color: color),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      label,
+                      style: AppTextStyles.button.copyWith(color: color),
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -152,16 +174,19 @@ class CooliDangerButton extends StatelessWidget {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: AppSpacing.buttonRadius),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 20, color: Colors.white),
-              const SizedBox(width: 8),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 20, color: Colors.white),
+                const SizedBox(width: 8),
+              ],
+              Text(label, style: AppTextStyles.button),
             ],
-            Text(label, style: AppTextStyles.button),
-          ],
+          ),
         ),
       ),
     );
@@ -203,16 +228,19 @@ class CooliGradientButton extends StatelessWidget {
           onTap: onPressed,
           borderRadius: AppSpacing.buttonRadius,
           child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 22, color: Colors.white),
-                  const SizedBox(width: 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 22, color: Colors.white),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(label, style: AppTextStyles.button),
                 ],
-                Text(label, style: AppTextStyles.button),
-              ],
+              ),
             ),
           ),
         ),

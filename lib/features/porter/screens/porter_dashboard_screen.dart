@@ -16,7 +16,9 @@ import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
 class PorterDashboardScreen extends ConsumerStatefulWidget {
-  const PorterDashboardScreen({super.key});
+  final Job? initialJob;
+
+  const PorterDashboardScreen({super.key, this.initialJob});
 
   @override
   ConsumerState<PorterDashboardScreen> createState() =>
@@ -25,6 +27,22 @@ class PorterDashboardScreen extends ConsumerStatefulWidget {
 
 class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
   final TextEditingController _pinController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialJob != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = ref.read(porterNotifierProvider).job;
+        if (current == null || current.id != widget.initialJob!.id) {
+          ref
+              .read(porterNotifierProvider.notifier)
+              .setPorterFromJob(widget.initialJob!);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -77,9 +95,9 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                   .verifyDropPin(_pinController.text.trim());
               if (success && mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text(
-                        'Delivery confirmed! ₹850 credited to your account.'),
+                        'Delivery confirmed! ₹${job.netEarnings.toStringAsFixed(0)} credited to your account.'),
                     backgroundColor: AppColors.success,
                   ),
                 );
@@ -213,30 +231,38 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          RealCargoImage(
-                              materialName: job.goodsType,
-                              width: 56,
-                              height: 56),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                job.goodsType,
-                                style: AppTextStyles.titleMedium.copyWith(
-                                    fontWeight: FontWeight.w800, fontSize: 16),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            RealCargoImage(
+                                materialName: job.goodsType,
+                                width: 56,
+                                height: 56),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    job.goodsType,
+                                    style: AppTextStyles.titleMedium.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${job.weightKg.toInt()} kg · ${job.packageCount} Packages',
+                                    style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.textSecondary),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                '${job.weightKg.toInt()} kg · ${job.packageCount} Packages',
-                                style: AppTextStyles.caption
-                                    .copyWith(color: AppColors.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '₹${job.netEarnings.toStringAsFixed(0)}',
                         style: AppTextStyles.priceLarge.copyWith(
@@ -268,8 +294,10 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                           const Icon(Icons.handshake_outlined,
                               size: 16, color: AppColors.textSecondary),
                           const SizedBox(width: 8),
-                          Text(job.loadingHelpRequired!,
-                              style: AppTextStyles.caption),
+                          Expanded(
+                            child: Text(job.loadingHelpRequired!,
+                                style: AppTextStyles.caption),
+                          ),
                         ],
                       ),
                     ),

@@ -19,6 +19,41 @@ import '../../../providers/providers.dart';
 class DriverHomeScreen extends ConsumerWidget {
   const DriverHomeScreen({super.key});
 
+  void _openJobInsidePage(
+    BuildContext context,
+    WidgetRef ref,
+    Job job, {
+    bool isAccepted = false,
+  }) {
+    final effectiveJob = isAccepted
+        ? job.copyWith(
+            status: JobStatus.accepted,
+            acceptedAt: job.acceptedAt ?? DateTime.now(),
+          )
+        : job;
+
+    if (effectiveJob.type == JobType.ride) {
+      ref.read(rideNotifierProvider.notifier).setRideFromJob(
+            effectiveJob,
+            overrideState: isAccepted ? RideState.accepted : null,
+          );
+      context.push('/ride/active', extra: effectiveJob);
+    } else if (effectiveJob.type == JobType.porter) {
+      ref.read(porterNotifierProvider.notifier).setPorterFromJob(
+            effectiveJob,
+            overrideState: isAccepted ? PorterState.accepted : null,
+          );
+      context.push('/porter', extra: effectiveJob);
+    } else {
+      context.push(
+        '/truck/details',
+        extra: effectiveJob.toTruckLoad(
+          overrideStatus: isAccepted ? TruckLoadStatus.booked : null,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final partnerState = ref.watch(partnerNotifierProvider);
@@ -50,15 +85,19 @@ class DriverHomeScreen extends ConsumerWidget {
             children: [
               // Multi-User Persona Switcher Banner (4 Users in 1 App)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
                 child: GestureDetector(
                   onTap: () => showPartnerSwitcherModal(context, ref),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _getRoleColor(partner.role).withOpacity(0.3), width: 1.2),
+                      border: Border.all(
+                          color: _getRoleColor(partner.role).withOpacity(0.3),
+                          width: 1.2),
                       boxShadow: [
                         BoxShadow(
                           color: _getRoleColor(partner.role).withOpacity(0.06),
@@ -72,10 +111,12 @@ class DriverHomeScreen extends ConsumerWidget {
                         Container(
                           padding: const EdgeInsets.all(7),
                           decoration: BoxDecoration(
-                            color: _getRoleColor(partner.role).withOpacity(0.12),
+                            color:
+                                _getRoleColor(partner.role).withOpacity(0.12),
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(_getRoleIcon(partner.role), color: _getRoleColor(partner.role), size: 18),
+                          child: Icon(_getRoleIcon(partner.role),
+                              color: _getRoleColor(partner.role), size: 18),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -86,27 +127,37 @@ class DriverHomeScreen extends ConsumerWidget {
                                 children: [
                                   Text(
                                     'REGISTERED: ${partner.role.title.toUpperCase()}',
-                                    style: AppTextStyles.captionBold.copyWith(color: _getRoleColor(partner.role), fontSize: 13),
+                                    style: AppTextStyles.captionBold.copyWith(
+                                        color: _getRoleColor(partner.role),
+                                        fontSize: 13),
                                   ),
                                   const SizedBox(width: 6),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 1.5),
                                     decoration: BoxDecoration(
                                       color: AppColors.surfaceMuted,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
-                                    child: const Text('4 ROLES IN 1 APP', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
+                                    child: const Text('4 ROLES IN 1 APP',
+                                        style: TextStyle(
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.textSecondary)),
                                   ),
                                 ],
                               ),
                               Text(
                                 'Logged in as ${partner.name} • Tap to switch persona',
-                                style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 11),
+                                style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 11),
                               ),
                             ],
                           ),
                         ),
-                        const Icon(Icons.swap_horiz_rounded, color: AppColors.textTertiary, size: 20),
+                        const Icon(Icons.swap_horiz_rounded,
+                            color: AppColors.textTertiary, size: 20),
                       ],
                     ),
                   ),
@@ -116,17 +167,20 @@ class DriverHomeScreen extends ConsumerWidget {
               // Pending Verification Warning Alert Banner (if applicable)
               if (partner.status == PartnerStatus.pendingVerification)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0, vertical: 4.0),
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFFFBEB),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFF59E0B), width: 1.2),
+                      border: Border.all(
+                          color: const Color(0xFFF59E0B), width: 1.2),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 24),
+                        const Icon(Icons.warning_amber_rounded,
+                            color: Color(0xFFD97706), size: 24),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -134,26 +188,36 @@ class DriverHomeScreen extends ConsumerWidget {
                             children: [
                               const Text(
                                 'Account Verification Pending',
-                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: Color(0xFF92400E)),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                    color: Color(0xFF92400E)),
                               ),
                               Text(
                                 'Your documents are currently under review. Online bookings are locked until approval.',
-                                style: AppTextStyles.caption.copyWith(color: const Color(0xFFB45309), fontSize: 11),
+                                style: AppTextStyles.caption.copyWith(
+                                    color: const Color(0xFFB45309),
+                                    fontSize: 11),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(width: 6),
                         ElevatedButton(
-                          onPressed: () => context.push('/verification-status', extra: partner.phone),
+                          onPressed: () => context.push('/verification-status',
+                              extra: partner.phone),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFFD97706),
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
                             minimumSize: Size.zero,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
                           ),
-                          child: const Text('STATUS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                          child: const Text('STATUS',
+                              style: TextStyle(
+                                  fontSize: 10.5, fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
@@ -170,12 +234,15 @@ class DriverHomeScreen extends ConsumerWidget {
                     if (partner.status != PartnerStatus.active) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: const Text('Cannot go online: Account verification is pending review.'),
+                          content: const Text(
+                              'Cannot go online: Account verification is pending review.'),
                           backgroundColor: const Color(0xFFD97706),
                           action: SnackBarAction(
                             label: 'VIEW STATUS',
                             textColor: Colors.white,
-                            onPressed: () => context.push('/verification-status', extra: partner.phone),
+                            onPressed: () => context.push(
+                                '/verification-status',
+                                extra: partner.phone),
                           ),
                         ),
                       );
@@ -190,7 +257,8 @@ class DriverHomeScreen extends ConsumerWidget {
 
               // Role Authorization Card (Single-Role Mode) or Work Mode Selector (Fleet Owner)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
                 child: partner.role == PartnerRole.fleetOwner
                     ? WorkModeSelector(
                         selected: partner.workPreference,
@@ -199,10 +267,18 @@ class DriverHomeScreen extends ConsumerWidget {
                               .read(partnerNotifierProvider.notifier)
                               .setWorkPreference(pref);
                           JobType? filter;
-                          if (pref == WorkPreference.rides) filter = JobType.ride;
-                          if (pref == WorkPreference.porter) filter = JobType.porter;
-                          if (pref == WorkPreference.truck) filter = JobType.truck;
-                          ref.read(jobsNotifierProvider.notifier).setFilter(filter);
+                          if (pref == WorkPreference.rides) {
+                            filter = JobType.ride;
+                          }
+                          if (pref == WorkPreference.porter) {
+                            filter = JobType.porter;
+                          }
+                          if (pref == WorkPreference.truck) {
+                            filter = JobType.truck;
+                          }
+                          ref
+                              .read(jobsNotifierProvider.notifier)
+                              .setFilter(filter);
                         },
                       )
                     : Container(
@@ -211,7 +287,8 @@ class DriverHomeScreen extends ConsumerWidget {
                           color: _getRoleColor(partner.role).withOpacity(0.06),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: _getRoleColor(partner.role).withOpacity(0.25),
+                            color:
+                                _getRoleColor(partner.role).withOpacity(0.25),
                             width: 1.2,
                           ),
                         ),
@@ -222,9 +299,12 @@ class DriverHomeScreen extends ConsumerWidget {
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: _getRoleColor(partner.role).withOpacity(0.2)),
+                                border: Border.all(
+                                    color: _getRoleColor(partner.role)
+                                        .withOpacity(0.2)),
                               ),
-                              child: Icon(_getRoleIcon(partner.role), color: _getRoleColor(partner.role), size: 22),
+                              child: Icon(_getRoleIcon(partner.role),
+                                  color: _getRoleColor(partner.role), size: 22),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -235,21 +315,33 @@ class DriverHomeScreen extends ConsumerWidget {
                                     children: [
                                       Text(
                                         partner.role.defaultVehicle,
-                                        style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 13),
+                                        style: AppTextStyles.bodyMedium
+                                            .copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 13),
                                       ),
                                       const Spacer(),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: AppColors.success.withOpacity(0.12),
-                                          borderRadius: BorderRadius.circular(6),
+                                          color: AppColors.success
+                                              .withOpacity(0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
                                         ),
                                         child: const Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Icon(Icons.check_circle_rounded, size: 10, color: AppColors.success),
+                                            Icon(Icons.check_circle_rounded,
+                                                size: 10,
+                                                color: AppColors.success),
                                             SizedBox(width: 3),
-                                            Text('ACTIVE', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: AppColors.success)),
+                                            Text('ACTIVE',
+                                                style: TextStyle(
+                                                    fontSize: 8.5,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: AppColors.success)),
                                           ],
                                         ),
                                       ),
@@ -258,7 +350,9 @@ class DriverHomeScreen extends ConsumerWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     partner.role.description,
-                                    style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 11),
+                                    style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 11),
                                   ),
                                 ],
                               ),
@@ -372,39 +466,59 @@ class DriverHomeScreen extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Available ${partner.role.title} Jobs (${filteredJobs.length})',
-                            style: AppTextStyles.titleMedium
-                                .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
+                          Row(
+                            children: [
+                              Text(
+                                'Available ${partner.role.title} Jobs (${filteredJobs.length})',
+                                style: AppTextStyles.titleMedium.copyWith(
+                                    fontWeight: FontWeight.w800, fontSize: 16),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
                           ),
-                          // Incoming Request Demo Simulator Button
-                          ActionChip(
-                            avatar: const Icon(Icons.ring_volume_rounded,
-                                size: 14, color: Colors.white),
-                            label: const Text('Simulate Incoming'),
-                            backgroundColor: _getRoleColor(partner.role),
-                            labelStyle: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold),
-                            onPressed: () {
-                              if (filteredJobs.isNotEmpty) {
-                                ref
+                          Row(
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.refresh_rounded,
+                                    size: 20, color: AppColors.primaryBlue),
+                                tooltip: 'Refresh Live API',
+                                onPressed: () => ref
                                     .read(jobsNotifierProvider.notifier)
-                                    .triggerIncomingJob(filteredJobs.first);
-                                context.push('/jobs/request');
-                              } else if (jobsState.availableJobs.isNotEmpty) {
-                                ref
-                                    .read(jobsNotifierProvider.notifier)
-                                    .triggerIncomingJob(jobsState.availableJobs.first);
-                                context.push('/jobs/request');
-                              }
-                            },
+                                    .loadJobs(),
+                              ),
+                              if (filteredJobs.isNotEmpty ||
+                                  jobsState.availableJobs.isNotEmpty)
+                                ActionChip(
+                                  avatar: const Icon(Icons.ring_volume_rounded,
+                                      size: 14, color: Colors.white),
+                                  label: const Text('Incoming'),
+                                  backgroundColor: _getRoleColor(partner.role),
+                                  labelStyle: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold),
+                                  onPressed: () {
+                                    if (filteredJobs.isNotEmpty) {
+                                      ref
+                                          .read(jobsNotifierProvider.notifier)
+                                          .triggerIncomingJob(
+                                              filteredJobs.first);
+                                      context.push('/jobs/request');
+                                    } else if (jobsState
+                                        .availableJobs.isNotEmpty) {
+                                      ref
+                                          .read(jobsNotifierProvider.notifier)
+                                          .triggerIncomingJob(
+                                              jobsState.availableJobs.first);
+                                      context.push('/jobs/request');
+                                    }
+                                  },
+                                ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-
                     if (!isOnline)
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -425,7 +539,8 @@ class DriverHomeScreen extends ConsumerWidget {
                               Text(
                                 "Turn on your online status to receive instant ${partner.role.title.toLowerCase()} assignments.",
                                 style: AppTextStyles.bodyMedium.copyWith(
-                                    color: AppColors.textSecondary, fontSize: 13),
+                                    color: AppColors.textSecondary,
+                                    fontSize: 13),
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 16),
@@ -447,15 +562,22 @@ class DriverHomeScreen extends ConsumerWidget {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 40),
                         child: LoadingState(
-                            message: 'Scanning available assignments around you...'),
+                            message:
+                                'Scanning available assignments around you...'),
                       )
                     else if (filteredJobs.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16.0, vertical: 16.0),
-                        child: EmptyState.noJobs(
-                          onGoOnline: () =>
-                              ref.read(jobsNotifierProvider.notifier).loadJobs(),
+                        child: EmptyState(
+                          icon: Icons.search_off_rounded,
+                          title: 'No Available ${partner.role.title} Jobs',
+                          message:
+                              'Currently 0 pending requests matching your ${partner.role.title} role from COOLI API.',
+                          actionLabel: 'Refresh Live API',
+                          onAction: () => ref
+                              .read(jobsNotifierProvider.notifier)
+                              .loadJobs(),
                         ),
                       )
                     else
@@ -465,36 +587,72 @@ class DriverHomeScreen extends ConsumerWidget {
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: filteredJobs.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
                           itemBuilder: (context, index) {
                             final job = filteredJobs[index];
                             return CooliJobCard(
                               job: job,
+                              onTap: () => _openJobInsidePage(
+                                context,
+                                ref,
+                                job,
+                                isAccepted: false,
+                              ),
                               onAccept: () async {
+                                final acceptedJob = job.copyWith(
+                                  status: JobStatus.accepted,
+                                  acceptedAt: DateTime.now(),
+                                );
+                                if (job.type == JobType.ride) {
+                                  ref
+                                      .read(rideNotifierProvider.notifier)
+                                      .setRideFromJob(
+                                        acceptedJob,
+                                        overrideState: RideState.accepted,
+                                      );
+                                } else if (job.type == JobType.porter) {
+                                  ref
+                                      .read(porterNotifierProvider.notifier)
+                                      .setPorterFromJob(
+                                        acceptedJob,
+                                        overrideState: PorterState.accepted,
+                                      );
+                                }
+
                                 await ref
                                     .read(jobsNotifierProvider.notifier)
-                                    .acceptJob(job.id);
+                                    .acceptJob(job.id, fallbackJob: job);
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                          'Accepted ${job.typeLabel} assignment!'),
+                                          'Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!'),
                                       backgroundColor: AppColors.success,
                                     ),
                                   );
-                                  if (job.type == JobType.ride) {
-                                    context.push('/ride/active');
-                                  } else if (job.type == JobType.porter) {
-                                    context.push('/porter');
-                                  } else {
-                                    context.push('/truck');
-                                  }
+                                  _openJobInsidePage(
+                                    context,
+                                    ref,
+                                    acceptedJob,
+                                    isAccepted: true,
+                                  );
                                 }
                               },
-                              onDecline: () {
-                                ref
+                              onDecline: () async {
+                                await ref
                                     .read(jobsNotifierProvider.notifier)
                                     .declineJob(job.id);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          'Declined ${job.typeLabel} assignment'),
+                                      duration: const Duration(seconds: 2),
+                                      backgroundColor: AppColors.textPrimary,
+                                    ),
+                                  );
+                                }
                               },
                             );
                           },

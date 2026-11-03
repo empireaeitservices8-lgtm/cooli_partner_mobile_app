@@ -51,9 +51,13 @@ class VehiclesListScreen extends ConsumerWidget {
     }
 
     return AppScaffold(
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-        child: Column(
+      body: RefreshIndicator(
+        onRefresh: () =>
+            ref.read(vehicleNotifierProvider.notifier).loadVehicles(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -141,6 +145,7 @@ class VehiclesListScreen extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

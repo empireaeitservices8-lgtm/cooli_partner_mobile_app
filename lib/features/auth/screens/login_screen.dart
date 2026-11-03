@@ -45,6 +45,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final success = await ref.read(authNotifierProvider.notifier).sendOtp(formatted);
     if (success && mounted) {
       context.push('/otp', extra: formatted);
+    } else if (mounted) {
+      setState(() {
+        _errorText = ref.read(authNotifierProvider).errorMessage ??
+            'Failed to send OTP. Please check your phone number and try again.';
+      });
     }
   }
 

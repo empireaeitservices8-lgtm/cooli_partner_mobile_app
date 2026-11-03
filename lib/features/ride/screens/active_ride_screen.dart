@@ -12,7 +12,9 @@ import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
 class ActiveRideScreen extends ConsumerStatefulWidget {
-  const ActiveRideScreen({super.key});
+  final Job? initialJob;
+
+  const ActiveRideScreen({super.key, this.initialJob});
 
   @override
   ConsumerState<ActiveRideScreen> createState() => _ActiveRideScreenState();
@@ -20,6 +22,22 @@ class ActiveRideScreen extends ConsumerStatefulWidget {
 
 class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   final TextEditingController _otpController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialJob != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = ref.read(rideNotifierProvider).ride;
+        if (current == null || current.id != widget.initialJob!.id) {
+          ref
+              .read(rideNotifierProvider.notifier)
+              .setRideFromJob(widget.initialJob!);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {

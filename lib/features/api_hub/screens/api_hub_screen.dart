@@ -386,7 +386,7 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
         _buildSectionHeader('4. Bookings & Trips', Icons.location_on_rounded),
         _buildActionCard(
           title: 'Pending Booking Requests',
-          endpoint: 'GET /api/bookings/pending_requests/',
+          endpoint: 'GET /api/bookings',
           description: 'Checks for new incoming rides & delivery dispatches',
           color: const Color(0xFF10B981),
           onExecute: () {

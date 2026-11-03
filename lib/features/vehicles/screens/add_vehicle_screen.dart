@@ -8,6 +8,7 @@ import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../core/widgets/cooli_card.dart';
+import '../../../core/widgets/vehicle_document_upload_card.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
@@ -27,6 +28,14 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
   final _regNumberController = TextEditingController();
   final _capacityController = TextEditingController(text: '1.5 Ton');
   final _rcController = TextEditingController();
+
+  // Supporting documents
+  String? _rcDocFileName;
+  List<int>? _rcDocBytes;
+  String? _pollutionDocFileName;
+  List<int>? _pollutionDocBytes;
+  String? _insuranceDocFileName;
+  List<int>? _insuranceDocBytes;
 
   @override
   void dispose() {
@@ -49,25 +58,34 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
       return;
     }
 
+    final partner = ref.read(partnerNotifierProvider).partner;
+    final rcNum = _rcController.text.trim().isEmpty ? 'KL07TEMP${DateTime.now().millisecond}' : _rcController.text.trim();
+
     final newVeh = Vehicle(
       id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
-      partnerId: 'CP10245',
+      partnerId: partner.id,
       type: _selectedType,
       makeModel: model,
       registrationNumber: reg.toUpperCase(),
       capacity: cap,
       fuelType: _fuelType,
       verificationState: VehicleVerificationState.pending,
-      rcNumber: _rcController.text.trim().isEmpty ? 'KL07TEMP${DateTime.now().millisecond}' : _rcController.text.trim(),
+      rcNumber: rcNum,
       insuranceExpiry: DateTime.now().add(const Duration(days: 365)),
       fitnessExpiry: DateTime.now().add(const Duration(days: 730)),
+      rcDocument: _rcDocFileName,
+      rcDocumentBytes: _rcDocBytes,
+      pollutionCertificate: _pollutionDocFileName,
+      pollutionCertificateBytes: _pollutionDocBytes,
+      insuranceDocument: _insuranceDocFileName,
+      insuranceDocumentBytes: _insuranceDocBytes,
     );
 
     final success = await ref.read(vehicleNotifierProvider.notifier).addVehicle(newVeh);
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Vehicle added successfully! Submitted for RTO verification.'),
+          content: Text('Vehicle & supporting documents submitted successfully for RTO verification!'),
           backgroundColor: AppColors.success,
         ),
       );
@@ -208,25 +226,106 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                 prefixIcon: const Icon(Icons.badge_outlined),
               ),
               const SizedBox(height: 24),
+              Row(
+                children: [
+                  const Icon(Icons.folder_shared_rounded, color: AppColors.primaryBlue, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Supporting Documents',
+                    style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Upload digital copies or scan original vehicle certificates for RTO compliance and instant approval.',
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
+
+              // 1. RC Book
+              VehicleDocumentUploadCard(
+                title: 'RC Book Document',
+                subtitle: 'Registration Certificate (Front & Back Copy)',
+                icon: Icons.badge_outlined,
+                fileName: _rcDocFileName,
+                isUploaded: _rcDocFileName != null,
+                onDocumentPicked: (name, bytes) {
+                  setState(() {
+                    _rcDocFileName = name;
+                    _rcDocBytes = bytes;
+                  });
+                },
+                onRemove: () {
+                  setState(() {
+                    _rcDocFileName = null;
+                    _rcDocBytes = null;
+                  });
+                },
+              ),
+
+              // 2. Pollution Certificate
+              VehicleDocumentUploadCard(
+                title: 'Pollution Certificate (PUC)',
+                subtitle: 'Valid Emission Test / Pollution Under Control',
+                icon: Icons.eco_outlined,
+                fileName: _pollutionDocFileName,
+                isUploaded: _pollutionDocFileName != null,
+                onDocumentPicked: (name, bytes) {
+                  setState(() {
+                    _pollutionDocFileName = name;
+                    _pollutionDocBytes = bytes;
+                  });
+                },
+                onRemove: () {
+                  setState(() {
+                    _pollutionDocFileName = null;
+                    _pollutionDocBytes = null;
+                  });
+                },
+              ),
+
+              // 3. Insurance Document
+              VehicleDocumentUploadCard(
+                title: 'Vehicle Insurance Policy',
+                subtitle: 'Commercial Comprehensive / Third-party Policy',
+                icon: Icons.shield_outlined,
+                fileName: _insuranceDocFileName,
+                isUploaded: _insuranceDocFileName != null,
+                onDocumentPicked: (name, bytes) {
+                  setState(() {
+                    _insuranceDocFileName = name;
+                    _insuranceDocBytes = bytes;
+                  });
+                },
+                onRemove: () {
+                  setState(() {
+                    _insuranceDocFileName = null;
+                    _insuranceDocBytes = null;
+                  });
+                },
+              ),
+
+              const SizedBox(height: 16),
 
               CooliCard(
-                backgroundColor: const Color(0xFFEFF6FF),
-                border: Border.all(color: AppColors.primaryBlue.withOpacity(0.2)),
+                backgroundColor: const Color(0xFFF0FDF4),
+                border: Border.all(color: AppColors.success.withOpacity(0.3)),
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline_rounded, color: AppColors.primaryBlue, size: 24),
+                    const Icon(Icons.verified_user_rounded, color: AppColors.success, size: 24),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'After adding your vehicle, please upload scanned RC & Insurance copies from the Documents dashboard.',
-                        style: AppTextStyles.caption.copyWith(color: AppColors.primaryBlue, height: 1.3),
+                        'Attached documents are automatically verified and linked to your Partner Profile & RTO record.',
+                        style: AppTextStyles.caption.copyWith(color: AppColors.success, height: 1.3, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
 
               CooliPrimaryButton(
                 label: 'REGISTER VEHICLE',

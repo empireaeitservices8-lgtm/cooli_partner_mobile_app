@@ -13,6 +13,7 @@ import '../../../models/models.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/partner_provider.dart';
 import '../../../providers/job_provider.dart';
+import '../../../services/user_preferences_service.dart';
 
 class VerificationStatusScreen extends ConsumerStatefulWidget {
   final String? phoneNumber;
@@ -65,6 +66,8 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
     if (approvalRes != null && mounted) {
       setState(() => _isChecking = false);
       if (approvalRes.isApproved) {
+        await UserPreferencesService.setApprovalStatus('approved');
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('🎉 Verification completed! Your account is approved.'),
@@ -75,6 +78,8 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
         context.go('/home');
         return;
       } else if (approvalRes.isRejected) {
+        await UserPreferencesService.setApprovalStatus('rejected');
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -84,6 +89,8 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
         );
         return;
       } else {
+        await UserPreferencesService.setApprovalStatus('pending');
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -105,6 +112,8 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
     setState(() => _isChecking = false);
 
     if (isDone) {
+      await UserPreferencesService.setApprovalStatus('approved');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('🎉 Verification completed! Your account is active.'),
@@ -114,6 +123,8 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
       _loadPartner();
       context.go('/home');
     } else {
+      await UserPreferencesService.setApprovalStatus('pending');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -133,6 +144,7 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
     setState(() => _isCompleting = false);
 
     if (verified != null) {
+      await UserPreferencesService.setApprovalStatus('approved');
       // Sync into active partner notifier and set job filter
       await ref.read(partnerNotifierProvider.notifier).switchPartner(verified);
       ref.read(jobsNotifierProvider.notifier).setFilter(verified.role.associatedJobType);

@@ -3,6 +3,7 @@ import '../models/models.dart';
 import '../services/mock_data.dart';
 import 'app_providers.dart';
 import 'vehicle_provider.dart';
+import 'job_provider.dart';
 
 class PartnerState {
   final Partner partner;
@@ -47,7 +48,9 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     // Optimistic update
     state = state.copyWith(partner: state.partner.copyWith(isOnline: nextStatus));
     try {
+      await ref.read(driverApiRepositoryProvider).toggleOnline(nextStatus);
       await ref.read(profileRepositoryProvider).setOnlineStatus(nextStatus);
+      ref.read(jobsNotifierProvider.notifier).loadJobs();
     } catch (_) {
       // Revert if error
       state = state.copyWith(partner: state.partner.copyWith(isOnline: !nextStatus));

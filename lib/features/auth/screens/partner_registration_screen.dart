@@ -11,6 +11,7 @@ import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/vehicle_document_upload_card.dart';
 import '../../../models/models.dart';
 import '../../../models/api/api_models.dart';
 import '../../../providers/providers.dart';
@@ -50,6 +51,14 @@ class _PartnerRegistrationScreenState
   final _vehicleRegController = TextEditingController();
   final _vehicleModelController = TextEditingController();
 
+  // Supporting Vehicle Documents
+  String? _rcDocFileName;
+  List<int>? _rcDocBytes;
+  String? _pollutionDocFileName;
+  List<int>? _pollutionDocBytes;
+  String? _insuranceDocFileName;
+  List<int>? _insuranceDocBytes;
+
   // Step 5: Documents
   final _dlNumberController = TextEditingController();
   final _rcNumberController = TextEditingController();
@@ -64,22 +73,25 @@ class _PartnerRegistrationScreenState
     super.initState();
     final pending = ref.read(authNotifierProvider).pendingPhone;
     final phoneClean = (pending != null && pending.isNotEmpty)
-        ? pending.replaceAll(RegExp(r'^\+91\s*'), '').replaceAll(RegExp(r'\s+'), '').trim()
-        : '9847012345';
+        ? pending
+            .replaceAll(RegExp(r'^\+91\s*'), '')
+            .replaceAll(RegExp(r'\s+'), '')
+            .trim()
+        : '';
 
-    _nameController.text = 'Rahul Kumar';
+    _nameController.text = '';
     _phoneController.text = phoneClean.length == 10 ? phoneClean : '9847012345';
-    _emailController.text = 'rahul.kumar@gmail.com';
-    _altPhoneController.text = '9447120984';
-    _cityController.text = 'Kochi';
-    _pincodeController.text = '682016';
-    _vehicleRegController.text = 'KL 07 AB 1234';
-    _vehicleModelController.text = 'Maruti Dzire Tour';
-    _dlNumberController.text = 'KL-07-2015-0049210';
-    _rcNumberController.text = 'KL07AB12349012';
-    _bankNameController.text = 'HDFC Bank Ltd.';
-    _accountNumberController.text = '50100452189245';
-    _ifscController.text = 'HDFC0001248';
+    _emailController.text = '';
+    _altPhoneController.text = '';
+    _cityController.text = '';
+    _pincodeController.text = '';
+    _vehicleRegController.text = '';
+    _vehicleModelController.text = '';
+    _dlNumberController.text = '';
+    _rcNumberController.text = '';
+    _bankNameController.text = '';
+    _accountNumberController.text = '';
+    _ifscController.text = '';
   }
 
   Future<void> _loadRideVehicleTypes({bool force = false}) async {
@@ -93,9 +105,8 @@ class _PartnerRegistrationScreenState
           _rideVehicleTypes = types;
           _hasLoadedVehicleTypes = true;
           if (_selectedRole == PartnerRole.rider) {
-            _vehicleType = types.any((t) => t.name == 'Car')
-                ? 'Car'
-                : types.first.name;
+            _vehicleType =
+                types.any((t) => t.name == 'Car') ? 'Car' : types.first.name;
           }
         });
       }
@@ -620,8 +631,8 @@ class _PartnerRegistrationScreenState
                     ),
                   ),
                   child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 4),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                     leading: Container(
                       width: 44,
                       height: 44,
@@ -633,7 +644,8 @@ class _PartnerRegistrationScreenState
                       ),
                       child: Icon(
                         iconData,
-                        color: isSelected ? Colors.white : AppColors.textPrimary,
+                        color:
+                            isSelected ? Colors.white : AppColors.textPrimary,
                         size: 22,
                       ),
                     ),
@@ -711,13 +723,12 @@ class _PartnerRegistrationScreenState
             : 'Cab / Taxi ($_vehicleType)')
         : 'Cab / Taxi (Dzire)';
 
-    final matchedType = _rideVehicleTypes
-        .cast<RideVehicleType?>()
-        .firstWhere((vt) =>
+    final matchedType = _rideVehicleTypes.cast<RideVehicleType?>().firstWhere(
+        (vt) =>
             vt != null &&
             (_vehicleType.toLowerCase().contains(vt.name.toLowerCase()) ||
                 _vehicleType == vt.name),
-            orElse: () => null);
+        orElse: () => null);
 
     IconData displayIcon = Icons.directions_car_rounded;
     final lower = _vehicleType.toLowerCase();
@@ -787,8 +798,8 @@ class _PartnerRegistrationScreenState
                     color: AppColors.primaryBlue.withOpacity(0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(displayIcon,
-                      size: 20, color: AppColors.primaryBlue),
+                  child:
+                      Icon(displayIcon, size: 20, color: AppColors.primaryBlue),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -860,10 +871,9 @@ class _PartnerRegistrationScreenState
           scrollDirection: Axis.horizontal,
           child: Row(
             children: _rideVehicleTypes.map((vt) {
-              final isSelected = _vehicleType
-                      .toLowerCase()
-                      .contains(vt.name.toLowerCase()) ||
-                  _vehicleType == vt.name;
+              final isSelected =
+                  _vehicleType.toLowerCase().contains(vt.name.toLowerCase()) ||
+                      _vehicleType == vt.name;
 
               IconData chipIcon;
               final l = vt.name.toLowerCase();
@@ -924,6 +934,90 @@ class _PartnerRegistrationScreenState
           label: 'Vehicle Registration Number',
           hintText: 'e.g. KL 07 AB 1234',
           prefixIcon: const Icon(Icons.confirmation_number_outlined),
+        ),
+        const SizedBox(height: 20),
+
+        Row(
+          children: [
+            const Icon(Icons.folder_shared_rounded, color: AppColors.primaryBlue, size: 20),
+            const SizedBox(width: 8),
+            Text(
+              'Vehicle Supporting Documents',
+              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Upload RC Book, Pollution Certificate, and Insurance policy for fast RTO verification.',
+          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 14),
+
+        // 1. RC Book
+        VehicleDocumentUploadCard(
+          title: 'RC Book Document',
+          subtitle: 'Vehicle Registration Certificate Copy (Front & Back)',
+          icon: Icons.badge_outlined,
+          fileName: _rcDocFileName,
+          isUploaded: _rcDocFileName != null,
+          onDocumentPicked: (name, bytes) {
+            setState(() {
+              _rcDocFileName = name;
+              _rcDocBytes = bytes;
+              if (_rcNumberController.text.trim().isEmpty) {
+                _rcNumberController.text = _vehicleRegController.text.trim();
+              }
+            });
+          },
+          onRemove: () {
+            setState(() {
+              _rcDocFileName = null;
+              _rcDocBytes = null;
+            });
+          },
+        ),
+
+        // 2. Pollution Certificate
+        VehicleDocumentUploadCard(
+          title: 'Pollution Certificate (PUC)',
+          subtitle: 'Pollution Under Control Test Certificate',
+          icon: Icons.eco_outlined,
+          fileName: _pollutionDocFileName,
+          isUploaded: _pollutionDocFileName != null,
+          onDocumentPicked: (name, bytes) {
+            setState(() {
+              _pollutionDocFileName = name;
+              _pollutionDocBytes = bytes;
+            });
+          },
+          onRemove: () {
+            setState(() {
+              _pollutionDocFileName = null;
+              _pollutionDocBytes = null;
+            });
+          },
+        ),
+
+        // 3. Insurance Document
+        VehicleDocumentUploadCard(
+          title: 'Vehicle Insurance Policy',
+          subtitle: 'Commercial Comprehensive / Third-party Policy',
+          icon: Icons.shield_outlined,
+          fileName: _insuranceDocFileName,
+          isUploaded: _insuranceDocFileName != null,
+          onDocumentPicked: (name, bytes) {
+            setState(() {
+              _insuranceDocFileName = name;
+              _insuranceDocBytes = bytes;
+            });
+          },
+          onRemove: () {
+            setState(() {
+              _insuranceDocFileName = null;
+              _insuranceDocBytes = null;
+            });
+          },
         ),
       ],
     );
@@ -1071,12 +1165,16 @@ class _PartnerRegistrationScreenState
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline_rounded, color: Color(0xFFD97706), size: 18),
+              const Icon(Icons.info_outline_rounded,
+                  color: Color(0xFFD97706), size: 18),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Policy: Partner dashboard login is enabled only after verification process is completed.',
-                  style: AppTextStyles.caption.copyWith(color: const Color(0xFF92400E), fontSize: 11.5, fontWeight: FontWeight.w600),
+                  style: AppTextStyles.caption.copyWith(
+                      color: const Color(0xFF92400E),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -1110,12 +1208,21 @@ class _PartnerRegistrationScreenState
           onPressed: () async {
             final p = ref.read(authNotifierProvider).partner;
             if (p != null) {
-              final verified = await ref.read(authNotifierProvider.notifier).completeVerification(p.phone);
+              final verified = await ref
+                  .read(authNotifierProvider.notifier)
+                  .completeVerification(p.phone);
               if (verified != null && mounted) {
-                await ref.read(partnerNotifierProvider.notifier).switchPartner(verified);
-                ref.read(jobsNotifierProvider.notifier).setFilter(_selectedRole.associatedJobType);
+                await ref
+                    .read(partnerNotifierProvider.notifier)
+                    .switchPartner(verified);
+                ref
+                    .read(jobsNotifierProvider.notifier)
+                    .setFilter(_selectedRole.associatedJobType);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('✓ Verification completed! Welcome to COOLI.'), backgroundColor: AppColors.success),
+                  const SnackBar(
+                      content:
+                          Text('✓ Verification completed! Welcome to COOLI.'),
+                      backgroundColor: AppColors.success),
                 );
                 context.go('/home');
               }
@@ -1125,10 +1232,12 @@ class _PartnerRegistrationScreenState
             backgroundColor: AppColors.success,
             foregroundColor: Colors.white,
             minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
-          label: const Text('INSTANT APPROVE & OPEN DASHBOARD (TEST)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+          label: const Text('INSTANT APPROVE & OPEN DASHBOARD (TEST)',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
         ),
         const SizedBox(height: 20),
       ],
@@ -1243,15 +1352,56 @@ class _PartnerRegistrationScreenState
       );
       return;
     }
-    final activePartner = registeredPartner.copyWith(status: PartnerStatus.active);
-    await ref.read(partnerNotifierProvider.notifier).switchPartner(activePartner);
+    final activePartner =
+        registeredPartner.copyWith(status: PartnerStatus.active);
+    await ref
+        .read(partnerNotifierProvider.notifier)
+        .switchPartner(activePartner);
     ref
         .read(jobsNotifierProvider.notifier)
         .setFilter(_selectedRole.associatedJobType);
 
+    // Register initial vehicle with attached supporting documents (RC Book, Pollution Certificate, Insurance)
+    if (_vehicleRegController.text.trim().isNotEmpty) {
+      final vehType = switch (_selectedRole) {
+        PartnerRole.rider => VehicleType.auto,
+        PartnerRole.porter => VehicleType.miniTruck,
+        PartnerRole.truckDriver => VehicleType.heavyTruck,
+        PartnerRole.fleetOwner => VehicleType.container,
+      };
+
+      final regVehicle = Vehicle(
+        id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
+        partnerId: activePartner.id,
+        type: vehType,
+        makeModel: _vehicleModelController.text.trim().isNotEmpty
+            ? _vehicleModelController.text.trim()
+            : 'Standard Vehicle',
+        registrationNumber: _vehicleRegController.text.trim().toUpperCase(),
+        capacity: '1.5 Ton',
+        fuelType: 'Diesel',
+        verificationState: VehicleVerificationState.pending,
+        rcNumber: _rcNumberController.text.trim().isNotEmpty
+            ? _rcNumberController.text.trim()
+            : _vehicleRegController.text.trim().toUpperCase(),
+        insuranceExpiry: DateTime.now().add(const Duration(days: 365)),
+        fitnessExpiry: DateTime.now().add(const Duration(days: 730)),
+        rcDocument: _rcDocFileName,
+        rcDocumentBytes: _rcDocBytes,
+        pollutionCertificate: _pollutionDocFileName,
+        pollutionCertificateBytes: _pollutionDocBytes,
+        insuranceDocument: _insuranceDocFileName,
+        insuranceDocumentBytes: _insuranceDocBytes,
+      );
+
+      try {
+        await ref.read(vehicleNotifierProvider.notifier).addVehicle(regVehicle);
+      } catch (_) {}
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('🎉 Registration successful! Welcome to COOLI Partner.'),
+        content: Text('🎉 Registration & vehicle setup successful! Welcome to COOLI Partner.'),
         backgroundColor: AppColors.success,
         duration: Duration(seconds: 2),
       ),

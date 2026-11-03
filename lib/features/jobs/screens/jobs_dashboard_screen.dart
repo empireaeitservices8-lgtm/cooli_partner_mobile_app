@@ -1,3 +1,4 @@
+import 'package:cooli_partner/core/widgets/cooli_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,12 +15,50 @@ class JobsDashboardScreen extends ConsumerStatefulWidget {
   const JobsDashboardScreen({super.key});
 
   @override
-  ConsumerState<JobsDashboardScreen> createState() => _JobsDashboardScreenState();
+  ConsumerState<JobsDashboardScreen> createState() =>
+      _JobsDashboardScreenState();
 }
 
 class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
   int _selectedTabIndex = 0; // 0: Available, 1: Accepted, 2: Completed History
   final List<String> _tabs = const ['Available', 'Accepted', 'Completed'];
+
+  void _openJobInsidePage(
+    Job job, {
+    required bool isAccepted,
+    bool isCompleted = false,
+  }) {
+    if (job.type == JobType.ride) {
+      ref.read(rideNotifierProvider.notifier).setRideFromJob(
+            job,
+            overrideState: isCompleted
+                ? RideState.completed
+                : (isAccepted ? RideState.accepted : null),
+          );
+      if (isCompleted) {
+        context.push('/ride/completed');
+      } else {
+        context.push('/ride/active', extra: job);
+      }
+    } else if (job.type == JobType.porter) {
+      ref.read(porterNotifierProvider.notifier).setPorterFromJob(
+            job,
+            overrideState: isCompleted
+                ? PorterState.completed
+                : (isAccepted ? PorterState.accepted : null),
+          );
+      context.push('/porter', extra: job);
+    } else {
+      context.push(
+        '/truck/details',
+        extra: job.toTruckLoad(
+          overrideStatus: isCompleted
+              ? TruckLoadStatus.delivered
+              : (isAccepted ? TruckLoadStatus.booked : null),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,19 +80,29 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Jobs Management',
-                      style: AppTextStyles.headline.copyWith(fontWeight: FontWeight.w900),
+                    Row(
+                      children: [
+                        Text(
+                          'Jobs Management',
+                          style: AppTextStyles.headline
+                              .copyWith(fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                     ),
                     Text(
                       'Role: ${partner.role.title} (${partner.role.shortTitle})',
-                      style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                      style: AppTextStyles.caption
+                          .copyWith(color: AppColors.textSecondary),
                     ),
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.refresh_rounded, color: AppColors.primaryBlue),
-                  onPressed: () => ref.read(jobsNotifierProvider.notifier).loadJobs(),
+                  tooltip: 'Refresh API Jobs Feed',
+                  icon: const Icon(Icons.refresh_rounded,
+                      color: AppColors.primaryBlue),
+                  onPressed: () =>
+                      ref.read(jobsNotifierProvider.notifier).loadJobs(),
                 ),
               ],
             ),
@@ -61,7 +110,8 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
           // Primary Tab Selector: Available | Accepted | Completed
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
             child: TabSelector(
               tabs: _tabs,
               selectedIndex: _selectedTabIndex,
@@ -76,23 +126,28 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           // Role-Locked Banner for Single-Role Partners vs Multi-Class Fleet Owner
           if (partner.role != PartnerRole.fleetOwner)
             Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
-              padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+              margin:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
               decoration: BoxDecoration(
                 color: _getRoleColor(partner.role).withOpacity(0.08),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _getRoleColor(partner.role).withOpacity(0.3), width: 1.2),
+                border: Border.all(
+                    color: _getRoleColor(partner.role).withOpacity(0.3),
+                    width: 1.2),
               ),
               child: Row(
                 children: [
-                  Icon(_getRoleIcon(partner.role), size: 20, color: _getRoleColor(partner.role)),
+                  Icon(_getRoleIcon(partner.role),
+                      size: 20, color: _getRoleColor(partner.role)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Showing ONLY Registered ${partner.role.title} Bookings',
+                          'Showing ONLY Live ${partner.role.title} Bookings from API',
                           style: AppTextStyles.captionBold.copyWith(
                             color: _getRoleColor(partner.role),
                             fontSize: 12.5,
@@ -100,20 +155,25 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                         ),
                         Text(
                           partner.role.description,
-                          style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 11),
+                          style: AppTextStyles.caption.copyWith(
+                              color: AppColors.textSecondary, fontSize: 11),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: _getRoleColor(partner.role),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Text(
-                      'REGISTERED',
-                      style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                      'API SYNC',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -123,25 +183,31 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             // Fleet Owner has full commercial fleet controls
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
               child: Row(
                 children: [
                   FilterChipWidget(
                     label: 'All Commercial Freight',
                     isSelected: selectedFilter == null,
-                    onTap: () => ref.read(jobsNotifierProvider.notifier).setFilter(null),
+                    onTap: () =>
+                        ref.read(jobsNotifierProvider.notifier).setFilter(null),
                   ),
                   const SizedBox(width: 8),
                   FilterChipWidget(
                     label: 'Porter Cargo (Mini-Truck)',
                     isSelected: selectedFilter == JobType.porter,
-                    onTap: () => ref.read(jobsNotifierProvider.notifier).setFilter(JobType.porter),
+                    onTap: () => ref
+                        .read(jobsNotifierProvider.notifier)
+                        .setFilter(JobType.porter),
                   ),
                   const SizedBox(width: 8),
                   FilterChipWidget(
                     label: 'Truck Freight (Heavy)',
                     isSelected: selectedFilter == JobType.truck,
-                    onTap: () => ref.read(jobsNotifierProvider.notifier).setFilter(JobType.truck),
+                    onTap: () => ref
+                        .read(jobsNotifierProvider.notifier)
+                        .setFilter(JobType.truck),
                   ),
                 ],
               ),
@@ -158,7 +224,44 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
   Widget _buildJobsList(JobsState state) {
     if (state.isLoading) {
-      return const LoadingState(message: 'Updating jobs feed...');
+      return const LoadingState(
+          message: 'Fetching live jobs from COOLI API...');
+    }
+
+    if (state.error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded,
+                  size: 48, color: AppColors.error),
+              const SizedBox(height: 12),
+              Text(
+                'Live API Connection Error',
+                style: AppTextStyles.titleMedium
+                    .copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                state.error!,
+                style: AppTextStyles.bodyMedium
+                    .copyWith(color: AppColors.textSecondary),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              CooliPrimaryButton(
+                label: 'RETRY API',
+                icon: Icons.refresh_rounded,
+                width: 160,
+                onPressed: () =>
+                    ref.read(jobsNotifierProvider.notifier).loadJobs(),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     List<Job> targetList;
@@ -171,62 +274,135 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     }
 
     if (targetList.isEmpty) {
+      Widget emptyWidget;
       if (_selectedTabIndex == 0) {
-        return EmptyState.noJobs(
-          onGoOnline: () => ref.read(jobsNotifierProvider.notifier).loadJobs(),
+        emptyWidget = EmptyState(
+          icon: Icons.search_off_rounded,
+          title: 'No Available Jobs Found',
+          message:
+              'No live ${ref.read(partnerNotifierProvider).partner.role.title} bookings pending from API at this moment.',
+          actionLabel: 'Refresh Feed',
+          onAction: () => ref.read(jobsNotifierProvider.notifier).loadJobs(),
         );
       } else if (_selectedTabIndex == 1) {
-        return const EmptyState(
+        emptyWidget = const EmptyState(
           icon: Icons.assignment_outlined,
           title: 'No Accepted Jobs',
-          message: 'Accept an available booking from the Available tab to start a delivery or ride.',
+          message:
+              'Accept an available booking from the Available tab to start a delivery or ride.',
         );
       } else {
-        return const EmptyState(
+        emptyWidget = const EmptyState(
           icon: Icons.history_rounded,
           title: 'No Completed Jobs Yet',
-          message: 'Your completed rides, porter dispatches, and heavy freight trips will appear here.',
+          message:
+              'Your completed rides, porter dispatches, and heavy freight trips from the API will appear here.',
         );
       }
+
+      return RefreshIndicator(
+        onRefresh: () => ref.read(jobsNotifierProvider.notifier).loadJobs(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.5,
+              child: emptyWidget,
+            ),
+          ],
+        ),
+      );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      itemCount: targetList.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final job = targetList[index];
-        return CooliJobCard(
-          job: job,
-          onAccept: () async {
-            if (_selectedTabIndex == 0) {
-              await ref.read(jobsNotifierProvider.notifier).acceptJob(job.id);
-              if (mounted) {
-                if (job.type == JobType.ride) {
-                  context.push('/ride/active');
-                } else if (job.type == JobType.porter) {
-                  context.push('/porter');
+    return RefreshIndicator(
+        onRefresh: () => ref.read(jobsNotifierProvider.notifier).loadJobs(),
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          itemCount: targetList.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final job = targetList[index];
+            final isAvailableTab = _selectedTabIndex == 0;
+            final isAcceptedTab = _selectedTabIndex == 1;
+            final isCompletedTab = _selectedTabIndex == 2;
+
+            return CooliJobCard(
+              job: job,
+              onTap: () => _openJobInsidePage(
+                job,
+                isAccepted: !isAvailableTab,
+                isCompleted: isCompletedTab,
+              ),
+              acceptLabel: isAvailableTab
+                  ? 'ACCEPT'
+                  : (isAcceptedTab ? 'VIEW ACTIVE TRIP' : 'VIEW SUMMARY'),
+              acceptIcon: isAvailableTab
+                  ? Icons.check_circle_outline_rounded
+                  : (isAcceptedTab
+                      ? Icons.navigation_rounded
+                      : Icons.receipt_long_rounded),
+              declineLabel: 'DECLINE',
+              onAccept: () async {
+                if (isAvailableTab) {
+                  final acceptedJob = job.copyWith(
+                    status: JobStatus.accepted,
+                    acceptedAt: DateTime.now(),
+                  );
+                  if (job.type == JobType.ride) {
+                    ref.read(rideNotifierProvider.notifier).setRideFromJob(
+                          acceptedJob,
+                          overrideState: RideState.accepted,
+                        );
+                  } else if (job.type == JobType.porter) {
+                    ref.read(porterNotifierProvider.notifier).setPorterFromJob(
+                          acceptedJob,
+                          overrideState: PorterState.accepted,
+                        );
+                  }
+
+                  final success = await ref
+                      .read(jobsNotifierProvider.notifier)
+                      .acceptJob(job.id, fallbackJob: job);
+                  if (mounted && success) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            '✓ Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!'),
+                        backgroundColor: AppColors.success,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                    _openJobInsidePage(acceptedJob, isAccepted: true);
+                  }
                 } else {
-                  context.push('/truck');
+                  _openJobInsidePage(
+                    job,
+                    isAccepted: true,
+                    isCompleted: isCompletedTab,
+                  );
                 }
-              }
-            } else {
-              // Open active workflow
-              if (job.type == JobType.ride) {
-                context.push('/ride/active');
-              } else if (job.type == JobType.porter) {
-                context.push('/porter');
-              } else {
-                context.push('/truck');
-              }
-            }
+              },
+              onDecline: isAvailableTab
+                  ? () async {
+                      await ref
+                          .read(jobsNotifierProvider.notifier)
+                          .declineJob(job.id);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content:
+                                Text('Declined ${job.typeLabel} assignment'),
+                            duration: const Duration(seconds: 2),
+                            backgroundColor: AppColors.textPrimary,
+                          ),
+                        );
+                      }
+                    }
+                  : null,
+            );
           },
-          onDecline: _selectedTabIndex == 0
-              ? () => ref.read(jobsNotifierProvider.notifier).declineJob(job.id)
-              : null,
-        );
-      },
-    );
+        ));
   }
 
   Color _getRoleColor(PartnerRole role) {

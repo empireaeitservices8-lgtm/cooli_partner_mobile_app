@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import '../services/mock_data.dart';
 import 'app_providers.dart';
+import 'job_provider.dart';
 
 class PorterStateWrapper {
   final PorterJob? job;
@@ -30,7 +31,45 @@ class PorterStateWrapper {
 class PorterNotifier extends StateNotifier<PorterStateWrapper> {
   final Ref ref;
 
-  PorterNotifier(this.ref) : super(PorterStateWrapper(job: MockData.activePorterJob));
+  PorterNotifier(this.ref)
+      : super(PorterStateWrapper(job: MockData.activePorterJob)) {
+    _syncFromJobsState(ref.read(jobsNotifierProvider));
+    ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
+      _syncFromJobsState(next);
+    });
+  }
+
+  void _syncFromJobsState(JobsState jobsState) {
+    final current = state.job;
+    final isDefaultMock = current == null || current.id == 'porter-801';
+
+    final acceptedPorter = jobsState.acceptedJobs
+        .where((j) => j.type == JobType.porter)
+        .firstOrNull;
+    final availablePorter = jobsState.availableJobs
+        .where((j) => j.type == JobType.porter)
+        .firstOrNull;
+
+    if (acceptedPorter != null &&
+        (isDefaultMock || current.id == acceptedPorter.id)) {
+      final keepState = (!isDefaultMock && current.id == acceptedPorter.id)
+          ? current.state
+          : PorterState.accepted;
+      setPorterFromJob(acceptedPorter, overrideState: keepState);
+    } else if (availablePorter != null && isDefaultMock) {
+      setPorterFromJob(availablePorter, overrideState: PorterState.accepted);
+    }
+  }
+
+  void setPorterFromJob(Job bookingJob, {PorterState? overrideState}) {
+    final mapped = bookingJob.toPorterJob(overrideState: overrideState);
+    ref.read(porterRepositoryProvider).setActivePorterJob(mapped);
+    state = state.copyWith(
+      job: mapped,
+      isLoading: false,
+      error: null,
+    );
+  }
 
   Future<void> advanceToNextState() async {
     final current = state.job;
@@ -68,28 +107,45 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     }
 
     state = state.copyWith(isLoading: true);
-    final updated = await ref.read(porterRepositoryProvider).updatePorterState(next);
+    ref.read(porterRepositoryProvider).setActivePorterJob(current);
+    final updated =
+        await ref.read(porterRepositoryProvider).updatePorterState(next);
     state = state.copyWith(job: updated, isLoading: false);
   }
 
   Future<bool> verifyDropPin(String pin) async {
     state = state.copyWith(isLoading: true, error: null);
+    if (state.job != null) {
+      ref.read(porterRepositoryProvider).setActivePorterJob(state.job!);
+    }
     final success = await ref.read(porterRepositoryProvider).verifyDropPin(pin);
     if (success) {
-      final updated = await ref.read(porterRepositoryProvider).updatePorterState(PorterState.completed);
+      final updated = await ref
+          .read(porterRepositoryProvider)
+          .updatePorterState(PorterState.completed);
       state = state.copyWith(job: updated, isLoading: false);
       return true;
     } else {
-      state = state.copyWith(isLoading: false, error: 'Incorrect Drop PIN. Try 7392');
+      state =
+          state.copyWith(isLoading: false, error: 'Incorrect Drop PIN. Try 7392');
       return false;
     }
   }
 
   void resetJob() {
-    state = PorterStateWrapper(job: MockData.activePorterJob);
+    final current = state.job;
+    if (current != null) {
+      final reset = current.copyWith(state: PorterState.accepted);
+      ref.read(porterRepositoryProvider).setActivePorterJob(reset);
+      state = PorterStateWrapper(job: reset);
+    } else {
+      ref.read(porterRepositoryProvider).setActivePorterJob(MockData.activePorterJob);
+      state = PorterStateWrapper(job: MockData.activePorterJob);
+    }
   }
 }
 
-final porterNotifierProvider = StateNotifierProvider<PorterNotifier, PorterStateWrapper>((ref) {
+final porterNotifierProvider =
+    StateNotifierProvider<PorterNotifier, PorterStateWrapper>((ref) {
   return PorterNotifier(ref);
 });

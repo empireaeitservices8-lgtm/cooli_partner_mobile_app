@@ -79,9 +79,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         );
 
     if (authRes != null && mounted) {
-      // Check if user is new or already registered
+      // 1. Check if user is new or needs registration
       if (authRes.isNewUser || authRes.redirectTo == 'registration') {
-        // Not registered -> Go to Register page
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -91,28 +90,31 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
           ),
         );
         context.go('/register');
-      } else {
-        // Already registered user -> Sync active partner and go directly to home
-        final partner = ref.read(authNotifierProvider).partner;
-        if (partner != null) {
-          final activePartner = partner.copyWith(status: PartnerStatus.active);
-          await ref
-              .read(partnerNotifierProvider.notifier)
-              .switchPartner(activePartner);
-          ref
-              .read(jobsNotifierProvider.notifier)
-              .setFilter(partner.role.associatedJobType);
-        }
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('OTP Verified! Welcome back to COOLI Partner.'),
-            backgroundColor: AppColors.success,
-            duration: Duration(seconds: 2),
-          ),
-        );
-        context.go('/home');
+        return;
       }
+
+      // 2. Avoid approval_status checking -> directly proceed to home as active
+
+      // 3. User is approved -> proceed directly to home
+      final partner = ref.read(authNotifierProvider).partner;
+      if (partner != null) {
+        final activePartner = partner.copyWith(status: PartnerStatus.active);
+        await ref
+            .read(partnerNotifierProvider.notifier)
+            .switchPartner(activePartner);
+        ref
+            .read(jobsNotifierProvider.notifier)
+            .setFilter(partner.role.associatedJobType);
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('OTP Verified! Welcome back to COOLI Partner.'),
+          backgroundColor: AppColors.success,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      context.go('/home');
     } else if (mounted) {
       setState(() {
         _errorMessage = ref.read(authNotifierProvider).errorMessage ??
@@ -120,7 +122,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       });
     }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -131,139 +132,162 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         title: 'Verify Phone',
         onBack: () => context.pop(),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Enter Verification Code',
-              style: AppTextStyles.titleMedium
-                  .copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            RichText(
-              text: TextSpan(
-                style: AppTextStyles.bodyMedium,
-                children: [
-                  const TextSpan(text: 'We sent a 6-digit SMS code to '),
-                  TextSpan(
-                    text: widget.phoneNumber,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary),
-                  ),
-                ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: constraints.maxHeight,
               ),
-            ),
-            const SizedBox(height: 6),
-            GestureDetector(
-              onTap: () => context.pop(),
-              child: Text(
-                'Change Phone Number',
-                style: AppTextStyles.captionBold
-                    .copyWith(color: AppColors.primaryBlue),
-              ),
-            ),
-            const SizedBox(height: 32),
-
-            // 6-Digit Otp Field Component
-            OtpField(
-              length: 6,
-              onChanged: (val) {
-                setState(() {
-                  _enteredOtp = val;
-                  _errorMessage = null;
-                });
-              },
-              onCompleted: (val) {
-                setState(() {
-                  _enteredOtp = val;
-                });
-                _onVerify();
-              },
-            ),
-
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Icon(Icons.error_outline_rounded,
-                      color: AppColors.error, size: 16),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: AppTextStyles.captionBold
-                          .copyWith(color: AppColors.error),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-
-            const SizedBox(height: 24),
-
-            // OTP Helper Info Card
-            // Container(
-            //   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            //   decoration: BoxDecoration(
-            //     color: AppColors.surfaceMuted,
-            //     borderRadius: BorderRadius.circular(12),
-            //     border: Border.all(color: AppColors.cardBorder),
-            //   ),
-            //   child: Row(
-            //     children: [
-            //       const Icon(Icons.info_outline_rounded, size: 16, color: AppColors.textSecondary),
-            //       const SizedBox(width: 8),
-            //       Expanded(
-            //         child: Text(
-            //           'Development Mode OTP: ${AppConstants.mockOtp}',
-            //           style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 11),
-            //         ),
-            //       ),
-            //     ],
-            //   ),
-            // ),
-
-            const SizedBox(height: 24),
-
-            // Primary Verification Button
-            CooliPrimaryButton(
-              label: 'VERIFY',
-              icon: Icons.arrow_forward_rounded,
-              isLoading: authState.isLoading,
-              onPressed: _onVerify,
-            ),
-
-            const SizedBox(height: 16),
-
-            // Resend countdown
-            Center(
-              child: _secondsRemaining > 0
-                  ? Text(
-                      'Resend OTP in 00:${_secondsRemaining.toString().padLeft(2, '0')}',
-                      style: AppTextStyles.bodyMedium
-                          .copyWith(color: AppColors.textTertiary),
-                    )
-                  : TextButton(
-                      onPressed: () {
-                        _startCountdown();
-                        ref
-                            .read(authNotifierProvider.notifier)
-                            .sendOtp(widget.phoneNumber);
-                      },
-                      child: Text(
-                        'RESEND OTP',
-                        style: AppTextStyles.captionBold.copyWith(
-                          color: AppColors.primaryBlue,
-                          letterSpacing: 1.0,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        // Verification Icon Badge
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            gradient: AppColors.primaryGradient,
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: AppColors.primaryGlow,
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.sms_rounded,
+                              color: Colors.white,
+                              size: 38,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 24),
+
+                        Text(
+                          'Enter Verification Code',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.titleMedium.copyWith(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        RichText(
+                          textAlign: TextAlign.center,
+                          text: TextSpan(
+                            style: AppTextStyles.bodyMedium,
+                            children: [
+                              const TextSpan(text: 'We sent a 6-digit SMS code to\n'),
+                              TextSpan(
+                                text: widget.phoneNumber,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                          onTap: () => context.pop(),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4.0),
+                            child: Text(
+                              'Change Phone Number',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.captionBold
+                                  .copyWith(color: AppColors.primaryBlue),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 32),
+
+                        // 6-Digit Otp Field Component
+                        OtpField(
+                          length: 6,
+                          onChanged: (val) {
+                            setState(() {
+                              _enteredOtp = val;
+                              _errorMessage = null;
+                            });
+                          },
+                          onCompleted: (val) {
+                            setState(() {
+                              _enteredOtp = val;
+                            });
+                            _onVerify();
+                          },
+                        ),
+
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  color: AppColors.error, size: 16),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  _errorMessage!,
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyles.captionBold
+                                      .copyWith(color: AppColors.error),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+
+                        const SizedBox(height: 28),
+
+                        // Primary Verification Button
+                        CooliPrimaryButton(
+                          label: 'VERIFY',
+                          icon: Icons.arrow_forward_rounded,
+                          isLoading: authState.isLoading,
+                          onPressed: _onVerify,
+                        ),
+
+                        const SizedBox(height: 18),
+
+                        // Resend countdown
+                        Center(
+                          child: _secondsRemaining > 0
+                              ? Text(
+                                  'Resend OTP in 00:${_secondsRemaining.toString().padLeft(2, '0')}',
+                                  style: AppTextStyles.bodyMedium
+                                      .copyWith(color: AppColors.textTertiary),
+                                )
+                              : TextButton(
+                                  onPressed: () {
+                                    _startCountdown();
+                                    ref
+                                        .read(authNotifierProvider.notifier)
+                                        .sendOtp(widget.phoneNumber);
+                                  },
+                                  child: Text(
+                                    'RESEND OTP',
+                                    style: AppTextStyles.captionBold.copyWith(
+                                      color: AppColors.primaryBlue,
+                                      letterSpacing: 1.0,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
                     ),
+                  ),
+                ),
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

@@ -30,6 +30,9 @@ abstract class DriverApiRepository {
 
   // Bookings
   Future<List<BookingApiModel>> getPendingBookings();
+  Future<List<BookingApiModel>> getRiderBookings();
+  Future<List<BookingApiModel>> getParcelBookings();
+  Future<List<BookingApiModel>> getTruckBookings();
   Future<bool> acceptBooking(dynamic id);
   Future<bool> rejectBooking(dynamic id);
   Future<BookingApiModel> updateBookingStatus(dynamic id, String status);
@@ -244,18 +247,73 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     final response = await _client.get(ApiEndpoints.vehicles);
     final data = response.data;
     if (data is List) {
-      return data.map((e) => VehicleApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      return data
+          .map((e) =>
+              VehicleApiModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } else if (data is Map<String, dynamic>) {
+      if (data['data'] is List) {
+        return (data['data'] as List)
+            .map((e) =>
+                VehicleApiModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } else if (data.containsKey('id') ||
+          data.containsKey('vehicle_number')) {
+        return [VehicleApiModel.fromJson(data)];
+      }
     }
     return [];
   }
 
   @override
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle) async {
-    final response = await _client.post(
-      ApiEndpoints.vehicles,
-      data: vehicle.toJson(),
-    );
-    return VehicleApiModel.fromJson(response.data);
+    dynamic postData = vehicle.toJson();
+
+    // If documents are attached as byte arrays or files, send as FormData
+    if (vehicle.rcDocumentBytes != null ||
+        vehicle.insuranceDocumentBytes != null ||
+        vehicle.pollutionCertificateBytes != null) {
+      final map = Map<String, dynamic>.from(vehicle.toJson());
+      final safeVehicleNumber = vehicle.vehicleNumber.replaceAll(' ', '_');
+
+      if (vehicle.rcDocumentBytes != null) {
+        map['rc_document'] = MultipartFile.fromBytes(
+          vehicle.rcDocumentBytes!,
+          filename: 'rc_doc_$safeVehicleNumber.jpg',
+        );
+      }
+      if (vehicle.insuranceDocumentBytes != null) {
+        map['insurance_document'] = MultipartFile.fromBytes(
+          vehicle.insuranceDocumentBytes!,
+          filename: 'insurance_$safeVehicleNumber.jpg',
+        );
+      }
+      if (vehicle.pollutionCertificateBytes != null) {
+        map['pollution_certificate'] = MultipartFile.fromBytes(
+          vehicle.pollutionCertificateBytes!,
+          filename: 'pollution_$safeVehicleNumber.jpg',
+        );
+      }
+      postData = FormData.fromMap(map);
+    }
+
+    try {
+      final response = await _client.post(
+        ApiEndpoints.vehicles,
+        data: postData,
+      );
+      return VehicleApiModel.fromJson(response.data);
+    } catch (e) {
+      // If multipart fails, try JSON fallback
+      if (postData is FormData) {
+        final fallbackResponse = await _client.post(
+          ApiEndpoints.vehicles,
+          data: vehicle.toJson(),
+        );
+        return VehicleApiModel.fromJson(fallbackResponse.data);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -285,11 +343,38 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   // ─────────────────────────── Bookings ──────────────────────────────────
   @override
   Future<List<BookingApiModel>> getPendingBookings() async {
-    final response = await _client.get(ApiEndpoints.pendingBookings);
-    final data = response.data;
-    if (data is List) {
-      return data.map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
-    }
+    try {
+      final response = await _client.get(ApiEndpoints.pendingBookings);
+      final data = response.data;
+      if (data is List) {
+        return data
+            .map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } else if (data is Map<String, dynamic>) {
+        if (data['data'] is List) {
+          return (data['data'] as List)
+              .map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        // If backend reports driver is offline, auto-toggle online and retry once
+        if (data['message']
+                ?.toString()
+                .toLowerCase()
+                .contains('offline') ==
+            true) {
+          await toggleOnline(true);
+          final retryResponse =
+              await _client.get(ApiEndpoints.pendingBookings);
+          final retryData = retryResponse.data;
+          if (retryData is List) {
+            return retryData
+                .map((e) =>
+                    BookingApiModel.fromJson(e as Map<String, dynamic>))
+                .toList();
+          }
+        }
+      }
+    } catch (_) {}
     return [];
   }
 
@@ -321,6 +406,48 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     if (data is List) {
       return data.map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
     }
+    return [];
+  }
+
+  @override
+  Future<List<BookingApiModel>> getRiderBookings() async {
+    try {
+      final response = await _client.get(ApiEndpoints.riderBookings);
+      final data = response.data;
+      if (data is List) {
+        return data.map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      } else if (data is Map<String, dynamic> && data['data'] is List) {
+        return (data['data'] as List).map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  @override
+  Future<List<BookingApiModel>> getParcelBookings() async {
+    try {
+      final response = await _client.get(ApiEndpoints.parcelBookings);
+      final data = response.data;
+      if (data is List) {
+        return data.map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      } else if (data is Map<String, dynamic> && data['data'] is List) {
+        return (data['data'] as List).map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  @override
+  Future<List<BookingApiModel>> getTruckBookings() async {
+    try {
+      final response = await _client.get(ApiEndpoints.truckBookings);
+      final data = response.data;
+      if (data is List) {
+        return data.map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      } else if (data is Map<String, dynamic> && data['data'] is List) {
+        return (data['data'] as List).map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+    } catch (_) {}
     return [];
   }
 

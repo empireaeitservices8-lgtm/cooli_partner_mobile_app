@@ -20,7 +20,8 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 });
 
 final jobRepositoryProvider = Provider<JobRepository>((ref) {
-  return MockJobRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiJobRepository(driverApi);
 });
 
 final rideRepositoryProvider = Provider<RideRepository>((ref) {
@@ -32,7 +33,8 @@ final porterRepositoryProvider = Provider<PorterRepository>((ref) {
 });
 
 final truckRepositoryProvider = Provider<TruckRepository>((ref) {
-  return MockTruckRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiTruckRepository(driverApi);
 });
 
 final bidRepositoryProvider = Provider<BidRepository>((ref) {

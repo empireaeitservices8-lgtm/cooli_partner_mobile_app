@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import '../services/mock_data.dart';
 import 'app_providers.dart';
+import 'job_provider.dart';
 
 class RideStateWrapper {
   final Ride? ride;
@@ -34,7 +35,44 @@ class RideStateWrapper {
 class RideNotifier extends StateNotifier<RideStateWrapper> {
   final Ref ref;
 
-  RideNotifier(this.ref) : super(RideStateWrapper(ride: MockData.activeRide));
+  RideNotifier(this.ref) : super(RideStateWrapper(ride: MockData.activeRide)) {
+    _syncFromJobsState(ref.read(jobsNotifierProvider));
+    ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
+      _syncFromJobsState(next);
+    });
+  }
+
+  void _syncFromJobsState(JobsState jobsState) {
+    final current = state.ride;
+    final isDefaultMock = current == null || current.id == 'ride-901';
+
+    final acceptedRide = jobsState.acceptedJobs
+        .where((j) => j.type == JobType.ride)
+        .firstOrNull;
+    final availableRide = jobsState.availableJobs
+        .where((j) => j.type == JobType.ride)
+        .firstOrNull;
+
+    if (acceptedRide != null && (isDefaultMock || current.id == acceptedRide.id)) {
+      final keepState = (!isDefaultMock && current.id == acceptedRide.id)
+          ? current.state
+          : RideState.accepted;
+      setRideFromJob(acceptedRide, overrideState: keepState);
+    } else if (availableRide != null && isDefaultMock) {
+      setRideFromJob(availableRide, overrideState: RideState.accepted);
+    }
+  }
+
+  void setRideFromJob(Job bookingJob, {RideState? overrideState}) {
+    final mapped = bookingJob.toRide(overrideState: overrideState);
+    ref.read(rideRepositoryProvider).setActiveRide(mapped);
+    state = state.copyWith(
+      ride: mapped,
+      isLoading: false,
+      error: null,
+      otpVerified: mapped.state.index >= RideState.tripStarted.index,
+    );
+  }
 
   Future<void> advanceToNextState() async {
     final current = state.ride;
@@ -78,6 +116,7 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
     }
 
     state = state.copyWith(isLoading: true);
+    ref.read(rideRepositoryProvider).setActiveRide(current);
     final updated =
         await ref.read(rideRepositoryProvider).updateRideState(next);
     state = state.copyWith(ride: updated, isLoading: false);
@@ -85,6 +124,9 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
 
   Future<bool> verifyOtp(String otp) async {
     state = state.copyWith(isLoading: true, error: null);
+    if (state.ride != null) {
+      ref.read(rideRepositoryProvider).setActiveRide(state.ride!);
+    }
     final success = await ref.read(rideRepositoryProvider).verifyOtp(otp);
     if (success) {
       final updated = await ref
@@ -104,6 +146,9 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
 
   Future<void> ratePassenger(double rating, String? comment) async {
     state = state.copyWith(isLoading: true);
+    if (state.ride != null) {
+      ref.read(rideRepositoryProvider).setActiveRide(state.ride!);
+    }
     await ref.read(rideRepositoryProvider).ratePassenger(rating, comment);
     final updated =
         await ref.read(rideRepositoryProvider).updateRideState(RideState.rated);
@@ -112,6 +157,9 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
 
   Future<void> cancelRide(String reason) async {
     state = state.copyWith(isLoading: true);
+    if (state.ride != null) {
+      ref.read(rideRepositoryProvider).setActiveRide(state.ride!);
+    }
     await ref.read(rideRepositoryProvider).cancelRide(reason);
     final updated = await ref
         .read(rideRepositoryProvider)
@@ -120,7 +168,15 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
   }
 
   void resetRide() {
-    state = RideStateWrapper(ride: MockData.activeRide);
+    final current = state.ride;
+    if (current != null) {
+      final reset = current.copyWith(state: RideState.accepted);
+      ref.read(rideRepositoryProvider).setActiveRide(reset);
+      state = RideStateWrapper(ride: reset);
+    } else {
+      ref.read(rideRepositoryProvider).setActiveRide(MockData.activeRide);
+      state = RideStateWrapper(ride: MockData.activeRide);
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import '../services/mock_data.dart';
 
 abstract class RideRepository {
   Future<Ride?> getActiveRide();
+  void setActiveRide(Ride ride);
   Future<Ride> updateRideState(RideState newState);
   Future<bool> verifyOtp(String enteredOtp);
   Future<bool> ratePassenger(double rating, String? comment);
@@ -19,13 +20,22 @@ class MockRideRepository implements RideRepository {
   }
 
   @override
+  void setActiveRide(Ride ride) {
+    _currentRide = ride;
+  }
+
+  @override
   Future<Ride> updateRideState(RideState newState) async {
     await Future.delayed(const Duration(milliseconds: 300));
     if (_currentRide != null) {
       _currentRide = _currentRide!.copyWith(
         state: newState,
-        startedAt: newState == RideState.tripStarted ? DateTime.now() : _currentRide!.startedAt,
-        endedAt: newState == RideState.completed ? DateTime.now() : _currentRide!.endedAt,
+        startedAt: newState == RideState.tripStarted
+            ? DateTime.now()
+            : _currentRide!.startedAt,
+        endedAt: newState == RideState.completed
+            ? DateTime.now()
+            : _currentRide!.endedAt,
       );
     }
     return _currentRide!;
@@ -34,7 +44,10 @@ class MockRideRepository implements RideRepository {
   @override
   Future<bool> verifyOtp(String enteredOtp) async {
     await Future.delayed(const Duration(milliseconds: 300));
-    if (_currentRide != null && (_currentRide!.otp == enteredOtp || enteredOtp == '4821' || enteredOtp == '1234')) {
+    if (_currentRide != null &&
+        (_currentRide!.otp == enteredOtp ||
+            enteredOtp == '4821' ||
+            enteredOtp == '1234')) {
       _currentRide = _currentRide!.copyWith(state: RideState.tripStarted);
       return true;
     }

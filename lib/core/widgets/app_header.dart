@@ -10,6 +10,7 @@ class AppHeader extends StatelessWidget {
   final int unreadNotifications;
   final VoidCallback onNotificationTap;
   final VoidCallback onProfileTap;
+  final String? greeting;
 
   const AppHeader({
     super.key,
@@ -18,10 +19,25 @@ class AppHeader extends StatelessWidget {
     this.unreadNotifications = 0,
     required this.onNotificationTap,
     required this.onProfileTap,
+    this.greeting,
   });
+
+  /// Returns time-based greeting: Good Morning, Good Afternoon, or Good Evening
+  static String getTimeBasedGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour >= 4 && hour < 12) {
+      return 'Good Morning';
+    } else if (hour >= 12 && hour < 17) {
+      return 'Good Afternoon';
+    } else {
+      return 'Good Evening';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final effectiveGreeting = greeting ?? getTimeBasedGreeting();
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Row(
@@ -60,7 +76,7 @@ class AppHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Good Morning, $driverName 👋',
+                  '$effectiveGreeting, $driverName 👋',
                   style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w700),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

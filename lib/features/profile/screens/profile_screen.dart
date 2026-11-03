@@ -18,7 +18,8 @@ class ProfileScreen extends ConsumerWidget {
     final confirmed = await ConfirmationDialog.show(
       context,
       title: 'Log Out of COOLI Partner?',
-      message: 'You will not receive any new ride notifications or freight loads while logged out.',
+      message:
+          'You will not receive any new ride notifications or freight loads while logged out.',
       confirmLabel: 'LOG OUT',
       cancelLabel: 'STAY LOGGED IN',
       isDangerous: true,
@@ -48,7 +49,8 @@ class ProfileScreen extends ConsumerWidget {
               name: partner.name,
               partnerId: partner.id,
               rating: partner.rating,
-              vehicleName: '${partner.role.defaultVehicle} • ${partner.role.title}',
+              vehicleName:
+                  '${partner.role.defaultVehicle} • ${partner.role.title}',
             ),
             const SizedBox(height: 20),
 
@@ -57,12 +59,12 @@ class ProfileScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
                 children: [
-                  _buildMenuItem(
-                    icon: Icons.supervised_user_circle_outlined,
-                    title: 'Switch Partner Persona (4 Roles)',
-                    subtitle: '${partner.name} · ${partner.role.title}',
-                    onTap: () => showPartnerSwitcherModal(context, ref),
-                  ),
+                  // _buildMenuItem(
+                  //   icon: Icons.supervised_user_circle_outlined,
+                  //   title: 'Switch Partner Persona (4 Roles)',
+                  //   subtitle: '${partner.name} · ${partner.role.title}',
+                  //   onTap: () => showPartnerSwitcherModal(context, ref),
+                  // ),
                   const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.badge_outlined,
@@ -70,7 +72,9 @@ class ProfileScreen extends ConsumerWidget {
                     subtitle: 'Name, phone, and profile credentials',
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Viewing credentials for ${partner.name}')),
+                        SnackBar(
+                            content: Text(
+                                'Viewing credentials for ${partner.name}')),
                       );
                     },
                   ),
@@ -201,11 +205,13 @@ class ProfileScreen extends ConsumerWidget {
       subtitle: subtitle != null
           ? Text(
               subtitle,
-              style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+              style: AppTextStyles.caption
+                  .copyWith(color: AppColors.textSecondary),
             )
           : null,
       trailing: showArrow
-          ? const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textTertiary)
+          ? const Icon(Icons.arrow_forward_ios_rounded,
+              size: 14, color: AppColors.textTertiary)
           : null,
       onTap: onTap,
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
@@ -12,17 +13,39 @@ import '../../../core/widgets/partner_map.dart';
 import '../../../core/widgets/illustrations.dart';
 import '../../../core/widgets/selection_widgets.dart';
 import '../../../models/models.dart';
+import '../../../providers/providers.dart';
 
-class TruckLoadDetailsScreen extends StatelessWidget {
+class TruckLoadDetailsScreen extends ConsumerStatefulWidget {
   final TruckLoad load;
 
   const TruckLoadDetailsScreen({super.key, required this.load});
 
   @override
+  ConsumerState<TruckLoadDetailsScreen> createState() =>
+      _TruckLoadDetailsScreenState();
+}
+
+class _TruckLoadDetailsScreenState
+    extends ConsumerState<TruckLoadDetailsScreen> {
+  late bool _isAccepted;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _isAccepted = widget.load.status == TruckLoadStatus.booked ||
+        widget.load.status == TruckLoadStatus.inTransit ||
+        widget.load.status == TruckLoadStatus.delivered;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final load = widget.load;
+    final priceStr = load.customerOfferedPrice.toStringAsFixed(0);
+
     return AppScaffold(
       header: BackHeader(
-        title: 'Freight Load Specs',
+        title: _isAccepted ? 'Accepted Freight Load' : 'Freight Load Specs',
         onBack: () => context.pop(),
       ),
       body: SingleChildScrollView(
@@ -69,22 +92,30 @@ class TruckLoadDetailsScreen extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            load.material,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
+                          Expanded(
+                            child: Text(
+                              load.material,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: AppColors.primaryBlue,
+                              color: _isAccepted
+                                  ? AppColors.success
+                                  : AppColors.primaryBlue,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              load.weightDescription,
+                              _isAccepted ? 'ACCEPTED ✓' : load.weightDescription,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
@@ -109,7 +140,8 @@ class TruckLoadDetailsScreen extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      RealCargoImage(materialName: load.material, width: 72, height: 72),
+                      RealCargoImage(
+                          materialName: load.material, width: 72, height: 72),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -117,14 +149,20 @@ class TruckLoadDetailsScreen extends StatelessWidget {
                           children: [
                             Text(
                               load.material,
-                              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 18),
+                              style: AppTextStyles.titleMedium.copyWith(
+                                  fontWeight: FontWeight.w800, fontSize: 18),
                             ),
                             const SizedBox(height: 6),
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
                               children: [
-                                AppChip(label: load.weightDescription, icon: Icons.scale_rounded),
-                                const SizedBox(width: 6),
-                                AppChip(label: load.vehicleRequired, icon: Icons.local_shipping_rounded),
+                                AppChip(
+                                    label: load.weightDescription,
+                                    icon: Icons.scale_rounded),
+                                AppChip(
+                                    label: load.vehicleRequired,
+                                    icon: Icons.local_shipping_rounded),
                               ],
                             ),
                           ],
@@ -141,10 +179,13 @@ class TruckLoadDetailsScreen extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Shipper Offer', style: AppTextStyles.caption),
+                          Text(
+                            _isAccepted ? 'Confirmed Load Price' : 'Shipper Offer',
+                            style: AppTextStyles.caption,
+                          ),
                           const SizedBox(height: 2),
                           Text(
-                            '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
+                            '₹$priceStr',
                             style: AppTextStyles.priceLarge.copyWith(fontSize: 24),
                           ),
                         ],
@@ -187,20 +228,32 @@ class TruckLoadDetailsScreen extends StatelessWidget {
                 children: [
                   Text(
                     'Transit Specifications',
-                    style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
+                    style: AppTextStyles.titleMedium
+                        .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
                   ),
                   const SizedBox(height: 12),
-                  InfoRow(label: 'Distance', value: '${load.distanceKm} km', icon: Icons.straighten_rounded),
-                  InfoRow(label: 'Loading Facility', value: load.loadingType, icon: Icons.inventory_2_rounded),
+                  InfoRow(
+                      label: 'Distance',
+                      value: '${load.distanceKm} km',
+                      icon: Icons.straighten_rounded),
+                  InfoRow(
+                      label: 'Loading Facility',
+                      value: load.loadingType,
+                      icon: Icons.inventory_2_rounded),
                   InfoRow(
                     label: 'Target Delivery',
-                    value: DateFormat('hh:mm a, dd MMM').format(load.deliveryDeadline),
+                    value: DateFormat('hh:mm a, dd MMM')
+                        .format(load.deliveryDeadline),
                     icon: Icons.access_time_rounded,
                   ),
-                  InfoRow(label: 'Shipper', value: load.shipperName, icon: Icons.business_rounded),
+                  InfoRow(
+                      label: 'Shipper',
+                      value: load.shipperName,
+                      icon: Icons.business_rounded),
                   if (load.notes != null) ...[
                     const Divider(height: 16),
-                    Text('Shipper Handling Instructions:', style: AppTextStyles.captionBold),
+                    Text('Shipper Handling Instructions:',
+                        style: AppTextStyles.captionBold),
                     const SizedBox(height: 4),
                     Text(load.notes!, style: AppTextStyles.bodySmall),
                   ],
@@ -209,35 +262,62 @@ class TruckLoadDetailsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
 
-            // Decision Buttons (ACCEPT vs BID)
-            Row(
-              children: [
-                Expanded(
-                  child: CooliSecondaryButton(
-                    label: 'PLACE BID',
-                    icon: Icons.gavel_rounded,
-                    height: 52,
-                    onPressed: () => context.push('/truck/bid', extra: load),
+            // Decision Buttons (ACCEPT vs BID) or Confirmed Dispatch Button
+            if (_isAccepted)
+              CooliPrimaryButton(
+                label: 'ACCEPTED AT ₹$priceStr ✓ (READY FOR DISPATCH)',
+                icon: Icons.check_circle_rounded,
+                backgroundColor: AppColors.success,
+                height: 52,
+                onPressed: () => context.go('/home'),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: CooliSecondaryButton(
+                      label: 'PLACE BID',
+                      icon: Icons.gavel_rounded,
+                      height: 52,
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => context.push('/truck/bid', extra: load),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CooliPrimaryButton(
-                    label: 'ACCEPT (₹${load.customerOfferedPrice.toInt()})',
-                    height: 52,
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Accepted load at ₹${load.customerOfferedPrice.toInt()}! Ready for dispatch.'),
-                          backgroundColor: AppColors.success,
-                        ),
-                      );
-                      context.pop();
-                    },
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: CooliPrimaryButton(
+                      label: 'ACCEPT (₹$priceStr)',
+                      height: 52,
+                      isLoading: _isSubmitting,
+                      onPressed: _isSubmitting
+                          ? null
+                          : () async {
+                              setState(() => _isSubmitting = true);
+                              await ref
+                                  .read(jobsNotifierProvider.notifier)
+                                  .acceptJob(load.id);
+                              ref
+                                  .read(truckNotifierProvider.notifier)
+                                  .loadTruckData();
+                              if (context.mounted) {
+                                setState(() {
+                                  _isSubmitting = false;
+                                  _isAccepted = true;
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        '✓ Accepted load at ₹$priceStr! Ready for dispatch.'),
+                                    backgroundColor: AppColors.success,
+                                  ),
+                                );
+                              }
+                            },
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),

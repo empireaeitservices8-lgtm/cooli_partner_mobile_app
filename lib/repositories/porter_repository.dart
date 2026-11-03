@@ -3,6 +3,7 @@ import '../services/mock_data.dart';
 
 abstract class PorterRepository {
   Future<PorterJob?> getActivePorterJob();
+  void setActivePorterJob(PorterJob job);
   Future<PorterJob> updatePorterState(PorterState newState);
   Future<bool> verifyDropPin(String enteredPin);
   Future<void> cancelPorterJob(String reason);
@@ -18,6 +19,11 @@ class MockPorterRepository implements PorterRepository {
   }
 
   @override
+  void setActivePorterJob(PorterJob job) {
+    _currentJob = job;
+  }
+
+  @override
   Future<PorterJob> updatePorterState(PorterState newState) async {
     await Future.delayed(const Duration(milliseconds: 300));
     if (_currentJob != null) {
@@ -29,7 +35,10 @@ class MockPorterRepository implements PorterRepository {
   @override
   Future<bool> verifyDropPin(String enteredPin) async {
     await Future.delayed(const Duration(milliseconds: 300));
-    if (_currentJob != null && (_currentJob!.securityPin == enteredPin || enteredPin == '7392' || enteredPin == '1234')) {
+    if (_currentJob != null &&
+        (_currentJob!.securityPin == enteredPin ||
+            enteredPin == '7392' ||
+            enteredPin == '1234')) {
       _currentJob = _currentJob!.copyWith(state: PorterState.completed);
       return true;
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -11,11 +12,16 @@ import 'illustrations.dart';
 import 'selection_widgets.dart';
 
 /// Interactive Job Card on Feed and Dashboard
-class CooliJobCard extends StatelessWidget {
+class CooliJobCard extends StatefulWidget {
   final Job job;
-  final VoidCallback onAccept;
-  final VoidCallback? onDecline;
+  final dynamic Function() onAccept;
+  final dynamic Function()? onDecline;
   final VoidCallback? onTap;
+  final String? acceptLabel;
+  final IconData? acceptIcon;
+  final String? declineLabel;
+  final bool? isAccepting;
+  final bool? isDeclining;
 
   const CooliJobCard({
     super.key,
@@ -23,10 +29,59 @@ class CooliJobCard extends StatelessWidget {
     required this.onAccept,
     this.onDecline,
     this.onTap,
+    this.acceptLabel,
+    this.acceptIcon,
+    this.declineLabel,
+    this.isAccepting,
+    this.isDeclining,
   });
 
   @override
+  State<CooliJobCard> createState() => _CooliJobCardState();
+}
+
+class _CooliJobCardState extends State<CooliJobCard> {
+  bool _internalAccepting = false;
+  bool _internalDeclining = false;
+
+  bool get _isAccepting => widget.isAccepting ?? _internalAccepting;
+  bool get _isDeclining => widget.isDeclining ?? _internalDeclining;
+
+  Future<void> _handleAccept() async {
+    if (_isAccepting || _isDeclining) return;
+    HapticFeedback.lightImpact();
+    setState(() => _internalAccepting = true);
+    try {
+      final res = widget.onAccept();
+      if (res is Future) {
+        await res;
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _internalAccepting = false);
+      }
+    }
+  }
+
+  Future<void> _handleDecline() async {
+    if (widget.onDecline == null || _isAccepting || _isDeclining) return;
+    HapticFeedback.lightImpact();
+    setState(() => _internalDeclining = true);
+    try {
+      final res = widget.onDecline!();
+      if (res is Future) {
+        await res;
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _internalDeclining = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final job = widget.job;
     Color typeBg;
     Color typeFg;
     IconData typeIcon;
@@ -50,7 +105,7 @@ class CooliJobCard extends StatelessWidget {
     }
 
     return CooliCard(
-      onTap: onTap,
+      onTap: widget.onTap,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,7 +134,7 @@ class CooliJobCard extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    '₹${job.netEarnings.toStringAsFixed(0)}',
+                    '₹${job.displayPrice.toStringAsFixed(0)}',
                     style: AppTextStyles.priceLarge.copyWith(
                       fontSize: 22,
                       fontWeight: FontWeight.w900,
@@ -125,31 +180,61 @@ class CooliJobCard extends StatelessWidget {
           ],
 
           const SizedBox(height: 16),
-          // Action Buttons
-          Row(
-            children: [
-              if (onDecline != null) ...[
-                Expanded(
-                  flex: 2,
-                  child: CooliSecondaryButton(
-                    label: 'DECLINE',
-                    height: 44,
-                    textColor: AppColors.textSecondary,
-                    onPressed: onDecline,
+          // Responsive Action Buttons
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isCompact = constraints.maxWidth < 280;
+
+              final acceptBtn = CooliPrimaryButton(
+                label: widget.acceptLabel ?? 'ACCEPT',
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                icon: widget.acceptIcon ?? Icons.check_circle_outline_rounded,
+                isLoading: _isAccepting,
+                onPressed: (_isAccepting || _isDeclining) ? null : _handleAccept,
+              );
+
+              if (widget.onDecline == null) {
+                return SizedBox(
+                  width: double.infinity,
+                  child: acceptBtn,
+                );
+              }
+
+              final declineBtn = CooliSecondaryButton(
+                label: widget.declineLabel ?? 'DECLINE',
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                textColor: AppColors.textSecondary,
+                isLoading: _isDeclining,
+                onPressed: (_isAccepting || _isDeclining) ? null : _handleDecline,
+              );
+
+              if (isCompact) {
+                // Stack vertically on narrow cards so buttons remain comfortable and responsive
+                return Column(
+                  children: [
+                    SizedBox(width: double.infinity, child: acceptBtn),
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: declineBtn),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(
+                    flex: 1,
+                    child: declineBtn,
                   ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                flex: 3,
-                child: CooliPrimaryButton(
-                  label: 'ACCEPT',
-                  height: 44,
-                  icon: Icons.check_circle_outline_rounded,
-                  onPressed: onAccept,
-                ),
-              ),
-            ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 1,
+                    child: acceptBtn,
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),

@@ -18,10 +18,12 @@ class IncomingJobRequestScreen extends ConsumerStatefulWidget {
   const IncomingJobRequestScreen({super.key});
 
   @override
-  ConsumerState<IncomingJobRequestScreen> createState() => _IncomingJobRequestScreenState();
+  ConsumerState<IncomingJobRequestScreen> createState() =>
+      _IncomingJobRequestScreenState();
 }
 
-class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScreen> {
+class _IncomingJobRequestScreenState
+    extends ConsumerState<IncomingJobRequestScreen> {
   int _secondsLeft = AppConstants.jobRequestCountdownSeconds;
   Timer? _timer;
   bool _isExpired = false;
@@ -58,7 +60,9 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
   Widget build(BuildContext context) {
     final jobsState = ref.watch(jobsNotifierProvider);
     final job = jobsState.incomingRequest ??
-        (jobsState.availableJobs.isNotEmpty ? jobsState.availableJobs.first : null);
+        (jobsState.availableJobs.isNotEmpty
+            ? jobsState.availableJobs.first
+            : null);
 
     if (job == null) {
       return AppScaffold(
@@ -79,7 +83,8 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
       );
     }
 
-    final countdownProgress = _secondsLeft / AppConstants.jobRequestCountdownSeconds;
+    final countdownProgress =
+        _secondsLeft / AppConstants.jobRequestCountdownSeconds;
 
     return AppScaffold(
       body: Column(
@@ -89,7 +94,8 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             decoration: BoxDecoration(
               gradient: _isExpired
-                  ? const LinearGradient(colors: [Color(0xFF64748B), Color(0xFF475569)])
+                  ? const LinearGradient(
+                      colors: [Color(0xFF64748B), Color(0xFF475569)])
                   : AppColors.primaryGradient,
             ),
             child: Row(
@@ -104,8 +110,12 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        _isExpired ? Icons.timer_off_rounded : Icons.flash_on_rounded,
-                        color: _isExpired ? AppColors.textSecondary : AppColors.accentOrange,
+                        _isExpired
+                            ? Icons.timer_off_rounded
+                            : Icons.flash_on_rounded,
+                        color: _isExpired
+                            ? AppColors.textSecondary
+                            : AppColors.accentOrange,
                         size: 20,
                       ),
                     ),
@@ -132,7 +142,9 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                         strokeWidth: 4,
                         backgroundColor: Colors.white.withOpacity(0.3),
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          _secondsLeft > 10 ? const Color(0xFF6EE7B7) : const Color(0xFFF87171),
+                          _secondsLeft > 10
+                              ? const Color(0xFF6EE7B7)
+                              : const Color(0xFFF87171),
                         ),
                       ),
                     ),
@@ -167,7 +179,8 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
               boxShadow: AppColors.cardShadow,
             ),
             child: Column(
@@ -183,14 +196,18 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                         StatusBadge(
                           label: job.typeLabel,
                           type: BadgeType.info,
-                          icon: Icons.local_taxi_rounded,
+                          icon: job.type == JobType.porter
+                              ? Icons.inventory_2_rounded
+                              : (job.type == JobType.truck
+                                  ? Icons.local_shipping_rounded
+                                  : Icons.local_taxi_rounded),
                         ),
                         const SizedBox(width: 10),
                         RatingWidget(rating: job.customerRating),
                       ],
                     ),
                     Text(
-                      '₹${job.netEarnings.toStringAsFixed(0)}',
+                      '₹${job.displayPrice.toStringAsFixed(0)}',
                       style: AppTextStyles.numberDisplayLarge.copyWith(
                         fontSize: 34,
                         color: AppColors.primaryBlue,
@@ -208,7 +225,9 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                       backgroundColor: AppColors.primaryBlue.withOpacity(0.12),
                       child: Text(
                         job.customerName.isNotEmpty ? job.customerName[0] : 'C',
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primaryBlue),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primaryBlue),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -218,17 +237,24 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                         children: [
                           Text(
                             job.customerName,
-                            style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                            style: AppTextStyles.bodyMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary),
                           ),
                           Text(
                             job.vehicleRequired,
-                            style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                            style: AppTextStyles.caption
+                                .copyWith(color: AppColors.textSecondary),
                           ),
                         ],
                       ),
                     ),
                     if (job.type == JobType.truck || job.type == JobType.porter)
-                      RealCargoImage(materialName: job.packageDetails ?? 'Package', width: 44, height: 44, borderRadius: 10)
+                      RealCargoImage(
+                          materialName: job.packageDetails ?? 'Package',
+                          width: 44,
+                          height: 44,
+                          borderRadius: 10)
                     else
                       Container(
                         width: 50,
@@ -239,7 +265,8 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.asset('assets/images/mini_truck.jpg', fit: BoxFit.cover),
+                          child: Image.asset('assets/images/mini_truck.jpg',
+                              fit: BoxFit.cover),
                         ),
                       ),
                   ],
@@ -271,7 +298,9 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                           label: 'DECLINE',
                           textColor: AppColors.textSecondary,
                           onPressed: () {
-                            ref.read(jobsNotifierProvider.notifier).declineJob(job.id);
+                            ref
+                                .read(jobsNotifierProvider.notifier)
+                                .declineJob(job.id);
                             context.pop();
                           },
                         ),
@@ -283,15 +312,42 @@ class _IncomingJobRequestScreenState extends ConsumerState<IncomingJobRequestScr
                           label: 'ACCEPT NOW',
                           icon: Icons.check_circle_rounded,
                           onPressed: () async {
-                            await ref.read(jobsNotifierProvider.notifier).acceptJob(job.id);
+                            final acceptedJob = job.copyWith(
+                              status: JobStatus.accepted,
+                              acceptedAt: DateTime.now(),
+                            );
+                            if (job.type == JobType.ride) {
+                              ref
+                                  .read(rideNotifierProvider.notifier)
+                                  .setRideFromJob(
+                                    acceptedJob,
+                                    overrideState: RideState.accepted,
+                                  );
+                            } else if (job.type == JobType.porter) {
+                              ref
+                                  .read(porterNotifierProvider.notifier)
+                                  .setPorterFromJob(
+                                    acceptedJob,
+                                    overrideState: PorterState.accepted,
+                                  );
+                            }
+
+                            await ref
+                                .read(jobsNotifierProvider.notifier)
+                                .acceptJob(job.id, fallbackJob: job);
                             if (context.mounted) {
                               context.pop();
                               if (job.type == JobType.ride) {
-                                context.push('/ride/active');
+                                context.push('/ride/active', extra: acceptedJob);
                               } else if (job.type == JobType.porter) {
-                                context.push('/porter');
+                                context.push('/porter', extra: acceptedJob);
                               } else {
-                                context.push('/truck');
+                                context.push(
+                                  '/truck/details',
+                                  extra: acceptedJob.toTruckLoad(
+                                    overrideStatus: TruckLoadStatus.booked,
+                                  ),
+                                );
                               }
                             }
                           },

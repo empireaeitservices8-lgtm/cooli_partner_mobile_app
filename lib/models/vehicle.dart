@@ -28,6 +28,14 @@ class Vehicle {
   final DateTime insuranceExpiry;
   final DateTime fitnessExpiry;
   final String? imageUrl;
+  final String? rcDocument;
+  final String? insuranceDocument;
+  final String? pollutionCertificate;
+  final String? fitnessCertificate;
+  final String? permitDocument;
+  final List<int>? rcDocumentBytes;
+  final List<int>? insuranceDocumentBytes;
+  final List<int>? pollutionCertificateBytes;
 
   const Vehicle({
     required this.id,
@@ -43,6 +51,14 @@ class Vehicle {
     required this.insuranceExpiry,
     required this.fitnessExpiry,
     this.imageUrl,
+    this.rcDocument,
+    this.insuranceDocument,
+    this.pollutionCertificate,
+    this.fitnessCertificate,
+    this.permitDocument,
+    this.rcDocumentBytes,
+    this.insuranceDocumentBytes,
+    this.pollutionCertificateBytes,
   });
 
   String get typeDisplayName {
@@ -76,6 +92,14 @@ class Vehicle {
     DateTime? insuranceExpiry,
     DateTime? fitnessExpiry,
     String? imageUrl,
+    String? rcDocument,
+    String? insuranceDocument,
+    String? pollutionCertificate,
+    String? fitnessCertificate,
+    String? permitDocument,
+    List<int>? rcDocumentBytes,
+    List<int>? insuranceDocumentBytes,
+    List<int>? pollutionCertificateBytes,
   }) {
     return Vehicle(
       id: id ?? this.id,
@@ -91,6 +115,14 @@ class Vehicle {
       insuranceExpiry: insuranceExpiry ?? this.insuranceExpiry,
       fitnessExpiry: fitnessExpiry ?? this.fitnessExpiry,
       imageUrl: imageUrl ?? this.imageUrl,
+      rcDocument: rcDocument ?? this.rcDocument,
+      insuranceDocument: insuranceDocument ?? this.insuranceDocument,
+      pollutionCertificate: pollutionCertificate ?? this.pollutionCertificate,
+      fitnessCertificate: fitnessCertificate ?? this.fitnessCertificate,
+      permitDocument: permitDocument ?? this.permitDocument,
+      rcDocumentBytes: rcDocumentBytes ?? this.rcDocumentBytes,
+      insuranceDocumentBytes: insuranceDocumentBytes ?? this.insuranceDocumentBytes,
+      pollutionCertificateBytes: pollutionCertificateBytes ?? this.pollutionCertificateBytes,
     );
   }
 }

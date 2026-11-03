@@ -33,6 +33,9 @@ class ApiEndpoints {
   // Booking Management
   static const String pendingBookings = '/api/bookings/pending_requests/';
   static const String bookings = '/api/bookings/';
+  static const String riderBookings = '/api/rider-bookings/';
+  static const String parcelBookings = '/api/parcel-bookings/';
+  static const String truckBookings = '/api/truck-bookings/';
   static String bookingById(dynamic id) => '/api/bookings/$id/';
   static String acceptBooking(dynamic id) => '/api/bookings/$id/accept/';
   static String rejectBooking(dynamic id) => '/api/bookings/$id/reject/';

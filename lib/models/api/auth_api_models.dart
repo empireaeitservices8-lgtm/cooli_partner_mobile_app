@@ -141,22 +141,51 @@ class AuthTokenResponse {
   bool get isRejected => approvalStatus == 'rejected';
 
   factory AuthTokenResponse.fromJson(Map<String, dynamic> json) {
-    final userJson = json['user'];
-    final user =
-        userJson is Map<String, dynamic> ? UserModel.fromJson(userJson) : null;
-    final isNew = json['is_new_user'] == true;
-    final approval = json['approval_status']?.toString().toLowerCase();
-    final redirect = json['redirect_to']?.toString().toLowerCase();
+    final payload = (json['data'] is Map<String, dynamic>)
+        ? json['data'] as Map<String, dynamic>
+        : json;
+
+    final userJson = payload['user'] ?? payload['driver'] ?? payload['profile'];
+    UserModel? user;
+    if (userJson is Map<String, dynamic>) {
+      user = UserModel.fromJson(userJson);
+    } else if (payload.containsKey('username') || payload.containsKey('mobile')) {
+      user = UserModel.fromJson(payload);
+    }
+
+    final isNew = payload['is_new_user'] == true || json['is_new_user'] == true;
+    final approval = (payload['approval_status'] ?? json['approval_status'])
+        ?.toString()
+        .toLowerCase();
+    final redirect = (payload['redirect_to'] ?? json['redirect_to'])
+        ?.toString()
+        .toLowerCase();
 
     return AuthTokenResponse(
-      access: json['access'] ?? json['token'] ?? json['access_token'],
-      refresh: json['refresh'] ?? json['refresh_token'],
-      token: json['token'] ?? json['access'],
+      access: payload['access'] ??
+          payload['token'] ??
+          payload['access_token'] ??
+          json['access'] ??
+          json['token'] ??
+          json['access_token'],
+      refresh: payload['refresh'] ??
+          payload['refresh_token'] ??
+          json['refresh'] ??
+          json['refresh_token'],
+      token: payload['token'] ??
+          payload['access'] ??
+          json['token'] ??
+          json['access'],
       userId: user?.id ??
-          (json['user_id'] is int
-              ? json['user_id']
-              : int.tryParse(json['user_id']?.toString() ?? '')),
-      message: json['message'] ?? json['detail'],
+          (payload['user_id'] is int
+              ? payload['user_id']
+              : int.tryParse(payload['user_id']?.toString() ??
+                  json['user_id']?.toString() ??
+                  '')),
+      message: json['message'] ??
+          payload['message'] ??
+          json['detail'] ??
+          payload['detail'],
       isNewUser: isNew,
       approvalStatus: approval,
       redirectTo: redirect,

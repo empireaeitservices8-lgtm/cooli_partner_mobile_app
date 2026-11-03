@@ -1,5 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cooli_partner/models/models.dart';
+import 'package:cooli_partner/models/api/api_models.dart';
+import 'package:cooli_partner/providers/providers.dart';
 import 'package:cooli_partner/repositories/job_repository.dart';
 import 'package:cooli_partner/repositories/ride_repository.dart';
 import 'package:cooli_partner/repositories/porter_repository.dart';
@@ -83,6 +86,96 @@ void main() {
 
       final bids = await bidRepo.getBids(statusFilter: BidStatus.accepted);
       expect(bids.any((b) => b.id == 'bid-501'), isTrue);
+    });
+
+    test('Accepting Ride, Porter, and Truck jobs shows identical price in inside pages', () async {
+      final container = ProviderContainer(
+        overrides: [
+          jobRepositoryProvider.overrideWithValue(MockJobRepository()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // 1. Ride Job acceptance -> ActiveRideScreen & RideCompletedScreen price match
+      final rideBooking = BookingApiModel.fromJson({
+        'id': 201,
+        'partner_type': 'rider',
+        'pickup_location': 'Edappally, Kochi',
+        'drop_location': 'Fort Kochi',
+        'estimated_fare': '340.00',
+        'customer_name': 'Son',
+        'customer_phone': '+916282116325',
+      }).toJob();
+
+      await container
+          .read(jobsNotifierProvider.notifier)
+          .acceptJob(rideBooking.id, fallbackJob: rideBooking);
+
+      final activeRide = container.read(rideNotifierProvider).ride!;
+      expect(activeRide.id, equals(rideBooking.id));
+      expect(
+        activeRide.netEarnings.toStringAsFixed(0),
+        equals(rideBooking.displayPrice.toStringAsFixed(0)),
+      );
+
+      // Advance ride state and verify price stays identical
+      await container.read(rideNotifierProvider.notifier).advanceToNextState();
+      expect(
+        container.read(rideNotifierProvider).ride!.netEarnings.toStringAsFixed(0),
+        equals(rideBooking.displayPrice.toStringAsFixed(0)),
+      );
+
+      // 2. Porter Job acceptance -> PorterDashboardScreen price match
+      final porterBooking = BookingApiModel.fromJson({
+        'id': 202,
+        'partner_type': 'parcel_transportation',
+        'pickup_location': 'MG Road, Kochi',
+        'drop_location': 'Infopark, Kakkanad',
+        'estimated_fare': '680.00',
+        'goods_category': 'Electronics',
+        'goods_weight': '85',
+        'customer_name': 'John Smith',
+      }).toJob();
+
+      await container
+          .read(jobsNotifierProvider.notifier)
+          .acceptJob(porterBooking.id, fallbackJob: porterBooking);
+
+      final activePorter = container.read(porterNotifierProvider).job!;
+      expect(activePorter.id, equals(porterBooking.id));
+      expect(
+        activePorter.netEarnings.toStringAsFixed(0),
+        equals(porterBooking.displayPrice.toStringAsFixed(0)),
+      );
+
+      await container.read(porterNotifierProvider.notifier).advanceToNextState();
+      expect(
+        container.read(porterNotifierProvider).job!.netEarnings.toStringAsFixed(0),
+        equals(porterBooking.displayPrice.toStringAsFixed(0)),
+      );
+
+      // 3. Truck Job acceptance -> TruckLoadDetailsScreen price match
+      final truckApiModel = BookingApiModel.fromJson({
+        'id': 203,
+        'partner_type': 'truck_driver',
+        'pickup_location': 'Kochi',
+        'drop_location': 'Calicut',
+        'estimated_fare': '20000.00',
+        'goods_category': 'Construction Material',
+      });
+      final truckJob = truckApiModel.toJob();
+      final truckLoadFromJob =
+          truckJob.toTruckLoad(overrideStatus: TruckLoadStatus.booked);
+      final truckLoadFromApi = truckApiModel.toTruckLoad();
+
+      expect(
+        truckLoadFromJob.customerOfferedPrice.toStringAsFixed(0),
+        equals(truckJob.displayPrice.toStringAsFixed(0)),
+      );
+      expect(
+        truckLoadFromApi.customerOfferedPrice.toStringAsFixed(0),
+        equals(truckJob.displayPrice.toStringAsFixed(0)),
+      );
     });
   });
 }

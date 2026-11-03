@@ -135,7 +135,10 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: '/ride/active',
-      builder: (context, state) => const ActiveRideScreen(),
+      builder: (context, state) {
+        final job = state.extra is Job ? state.extra as Job : null;
+        return ActiveRideScreen(initialJob: job);
+      },
     ),
     GoRoute(
       path: '/ride/completed',
@@ -149,7 +152,10 @@ final GoRouter appRouter = GoRouter(
     // Porter Workflow
     GoRoute(
       path: '/porter',
-      builder: (context, state) => const PorterDashboardScreen(),
+      builder: (context, state) {
+        final job = state.extra is Job ? state.extra as Job : null;
+        return PorterDashboardScreen(initialJob: job);
+      },
     ),
 
     // Truck Marketplace & Bidding
