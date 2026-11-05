@@ -88,6 +88,49 @@ void main() {
       expect(bids.any((b) => b.id == 'bid-501'), isTrue);
     });
 
+    test('Truck driver makes bid pending fleet owner approval, fleet owner confirms and approves', () async {
+      final bidRepo = MockBidRepository();
+
+      // 1. Truck Driver places a bid -> requires fleet owner approval
+      final driverBid = await bidRepo.submitBid(
+        loadId: 'load-101',
+        loadTitle: 'Industrial Steel Rods (16 Ton)',
+        routeSummary: 'Kochi Port → Thrissur',
+        customerOfferedPrice: 18000.0,
+        yourBidAmount: 20500.0,
+        driverName: 'Arun Raj',
+        driverPhone: '+91 94471 88301',
+        vehicleNumber: 'KL 08 TR 9012',
+        fleetOwnerId: 'CP50901',
+        fleetName: 'K.V. Logistics',
+        status: BidStatus.pendingFleetApproval,
+      );
+
+      expect(driverBid.status, BidStatus.pendingFleetApproval);
+      expect(driverBid.driverName, 'Arun Raj');
+      expect(driverBid.fleetOwnerId, 'CP50901');
+
+      // 2. All bids listing for Fleet Owner contains driver's pending bid
+      final pendingBids = await bidRepo.getBids(statusFilter: BidStatus.pendingFleetApproval);
+      expect(pendingBids.any((b) => b.id == driverBid.id), isTrue);
+
+      // 3. Fleet Owner confirms and approves driver's proposed bid -> status moves to active
+      final approved = await bidRepo.approveBid(driverBid.id);
+      expect(approved, isTrue);
+
+      final activeBids = await bidRepo.getBids(statusFilter: BidStatus.active);
+      final verifiedBid = activeBids.firstWhere((b) => b.id == driverBid.id);
+      expect(verifiedBid.status, BidStatus.active);
+      expect(verifiedBid.fleetApprovalNote, contains('Approved by Fleet Owner'));
+
+      // 4. Counter offer confirmation by Fleet Owner
+      final counterConfirmed = await bidRepo.acceptCounterOffer(driverBid.id);
+      expect(counterConfirmed, isTrue);
+
+      final acceptedBids = await bidRepo.getBids(statusFilter: BidStatus.accepted);
+      expect(acceptedBids.any((b) => b.id == driverBid.id), isTrue);
+    });
+
     test('Accepting Ride, Porter, and Truck jobs shows identical price in inside pages', () async {
       final container = ProviderContainer(
         overrides: [

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
+import 'partner_provider.dart';
 
 class TruckState {
   final List<TruckLoad> loads;
@@ -71,15 +72,45 @@ class TruckNotifier extends StateNotifier<TruckState> {
   Future<bool> submitBid({
     required TruckLoad load,
     required double yourBidAmount,
+    BidStatus? overrideStatus,
   }) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
+      final partner = ref.read(partnerNotifierProvider).partner;
+      final isTruckDriver = partner.role == PartnerRole.truckDriver;
+      final isFleetOwner = partner.role == PartnerRole.fleetOwner;
+
+      final BidStatus bidStatus;
+      if (overrideStatus != null) {
+        bidStatus = overrideStatus;
+      } else if (isTruckDriver) {
+        bidStatus = BidStatus.pendingFleetApproval;
+      } else {
+        bidStatus = BidStatus.active;
+      }
+
+      final String driverName = isTruckDriver ? partner.name : (isFleetOwner ? 'Fleet Admin' : partner.name);
+      final String driverPhone = partner.phone;
+      final String? vehicleNumber = isTruckDriver ? 'KL 08 TR 9012' : null;
+      final String? fleetOwnerId = isTruckDriver ? 'CP50901' : (isFleetOwner ? partner.id : null);
+      final String fleetName = 'K.V. Logistics';
+      final String note = isTruckDriver
+          ? 'Submitted by driver ${partner.name}. Awaiting Fleet Owner confirmation.'
+          : 'Direct bid placed by Fleet Owner.';
+
       final bid = await ref.read(bidRepositoryProvider).submitBid(
             loadId: load.id,
             loadTitle: '${load.material} (${load.weightDescription})',
             routeSummary: '${load.pickup.title.split(',').first} → ${load.destination.title.split(',').first} (${load.distanceKm} km)',
             customerOfferedPrice: load.customerOfferedPrice,
             yourBidAmount: yourBidAmount,
+            driverName: driverName,
+            driverPhone: driverPhone,
+            vehicleNumber: vehicleNumber,
+            fleetOwnerId: fleetOwnerId,
+            fleetName: fleetName,
+            status: bidStatus,
+            fleetApprovalNote: note,
           );
       state = state.copyWith(lastSubmittedBidId: bid.id);
       await loadTruckData();
@@ -88,6 +119,18 @@ class TruckNotifier extends StateNotifier<TruckState> {
       state = state.copyWith(isLoading: false, error: 'Could not submit bid.');
       return false;
     }
+  }
+
+  Future<bool> approveBid(String bidId) async {
+    final success = await ref.read(bidRepositoryProvider).approveBid(bidId);
+    if (success) await loadTruckData();
+    return success;
+  }
+
+  Future<bool> rejectBid(String bidId, {String? reason}) async {
+    final success = await ref.read(bidRepositoryProvider).rejectBid(bidId, reason: reason);
+    if (success) await loadTruckData();
+    return success;
   }
 
   Future<bool> acceptCounterOffer(String bidId) async {

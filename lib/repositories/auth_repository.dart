@@ -15,6 +15,7 @@ abstract class AuthRepository {
     required String email,
     required String city,
     required PartnerRole role,
+    String? avatarUrl,
   });
   Future<void> logout();
 }
@@ -114,6 +115,7 @@ class MockAuthRepository implements AuthRepository {
     required String email,
     required String city,
     required PartnerRole role,
+    String? avatarUrl,
   }) async {
     await Future.delayed(const Duration(milliseconds: 800));
     final newPartner = Partner(
@@ -121,7 +123,7 @@ class MockAuthRepository implements AuthRepository {
       name: name,
       phone: phone,
       email: email,
-      avatarUrl: MockData.currentPartner.avatarUrl,
+      avatarUrl: avatarUrl ?? MockData.currentPartner.avatarUrl,
       rating: 5.0,
       totalRatings: 0,
       completedJobs: 0,
@@ -132,7 +134,8 @@ class MockAuthRepository implements AuthRepository {
         PartnerRole.rider => WorkPreference.rides,
         PartnerRole.porter => WorkPreference.porter,
         PartnerRole.truckDriver => WorkPreference.truck,
-        PartnerRole.fleetOwner => WorkPreference.all,
+        PartnerRole.fleetOwner => WorkPreference.truck,
+        PartnerRole.supplier => WorkPreference.supplier,
       },
       city: city,
       joinedAt: DateTime.now(),

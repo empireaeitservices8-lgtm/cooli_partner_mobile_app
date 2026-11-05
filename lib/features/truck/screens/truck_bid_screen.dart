@@ -63,6 +63,10 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final partner = ref.watch(partnerNotifierProvider).partner;
+    final isTruckDriver = partner.role == PartnerRole.truckDriver;
+    final isFleetOwner = partner.role == PartnerRole.fleetOwner;
+
     if (_isSubmitted) {
       return AppScaffold(
         body: Center(
@@ -84,7 +88,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'Bid Submitted ✓',
+                  isTruckDriver ? 'Bid Sent to Fleet Owner ✓' : 'Bid Submitted ✓',
                   style: AppTextStyles.headline.copyWith(fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 8),
@@ -94,13 +98,15 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Waiting for shipper confirmation or counter offer...',
+                  isTruckDriver
+                      ? 'Your quote was routed to Fleet Owner Suresh Nair (K.V. Logistics) for review and confirmation.'
+                      : 'Your bid was sent to the shipper. Waiting for confirmation or counter offer.',
                   style: AppTextStyles.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 32),
                 CooliPrimaryButton(
-                  label: 'VIEW MY BIDS',
+                  label: isTruckDriver ? 'VIEW MY SUBMITTED BIDS' : 'VIEW FLEET BIDS',
                   onPressed: () {
                     context.pushReplacement('/truck/bids');
                   },
@@ -119,7 +125,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
 
     return AppScaffold(
       header: BackHeader(
-        title: 'Submit Price Bid',
+        title: isTruckDriver ? 'Submit Bid (Driver)' : 'Submit Price Bid',
         onBack: () => context.pop(),
       ),
       body: SingleChildScrollView(
@@ -127,6 +133,72 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Role Permission Guidance Banner
+            if (isTruckDriver)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.shield_outlined, color: Color(0xFFD97706), size: 22),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Truck Driver Proposal Mode',
+                            style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF92400E), fontSize: 13),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Truck drivers can make bids on loads. Your proposed rate will be routed to your Fleet Owner (K.V. Logistics) for approval.',
+                            style: TextStyle(color: Color(0xFF78350F), fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (isFleetOwner)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF16A34A).withOpacity(0.4)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.domain_verification_rounded, color: Color(0xFF16A34A), size: 22),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Fleet Owner Direct Bidding',
+                            style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF14532D), fontSize: 13),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Submitting directly as Fleet Owner (K.V. Logistics). Bids and counter offers are confirmed directly with the shipper.',
+                            style: TextStyle(color: Color(0xFF166534), fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
             // Load Summary Header Card
             CooliCard(
               padding: const EdgeInsets.all(16),
@@ -190,7 +262,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
 
             // Bid Amount Input
             Text(
-              'Your Bid Amount (₹)',
+              'Your Proposed Bid (₹)',
               style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
@@ -227,7 +299,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
             const SizedBox(height: 36),
 
             CooliPrimaryButton(
-              label: 'SUBMIT BID TO SHIPPER',
+              label: isTruckDriver ? 'SUBMIT FOR FLEET APPROVAL' : 'SUBMIT BID TO SHIPPER',
               icon: Icons.send_rounded,
               onPressed: _submitBid,
             ),

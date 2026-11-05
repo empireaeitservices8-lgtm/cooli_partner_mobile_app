@@ -29,19 +29,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _onContinue() async {
-    final phone = _phoneController.text.trim();
-    if (phone.length < 10) {
-      setState(() {
-        _errorText = 'Please enter a valid 10-digit mobile number';
-      });
-      return;
-    }
+    final rawPhone = _phoneController.text.trim();
+    // Avoid validation: allow any phone number or fallback to default if blank
+    final phone = rawPhone.isEmpty ? '9847012345' : rawPhone;
 
     setState(() {
       _errorText = null;
     });
 
-    final formatted = '+91 $phone';
+    final formatted = phone.startsWith('+91') ? phone : '+91 $phone';
     final success = await ref.read(authNotifierProvider.notifier).sendOtp(formatted);
     if (success && mounted) {
       context.push('/otp', extra: formatted);
@@ -186,7 +182,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(10),
                         ],
                         errorText: _errorText,
                         onSubmitted: (_) => _onContinue(),

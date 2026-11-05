@@ -36,6 +36,8 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
         return MockData.truckDriverPartner;
       case PartnerRole.fleetOwner:
         return MockData.fleetOwnerPartner;
+      case PartnerRole.supplier:
+        return MockData.supplierPartner;
     }
   }
 
@@ -151,6 +153,14 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                     accentColor: const Color(0xFF059669),
                     title: 'Fleet Owner',
                     subtitle: 'Multi-Vehicle Fleet & Driver Management',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildOptionCard(
+                    role: PartnerRole.supplier,
+                    icon: Icons.storefront_rounded,
+                    accentColor: const Color(0xFF0D9488),
+                    title: 'Supplier',
+                    subtitle: 'Wholesale Materials, Inventory & Order Fulfillment',
                   ),
                   const SizedBox(height: 16),
                 ],

@@ -56,7 +56,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '4 distinct user types use COOLI PARTNER app',
+                        '5 distinct partner personas use COOLI PARTNER app',
                         style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
                       ),
                     ],
@@ -68,7 +68,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '4 USERS IN 1 APP',
+                      '5 ROLES IN 1 APP',
                       style: AppTextStyles.captionBold.copyWith(
                         color: AppColors.primaryBlue,
                         fontSize: 10,
@@ -79,7 +79,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
               ),
               const SizedBox(height: 16),
 
-              // The 4 Partner Personas List
+              // The Partner Personas List
               ...MockData.allDemoPartners.map((partner) {
                 final isCurrent = currentPartner.id == partner.id;
 
@@ -101,6 +101,10 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                   case PartnerRole.fleetOwner:
                     roleIcon = Icons.domain_rounded;
                     roleColor = const Color(0xFF059669);
+                    break;
+                  case PartnerRole.supplier:
+                    roleIcon = Icons.storefront_rounded;
+                    roleColor = const Color(0xFF0D9488);
                     break;
                 }
 

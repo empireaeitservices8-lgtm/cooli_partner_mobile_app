@@ -7,7 +7,6 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/dialogs_and_sheets.dart';
-import '../../../core/widgets/partner_switcher_modal.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
@@ -59,13 +58,6 @@ class ProfileScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
                 children: [
-                  // _buildMenuItem(
-                  //   icon: Icons.supervised_user_circle_outlined,
-                  //   title: 'Switch Partner Persona (4 Roles)',
-                  //   subtitle: '${partner.name} · ${partner.role.title}',
-                  //   onTap: () => showPartnerSwitcherModal(context, ref),
-                  // ),
-                  const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.badge_outlined,
                     title: 'Personal Information',
@@ -117,13 +109,6 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   const Divider(indent: 56),
                   _buildMenuItem(
-                    icon: Icons.notifications_none_rounded,
-                    title: 'Notification Center',
-                    subtitle: 'Alerts, surge incentives, payouts',
-                    onTap: () => context.push('/notifications'),
-                  ),
-                  const Divider(indent: 56),
-                  _buildMenuItem(
                     icon: Icons.shield_outlined,
                     title: 'Safety Center & SOS',
                     subtitle: 'Emergency contacts and assistance',
@@ -146,14 +131,6 @@ class ProfileScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
                 children: [
-                  _buildMenuItem(
-                    icon: Icons.terminal_rounded,
-                    title: 'API Live Hub & Network Logger',
-                    subtitle: 'Test Dio endpoints, view models & console logs',
-                    iconColor: AppColors.primaryBlue,
-                    onTap: () => context.push('/api-hub'),
-                  ),
-                  const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.lock_outline_rounded,
                     title: 'Privacy & Security Policy',

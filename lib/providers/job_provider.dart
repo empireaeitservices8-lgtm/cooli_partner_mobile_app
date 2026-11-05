@@ -63,10 +63,8 @@ class JobsNotifier extends StateNotifier<JobsState> {
       final jobRepo = ref.read(jobRepositoryProvider);
       final partner = ref.read(partnerNotifierProvider).partner;
 
-      // Strict role isolation: unless fleetOwner, lock filter to partner's associatedJobType
-      final effectiveFilter = partner.role == PartnerRole.fleetOwner
-          ? state.selectedFilter
-          : partner.role.associatedJobType;
+      // Strict role isolation: lock filter to partner's associatedJobType (truck for truckDriver and fleetOwner)
+      final effectiveFilter = partner.role.associatedJobType;
 
       // Exclusively query the live API via ApiJobRepository
       final available =

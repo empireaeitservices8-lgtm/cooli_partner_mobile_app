@@ -58,7 +58,7 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
       } catch (_) {}
 
       final List<Vehicle> vehicles;
-      if (apiSucceeded) {
+      if (apiSucceeded && apiVehicles.isNotEmpty) {
         vehicles = apiVehicles;
       } else {
         final repo = ref.read(vehicleRepositoryProvider);
@@ -76,6 +76,29 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
       );
     } catch (e) {
       state = state.copyWith(isLoading: false, error: 'Could not load vehicles.');
+    }
+  }
+
+  Future<bool> assignDriver({
+    required String vehicleId,
+    required String driverName,
+    required String driverPhone,
+    String? driverId,
+  }) async {
+    state = state.copyWith(isLoading: true);
+    try {
+      final success = await ref.read(vehicleRepositoryProvider).assignDriverToVehicle(
+            vehicleId: vehicleId,
+            driverName: driverName,
+            driverPhone: driverPhone,
+            driverId: driverId,
+          );
+      final partner = ref.read(partnerNotifierProvider).partner;
+      await loadVehicles(partner);
+      return success;
+    } catch (_) {
+      state = state.copyWith(isLoading: false);
+      return false;
     }
   }
 
@@ -111,6 +134,32 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
     }
     await ref.read(vehicleRepositoryProvider).setActiveVehicle(vehicleId);
     await loadVehicles();
+  }
+
+  Future<bool> deleteVehicle(String vehicleId) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final success = await ref.read(vehicleRepositoryProvider).deleteVehicle(vehicleId);
+      final partner = ref.read(partnerNotifierProvider).partner;
+      await loadVehicles(partner);
+      return success;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: 'Failed to delete vehicle.');
+      return false;
+    }
+  }
+
+  Future<bool> updateVehicle(Vehicle vehicle) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final success = await ref.read(vehicleRepositoryProvider).updateVehicle(vehicle);
+      final partner = ref.read(partnerNotifierProvider).partner;
+      await loadVehicles(partner);
+      return success;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: 'Failed to update vehicle/depot.');
+      return false;
+    }
   }
 }
 

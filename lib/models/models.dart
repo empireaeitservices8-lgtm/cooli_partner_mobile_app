@@ -12,3 +12,4 @@ export 'earning.dart';
 export 'notification.dart';
 export 'rating.dart';
 export 'support_ticket.dart';
+export 'supplier_order.dart';

@@ -26,16 +26,18 @@ class StatusBadge extends StatelessWidget {
     this.isCompact = false,
   });
 
-  factory StatusBadge.verified([String label = 'Verified']) => StatusBadge(
+  factory StatusBadge.verified([String label = 'Verified', bool isCompact = false]) => StatusBadge(
         label: label,
         type: BadgeType.success,
         icon: Icons.check_circle_rounded,
+        isCompact: isCompact,
       );
 
-  factory StatusBadge.pending([String label = 'Pending']) => StatusBadge(
+  factory StatusBadge.pending([String label = 'Pending', bool isCompact = false]) => StatusBadge(
         label: label,
         type: BadgeType.warning,
         icon: Icons.access_time_filled_rounded,
+        isCompact: isCompact,
       );
 
   factory StatusBadge.expired([String label = 'Expired']) => StatusBadge(
@@ -106,12 +108,16 @@ class StatusBadge extends StatelessWidget {
             Icon(icon, size: isCompact ? 12 : 14, color: fg),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: AppTextStyles.caption.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w700,
-              fontSize: isCompact ? 11 : 12,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.caption.copyWith(
+                color: fg,
+                fontWeight: FontWeight.w700,
+                fontSize: isCompact ? 11 : 12,
+              ),
             ),
           ),
         ],

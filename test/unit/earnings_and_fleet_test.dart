@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cooli_partner/models/models.dart';
+import 'package:cooli_partner/services/mock_data.dart';
 import 'package:cooli_partner/repositories/earnings_repository.dart';
 import 'package:cooli_partner/repositories/vehicle_repository.dart';
 import 'package:cooli_partner/repositories/document_repository.dart';
@@ -43,6 +44,50 @@ void main() {
       await vehicleRepo.setActiveVehicle('veh-002');
       final active = await vehicleRepo.getActiveVehicle();
       expect(active!.id, 'veh-002');
+    });
+
+    test('List all vehicles registered under fleet owner and assign driver', () async {
+      final vehicleRepo = MockVehicleRepository();
+      final fleetOwnerVehicles = await vehicleRepo.getVehicles(partner: MockData.fleetOwnerPartner);
+
+      // Verify all registered commercial fleet trucks are listed under Fleet Owner (trucks and containers only)
+      expect(fleetOwnerVehicles.length, greaterThanOrEqualTo(5));
+      expect(fleetOwnerVehicles.any((v) => v.type == VehicleType.heavyTruck), isTrue);
+      expect(fleetOwnerVehicles.any((v) => v.type == VehicleType.container), isTrue);
+      expect(fleetOwnerVehicles.every((v) => v.type == VehicleType.heavyTruck || v.type == VehicleType.container), isTrue);
+      expect(fleetOwnerVehicles.any((v) => v.registrationNumber == 'KL 08 TR 9012'), isTrue);
+
+      // Verify driver assignment on fleet vehicle
+      final unassignedVeh = fleetOwnerVehicles.firstWhere(
+        (v) => v.assignedDriverName == null,
+        orElse: () => fleetOwnerVehicles.first,
+      );
+
+      final assigned = await vehicleRepo.assignDriverToVehicle(
+        vehicleId: unassignedVeh.id,
+        driverName: 'Sanjay Krishnan',
+        driverPhone: '+91 98470 11223',
+      );
+      expect(assigned, isTrue);
+
+      final updatedFleet = await vehicleRepo.getVehicles(partner: MockData.fleetOwnerPartner);
+      final verifiedVeh = updatedFleet.firstWhere((v) => v.id == unassignedVeh.id);
+      expect(verifiedVeh.assignedDriverName, 'Sanjay Krishnan');
+      expect(verifiedVeh.assignedDriverPhone, '+91 98470 11223');
+    });
+
+    test('Delete vehicle from commercial truck fleet with verification', () async {
+      final vehicleRepo = MockVehicleRepository();
+      final initialFleet = await vehicleRepo.getVehicles(partner: MockData.fleetOwnerPartner);
+      final initialCount = initialFleet.length;
+      final targetVehicle = initialFleet.first;
+
+      final success = await vehicleRepo.deleteVehicle(targetVehicle.id);
+      expect(success, isTrue);
+
+      final updatedFleet = await vehicleRepo.getVehicles(partner: MockData.fleetOwnerPartner);
+      expect(updatedFleet.length, initialCount - 1);
+      expect(updatedFleet.any((v) => v.id == targetVehicle.id), isFalse);
     });
 
     test('Document upload status is marked pending for audit', () async {

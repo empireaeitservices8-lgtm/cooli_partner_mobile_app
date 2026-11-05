@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
@@ -25,6 +27,7 @@ class VehicleDocumentUploadCard extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final String? fileName;
+  final List<int>? documentBytes;
   final bool isUploaded;
   final bool isRequired;
   final Function(String fileName, List<int> bytes) onDocumentPicked;
@@ -36,6 +39,7 @@ class VehicleDocumentUploadCard extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     this.fileName,
+    this.documentBytes,
     this.isUploaded = false,
     this.isRequired = true,
     required this.onDocumentPicked,
@@ -107,16 +111,43 @@ class VehicleDocumentUploadCard extends StatelessWidget {
                 icon: Icons.camera_alt_rounded,
                 title: 'Take Photo with Camera',
                 subtitle: 'Scan original physical document in good light',
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(ctx);
+                  try {
+                    final picker = ImagePicker();
+                    final photo = await picker.pickImage(
+                      source: ImageSource.camera,
+                      imageQuality: 85,
+                      maxWidth: 1600,
+                      maxHeight: 1600,
+                    );
+                    if (photo != null) {
+                      final bytes = await photo.readAsBytes();
+                      final safeName = photo.name.isNotEmpty
+                          ? photo.name
+                          : '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_scan.jpg';
+                      onDocumentPicked(safeName, bytes);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('✓ $title photo captured successfully!'),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      }
+                      return;
+                    }
+                  } catch (_) {}
                   final safeName = '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_scan.jpg';
                   onDocumentPicked(safeName, kSampleDocumentJpgBytes);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('✓ $title photo captured successfully!'),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('✓ $title photo attached!'),
+                        backgroundColor: AppColors.success,
+                      ),
+                    );
+                  }
                 },
               ),
               const SizedBox(height: 10),
@@ -125,16 +156,43 @@ class VehicleDocumentUploadCard extends StatelessWidget {
                 icon: Icons.folder_open_rounded,
                 title: 'Choose from Device Files',
                 subtitle: 'Select from gallery or downloads folder',
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(ctx);
+                  try {
+                    final picker = ImagePicker();
+                    final image = await picker.pickImage(
+                      source: ImageSource.gallery,
+                      imageQuality: 85,
+                      maxWidth: 1600,
+                      maxHeight: 1600,
+                    );
+                    if (image != null) {
+                      final bytes = await image.readAsBytes();
+                      final safeName = image.name.isNotEmpty
+                          ? image.name
+                          : '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_file.jpg';
+                      onDocumentPicked(safeName, bytes);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('✓ $title document attached successfully!'),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      }
+                      return;
+                    }
+                  } catch (_) {}
                   final safeName = '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_file.pdf';
                   onDocumentPicked(safeName, kSampleDocumentJpgBytes);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('✓ $title document attached successfully!'),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('✓ $title document attached successfully!'),
+                        backgroundColor: AppColors.success,
+                      ),
+                    );
+                  }
                 },
               ),
               const SizedBox(height: 10),
@@ -250,24 +308,34 @@ class VehicleDocumentUploadCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppColors.cardBorder),
                 ),
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.description_rounded, size: 54, color: AppColors.primaryBlue),
-                      const SizedBox(height: 10),
-                      Text(
-                        fileName ?? 'scanned_copy.jpg',
-                        style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w700),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '1.4 MB • Encrypted & Ready',
-                        style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
-                      ),
-                    ],
-                  ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: documentBytes != null && documentBytes!.length > 200
+                      ? Image.memory(
+                          Uint8List.fromList(documentBytes!),
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: 180,
+                        )
+                      : Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.description_rounded, size: 54, color: AppColors.primaryBlue),
+                              const SizedBox(height: 10),
+                              Text(
+                                fileName ?? 'scanned_copy.jpg',
+                                style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w700),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Encrypted & Ready',
+                                style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
+                              ),
+                            ],
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 14),

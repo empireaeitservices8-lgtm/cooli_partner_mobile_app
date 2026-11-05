@@ -17,6 +17,11 @@ enum VehicleVerificationState {
 class Vehicle {
   final String id;
   final String partnerId;
+  final String? fleetOwnerId;
+  final String? assignedDriverName;
+  final String? assignedDriverPhone;
+  final String? assignedDriverId;
+  final String? driverStatus; // e.g. "Active - On Duty", "In Transit", "Available", "Unassigned"
   final VehicleType type;
   final String makeModel; // e.g. "Tata Ace Gold", "Mahindra Bolero Maxi Truck"
   final String registrationNumber; // e.g. "KL 07 AB 1234"
@@ -28,6 +33,8 @@ class Vehicle {
   final DateTime insuranceExpiry;
   final DateTime fitnessExpiry;
   final String? imageUrl;
+  final String? depotImageUrl;
+  final List<int>? depotImageBytes;
   final String? rcDocument;
   final String? insuranceDocument;
   final String? pollutionCertificate;
@@ -40,6 +47,11 @@ class Vehicle {
   const Vehicle({
     required this.id,
     required this.partnerId,
+    this.fleetOwnerId,
+    this.assignedDriverName,
+    this.assignedDriverPhone,
+    this.assignedDriverId,
+    this.driverStatus,
     required this.type,
     required this.makeModel,
     required this.registrationNumber,
@@ -51,6 +63,8 @@ class Vehicle {
     required this.insuranceExpiry,
     required this.fitnessExpiry,
     this.imageUrl,
+    this.depotImageUrl,
+    this.depotImageBytes,
     this.rcDocument,
     this.insuranceDocument,
     this.pollutionCertificate,
@@ -81,6 +95,11 @@ class Vehicle {
   Vehicle copyWith({
     String? id,
     String? partnerId,
+    String? fleetOwnerId,
+    String? assignedDriverName,
+    String? assignedDriverPhone,
+    String? assignedDriverId,
+    String? driverStatus,
     VehicleType? type,
     String? makeModel,
     String? registrationNumber,
@@ -92,6 +111,8 @@ class Vehicle {
     DateTime? insuranceExpiry,
     DateTime? fitnessExpiry,
     String? imageUrl,
+    String? depotImageUrl,
+    List<int>? depotImageBytes,
     String? rcDocument,
     String? insuranceDocument,
     String? pollutionCertificate,
@@ -104,6 +125,11 @@ class Vehicle {
     return Vehicle(
       id: id ?? this.id,
       partnerId: partnerId ?? this.partnerId,
+      fleetOwnerId: fleetOwnerId ?? this.fleetOwnerId,
+      assignedDriverName: assignedDriverName ?? this.assignedDriverName,
+      assignedDriverPhone: assignedDriverPhone ?? this.assignedDriverPhone,
+      assignedDriverId: assignedDriverId ?? this.assignedDriverId,
+      driverStatus: driverStatus ?? this.driverStatus,
       type: type ?? this.type,
       makeModel: makeModel ?? this.makeModel,
       registrationNumber: registrationNumber ?? this.registrationNumber,
@@ -115,6 +141,8 @@ class Vehicle {
       insuranceExpiry: insuranceExpiry ?? this.insuranceExpiry,
       fitnessExpiry: fitnessExpiry ?? this.fitnessExpiry,
       imageUrl: imageUrl ?? this.imageUrl,
+      depotImageUrl: depotImageUrl ?? this.depotImageUrl,
+      depotImageBytes: depotImageBytes ?? this.depotImageBytes,
       rcDocument: rcDocument ?? this.rcDocument,
       insuranceDocument: insuranceDocument ?? this.insuranceDocument,
       pollutionCertificate: pollutionCertificate ?? this.pollutionCertificate,

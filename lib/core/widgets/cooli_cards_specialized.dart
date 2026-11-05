@@ -348,6 +348,11 @@ class CooliEarningsCard extends StatelessWidget {
 /// Bid Card for Truck Marketplace and History
 class CooliBidCard extends StatelessWidget {
   final Bid bid;
+  final bool isFleetOwner;
+  final bool isTruckDriver;
+  final VoidCallback? onApproveBid;
+  final VoidCallback? onRejectBid;
+  final VoidCallback? onAdjustBid;
   final VoidCallback? onAcceptCounter;
   final VoidCallback? onRejectCounter;
   final VoidCallback? onCounterAgain;
@@ -355,6 +360,11 @@ class CooliBidCard extends StatelessWidget {
   const CooliBidCard({
     super.key,
     required this.bid,
+    this.isFleetOwner = false,
+    this.isTruckDriver = false,
+    this.onApproveBid,
+    this.onRejectBid,
+    this.onAdjustBid,
     this.onAcceptCounter,
     this.onRejectCounter,
     this.onCounterAgain,
@@ -386,6 +396,39 @@ class CooliBidCard extends StatelessWidget {
             bid.routeSummary,
             style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary, fontSize: 13),
           ),
+
+          // Driver & Vehicle Details (if bid was submitted by driver under fleet)
+          if (bid.driverName != null || bid.vehicleNumber != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFCBD5E1)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.person_pin_rounded, size: 16, color: AppColors.primaryBlue),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${bid.driverName ?? 'Driver'} • ${bid.vehicleNumber ?? 'Fleet Truck'}',
+                      style: AppTextStyles.captionBold.copyWith(fontSize: 11.5, color: const Color(0xFF334155)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (bid.fleetName != null)
+                    Text(
+                      bid.fleetName!,
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -410,17 +453,102 @@ class CooliBidCard extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('Your Bid', style: AppTextStyles.caption),
+                    Text(
+                      isFleetOwner && bid.status == BidStatus.pendingFleetApproval
+                          ? 'Driver Proposed Bid'
+                          : 'Your Bid',
+                      style: AppTextStyles.caption,
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       '₹${bid.yourBidAmount.toStringAsFixed(0)}',
-                      style: AppTextStyles.priceMedium.copyWith(fontWeight: FontWeight.w900),
+                      style: AppTextStyles.priceMedium.copyWith(
+                        fontWeight: FontWeight.w900,
+                        color: bid.status == BidStatus.pendingFleetApproval
+                            ? const Color(0xFFD97706)
+                            : AppColors.primaryBlue,
+                      ),
                     ),
                   ],
                 ),
               ],
             ),
           ),
+
+          // PENDING FLEET APPROVAL STATE
+          if (bid.status == BidStatus.pendingFleetApproval) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFF59E0B)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.shield_outlined, size: 18, color: Color(0xFFB45309)),
+                      const SizedBox(width: 8),
+                      Text(
+                        isFleetOwner ? 'Driver Proposed Bid — Approval Required' : 'Awaiting Fleet Owner Approval',
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF92400E), fontSize: 13),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isFleetOwner
+                        ? 'Driver ${bid.driverName ?? 'Partner'} proposed ₹${bid.yourBidAmount.toStringAsFixed(0)}. As Fleet Owner, you can approve to submit to shipper or adjust rate.'
+                        : 'Your bid of ₹${bid.yourBidAmount.toStringAsFixed(0)} is waiting for Fleet Owner review. Truck drivers can only make bids; only your Fleet Owner can confirm.',
+                    style: const TextStyle(color: Color(0xFF78350F), fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            // Actions for Fleet Owner only!
+            if (isFleetOwner) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: CooliSecondaryButton(
+                      label: 'REJECT',
+                      height: 40,
+                      textColor: AppColors.error,
+                      borderColor: AppColors.errorLight,
+                      onPressed: onRejectBid,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (onAdjustBid != null) ...[
+                    Expanded(
+                      child: CooliSecondaryButton(
+                        label: 'ADJUST',
+                        height: 40,
+                        textColor: AppColors.primaryBlue,
+                        onPressed: onAdjustBid,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    flex: onAdjustBid != null ? 1 : 2,
+                    child: CooliPrimaryButton(
+                      label: 'APPROVE BID',
+                      height: 40,
+                      backgroundColor: AppColors.success,
+                      onPressed: onApproveBid,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+
+          // COUNTER OFFER STATE
           if (bid.status == BidStatus.counterOfferReceived && bid.counterOfferAmount != null) ...[
             const SizedBox(height: 12),
             Container(
@@ -457,33 +585,92 @@ class CooliBidCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
+            // Actions: Only Fleet Owner can confirm, counter, or reject!
+            if (isFleetOwner || (!isTruckDriver && !isFleetOwner)) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: CooliSecondaryButton(
+                      label: 'REJECT',
+                      height: 40,
+                      textColor: AppColors.error,
+                      borderColor: AppColors.errorLight,
+                      onPressed: onRejectCounter,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: CooliSecondaryButton(
+                      label: 'COUNTER',
+                      height: 40,
+                      textColor: AppColors.primaryBlue,
+                      onPressed: onCounterAgain,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: CooliPrimaryButton(
+                      label: 'ACCEPT & CONFIRM',
+                      height: 40,
+                      backgroundColor: AppColors.success,
+                      onPressed: onAcceptCounter,
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (isTruckDriver) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEDE9FE),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFC4B5FD)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.lock_clock_rounded, size: 16, color: Color(0xFF6D28D9)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Shipper sent a counter offer. Only Fleet Owner has authorization to accept or counter.',
+                        style: TextStyle(color: Color(0xFF5B21B6), fontSize: 11.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+
+          // ACTIVE CONFIRMED NOTICE
+          if (bid.status == BidStatus.active) ...[
+            const SizedBox(height: 10),
             Row(
               children: [
+                const Icon(Icons.send_rounded, size: 14, color: AppColors.primaryBlue),
+                const SizedBox(width: 6),
                 Expanded(
-                  child: CooliSecondaryButton(
-                    label: 'REJECT',
-                    height: 40,
-                    textColor: AppColors.error,
-                    borderColor: AppColors.errorLight,
-                    onPressed: onRejectCounter,
+                  child: Text(
+                    bid.fleetApprovalNote ?? 'Submitted to shipper. Waiting for shipper confirmation.',
+                    style: AppTextStyles.caption.copyWith(color: AppColors.primaryBlue, fontSize: 11.5),
                   ),
                 ),
-                const SizedBox(width: 8),
+              ],
+            ),
+          ],
+
+          // ACCEPTED NOTICE
+          if (bid.status == BidStatus.accepted) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.success),
+                const SizedBox(width: 6),
                 Expanded(
-                  child: CooliSecondaryButton(
-                    label: 'COUNTER',
-                    height: 40,
-                    textColor: AppColors.primaryBlue,
-                    onPressed: onCounterAgain,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: CooliPrimaryButton(
-                    label: 'ACCEPT',
-                    height: 40,
-                    backgroundColor: AppColors.success,
-                    onPressed: onAcceptCounter,
+                  child: Text(
+                    'Confirmed & Accepted! Load booked for your vehicle.',
+                    style: AppTextStyles.captionBold.copyWith(color: AppColors.success, fontSize: 11.5),
                   ),
                 ),
               ],
@@ -496,8 +683,13 @@ class CooliBidCard extends StatelessWidget {
 
   Widget _buildBidBadge(BidStatus status) {
     switch (status) {
+      case BidStatus.pendingFleetApproval:
+        return StatusBadge(
+          label: isFleetOwner ? 'Approval Needed' : 'Pending Fleet',
+          type: BadgeType.warning,
+        );
       case BidStatus.active:
-        return StatusBadge(label: 'Pending', type: BadgeType.info);
+        return StatusBadge(label: 'Active with Shipper', type: BadgeType.info);
       case BidStatus.counterOfferReceived:
         return StatusBadge(label: 'Counter Offer', type: BadgeType.warning);
       case BidStatus.accepted:
@@ -515,91 +707,289 @@ class CooliVehicleCard extends StatelessWidget {
   final Vehicle vehicle;
   final VoidCallback onViewDetails;
   final VoidCallback? onSetActive;
+  final bool isFleetView;
+  final bool isSupplierView;
+  final VoidCallback? onAssignDriver;
+  final VoidCallback? onDelete;
 
   const CooliVehicleCard({
     super.key,
     required this.vehicle,
     required this.onViewDetails,
     this.onSetActive,
+    this.isFleetView = false,
+    this.isSupplierView = false,
+    this.onAssignDriver,
+    this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDepot = isSupplierView || vehicle.id.startsWith('depot-');
+
     return CooliCard(
       onTap: onViewDetails,
       padding: const EdgeInsets.all(16),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          VehicleIllustration(type: vehicle.type, size: 70),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        vehicle.makeModel,
-                        style: AppTextStyles.titleMedium.copyWith(fontSize: 16, fontWeight: FontWeight.w800),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isDepot)
+                Container(
+                  width: 70,
+                  height: 70,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D9488).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFF0D9488).withOpacity(0.3),
+                      width: 1.2,
                     ),
-                    if (vehicle.isActive)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.successLight,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'ACTIVE',
-                          style: AppTextStyles.captionBold.copyWith(color: AppColors.success, fontSize: 10),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  vehicle.registrationNumber,
-                  style: AppTextStyles.captionBold.copyWith(
-                    color: AppColors.primaryBlue,
-                    fontSize: 13,
-                    letterSpacing: 0.5,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Row(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: vehicle.depotImageBytes != null
+                        ? Image.memory(
+                            Uint8List.fromList(vehicle.depotImageBytes!),
+                            width: 70,
+                            height: 70,
+                            fit: BoxFit.cover,
+                          )
+                        : (vehicle.depotImageUrl != null &&
+                                vehicle.depotImageUrl!.isNotEmpty
+                            ? Image.network(
+                                vehicle.depotImageUrl!,
+                                width: 70,
+                                height: 70,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Center(
+                                  child: Icon(
+                                    Icons.warehouse_rounded,
+                                    color: Color(0xFF0D9488),
+                                    size: 38,
+                                  ),
+                                ),
+                              )
+                            : const Center(
+                                child: Icon(
+                                  Icons.warehouse_rounded,
+                                  color: Color(0xFF0D9488),
+                                  size: 38,
+                                ),
+                              )),
+                  ),
+                )
+              else
+                VehicleIllustration(type: vehicle.type, size: 70),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    AppChip(label: vehicle.capacity, icon: Icons.fitness_center_rounded),
-                    const SizedBox(width: 6),
-                    AppChip(label: vehicle.fuelType, icon: Icons.local_gas_station_rounded),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    StatusBadge.verified(
-                      vehicle.verificationState == VehicleVerificationState.verified
-                          ? 'Verified'
-                          : 'Pending Review',
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            vehicle.makeModel,
+                            style: AppTextStyles.titleMedium.copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (vehicle.isActive)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: isDepot ? const Color(0xFFCCFBF1) : AppColors.successLight,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  isDepot ? 'PRIMARY HUB' : 'ACTIVE',
+                                  style: AppTextStyles.captionBold.copyWith(
+                                    color: isDepot ? const Color(0xFF0D9488) : AppColors.success,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
+                            if (onDelete != null) ...[
+                              const SizedBox(width: 6),
+                              InkWell(
+                                onTap: onDelete,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.error.withOpacity(0.08),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 15,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
                     ),
-                    GestureDetector(
-                      onTap: onViewDetails,
-                      child: Text(
-                        'VIEW DETAILS →',
-                        style: AppTextStyles.captionBold.copyWith(color: AppColors.primaryBlue, fontSize: 11),
+                    const SizedBox(height: 4),
+                    Text(
+                      isDepot
+                          ? 'Depot License: ${vehicle.registrationNumber}'
+                          : vehicle.registrationNumber,
+                      style: AppTextStyles.captionBold.copyWith(
+                        color: isDepot ? const Color(0xFF0D9488) : AppColors.primaryBlue,
+                        fontSize: 13,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        AppChip(
+                          label: vehicle.capacity,
+                          icon: isDepot ? Icons.category_rounded : Icons.fitness_center_rounded,
+                        ),
+                        AppChip(
+                          label: isDepot ? 'Logistics Hub' : vehicle.fuelType,
+                          icon: isDepot ? Icons.hub_rounded : Icons.local_gas_station_rounded,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          StatusBadge.verified(
+                            vehicle.verificationState == VehicleVerificationState.verified
+                                ? (isDepot ? 'Trade Verified' : 'Verified')
+                                : 'Pending Review',
+                            true,
+                          ),
+                          GestureDetector(
+                            onTap: onViewDetails,
+                            child: Text(
+                              isDepot ? 'VIEW DEPOT →' : 'VIEW DETAILS →',
+                              style: AppTextStyles.captionBold.copyWith(
+                                color: isDepot ? const Color(0xFF0D9488) : AppColors.primaryBlue,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+
+          // Fleet Driver Assignment Section
+          if (vehicle.assignedDriverName != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.account_circle_rounded, size: 18, color: AppColors.primaryBlue),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Driver: ${vehicle.assignedDriverName}',
+                          style: AppTextStyles.captionBold.copyWith(fontSize: 12, color: const Color(0xFF1E293B)),
+                        ),
+                        if (vehicle.assignedDriverPhone != null || vehicle.driverStatus != null)
+                          Text(
+                            '${vehicle.assignedDriverPhone ?? ''} • ${vehicle.driverStatus ?? 'Active'}',
+                            style: AppTextStyles.caption.copyWith(fontSize: 10.5, color: const Color(0xFF64748B)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (isFleetView && onAssignDriver != null)
+                    GestureDetector(
+                      onTap: onAssignDriver,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryBlue.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Change',
+                          style: TextStyle(
+                            color: AppColors.primaryBlue,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ] else if (isFleetView) ...[
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: onAssignDriver,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFCD34D)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.person_add_rounded, size: 18, color: Color(0xFFD97706)),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'No Driver Assigned — Unassigned Fleet Vehicle',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                      ),
+                    ),
+                    if (onAssignDriver != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD97706),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          '+ Assign',
+                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

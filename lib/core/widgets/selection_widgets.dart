@@ -34,12 +34,16 @@ class AppChip extends StatelessWidget {
             Icon(icon, size: 14, color: textColor ?? AppColors.textSecondary),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: AppTextStyles.caption.copyWith(
-              color: textColor ?? AppColors.textSecondary,
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.caption.copyWith(
+                color: textColor ?? AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+                fontSize: 11,
+              ),
             ),
           ),
         ],

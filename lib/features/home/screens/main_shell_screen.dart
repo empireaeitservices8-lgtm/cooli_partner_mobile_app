@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/cooli_bottom_navigation.dart';
+import '../../../models/models.dart';
+import '../../../providers/partner_provider.dart';
 import 'driver_home_screen.dart';
 import '../../jobs/screens/jobs_dashboard_screen.dart';
 import '../../earnings/screens/earnings_dashboard_screen.dart';
 import '../../vehicles/screens/vehicles_list_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../supplier/screens/supplier_dashboard_screen.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
   final int initialTab;
@@ -28,23 +31,29 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     _currentIndex = widget.initialTab;
   }
 
-  final List<Widget> _pages = const [
-    DriverHomeScreen(),
-    JobsDashboardScreen(),
-    EarningsDashboardScreen(),
-    VehiclesListScreen(),
-    ProfileScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final partner = ref.watch(partnerNotifierProvider).partner;
+    final isSupplier = partner.role == PartnerRole.supplier;
+
+    final pages = [
+      const DriverHomeScreen(),
+      isSupplier
+          ? const SupplierDashboardScreen()
+          : const JobsDashboardScreen(),
+      const EarningsDashboardScreen(),
+      const VehiclesListScreen(),
+      const ProfileScreen(),
+    ];
+
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _pages,
+        children: pages,
       ),
       bottomNavigationBar: CooliBottomNavigation(
         currentIndex: _currentIndex,
+        isSupplier: isSupplier,
         onTap: (index) {
           setState(() {
             _currentIndex = index;

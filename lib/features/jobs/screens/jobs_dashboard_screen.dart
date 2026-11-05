@@ -65,7 +65,6 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     final jobsState = ref.watch(jobsNotifierProvider);
     final partnerState = ref.watch(partnerNotifierProvider);
     final partner = partnerState.partner;
-    final selectedFilter = jobsState.selectedFilter;
 
     return AppScaffold(
       body: Column(
@@ -123,95 +122,63 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             ),
           ),
 
-          // Role-Locked Banner for Single-Role Partners vs Multi-Class Fleet Owner
-          if (partner.role != PartnerRole.fleetOwner)
-            Container(
-              margin:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-              decoration: BoxDecoration(
-                color: _getRoleColor(partner.role).withOpacity(0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: _getRoleColor(partner.role).withOpacity(0.3),
-                    width: 1.2),
-              ),
-              child: Row(
-                children: [
-                  Icon(_getRoleIcon(partner.role),
-                      size: 20, color: _getRoleColor(partner.role)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Showing ONLY Live ${partner.role.title} Bookings from API',
-                          style: AppTextStyles.captionBold.copyWith(
-                            color: _getRoleColor(partner.role),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                        Text(
-                          partner.role.description,
-                          style: AppTextStyles.caption.copyWith(
-                              color: AppColors.textSecondary, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: _getRoleColor(partner.role),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      'API SYNC',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            // Fleet Owner has full commercial fleet controls
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
-              child: Row(
-                children: [
-                  FilterChipWidget(
-                    label: 'All Commercial Freight',
-                    isSelected: selectedFilter == null,
-                    onTap: () =>
-                        ref.read(jobsNotifierProvider.notifier).setFilter(null),
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChipWidget(
-                    label: 'Porter Cargo (Mini-Truck)',
-                    isSelected: selectedFilter == JobType.porter,
-                    onTap: () => ref
-                        .read(jobsNotifierProvider.notifier)
-                        .setFilter(JobType.porter),
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChipWidget(
-                    label: 'Truck Freight (Heavy)',
-                    isSelected: selectedFilter == JobType.truck,
-                    onTap: () => ref
-                        .read(jobsNotifierProvider.notifier)
-                        .setFilter(JobType.truck),
-                  ),
-                ],
-              ),
+          // Role-Locked Banner for Registered Partner Mode (Showing strictly designated job type)
+          Container(
+            margin:
+                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+            decoration: BoxDecoration(
+              color: _getRoleColor(partner.role).withOpacity(0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: _getRoleColor(partner.role).withOpacity(0.3),
+                  width: 1.2),
             ),
+            child: Row(
+              children: [
+                Icon(_getRoleIcon(partner.role),
+                    size: 20, color: _getRoleColor(partner.role)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        partner.role == PartnerRole.fleetOwner
+                            ? 'Showing Commercial Truck Freight Only'
+                            : 'Showing ONLY Live ${partner.role.title} Bookings from API',
+                        style: AppTextStyles.captionBold.copyWith(
+                          color: _getRoleColor(partner.role),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      Text(
+                        partner.role.description,
+                        style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textSecondary, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: _getRoleColor(partner.role),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'API SYNC',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
           // Content List
           Expanded(
@@ -415,6 +382,8 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         return AppColors.secondaryPurple;
       case PartnerRole.fleetOwner:
         return const Color(0xFF059669);
+      case PartnerRole.supplier:
+        return const Color(0xFF0D9488);
     }
   }
 
@@ -428,6 +397,8 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         return Icons.local_shipping_rounded;
       case PartnerRole.fleetOwner:
         return Icons.domain_rounded;
+      case PartnerRole.supplier:
+        return Icons.storefront_rounded;
     }
   }
 }

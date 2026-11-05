@@ -9,3 +9,4 @@ export 'earnings_provider.dart';
 export 'vehicle_provider.dart';
 export 'document_provider.dart';
 export 'notification_provider.dart';
+export 'supplier_provider.dart';
