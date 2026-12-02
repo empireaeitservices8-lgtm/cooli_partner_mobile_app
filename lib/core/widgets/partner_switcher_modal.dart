@@ -102,10 +102,6 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                     roleIcon = Icons.domain_rounded;
                     roleColor = const Color(0xFF059669);
                     break;
-                  case PartnerRole.supplier:
-                    roleIcon = Icons.storefront_rounded;
-                    roleColor = const Color(0xFF0D9488);
-                    break;
                 }
 
                 return GestureDetector(

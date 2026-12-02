@@ -56,7 +56,6 @@ class _PartnerRegistrationScreenState
   bool _hasLoadedVehicleTypes = false;
   final _vehicleRegController = TextEditingController();
   final _vehicleModelController = TextEditingController();
-  final _wholesaleCategoryController = TextEditingController();
 
   // Supporting Vehicle Documents
   String? _rcDocFileName;
@@ -65,8 +64,6 @@ class _PartnerRegistrationScreenState
   List<int>? _pollutionDocBytes;
   String? _insuranceDocFileName;
   List<int>? _insuranceDocBytes;
-  String? _depotImageFileName;
-  List<int>? _depotImageBytes;
 
   // Step 5: Documents
   final _dlNumberController = TextEditingController();
@@ -96,7 +93,6 @@ class _PartnerRegistrationScreenState
     _pincodeController.text = '';
     _vehicleRegController.text = '';
     _vehicleModelController.text = '';
-    _wholesaleCategoryController.text = '';
     _dlNumberController.text = '';
     _rcNumberController.text = '';
     _bankNameController.text = '';
@@ -248,7 +244,6 @@ class _PartnerRegistrationScreenState
     _pincodeController.dispose();
     _vehicleRegController.dispose();
     _vehicleModelController.dispose();
-    _wholesaleCategoryController.dispose();
     _dlNumberController.dispose();
     _rcNumberController.dispose();
     _bankNameController.dispose();
@@ -902,10 +897,6 @@ class _PartnerRegistrationScreenState
               icon = Icons.domain_rounded;
               roleColor = const Color(0xFF059669);
               break;
-            case PartnerRole.supplier:
-              icon = Icons.storefront_rounded;
-              roleColor = const Color(0xFF0D9488);
-              break;
           }
 
           return GestureDetector(
@@ -928,9 +919,6 @@ class _PartnerRegistrationScreenState
                     break;
                   case PartnerRole.fleetOwner:
                     _vehicleType = 'Commercial Truck Fleet (Heavy Freight & Containers)';
-                    break;
-                  case PartnerRole.supplier:
-                    _vehicleType = '';
                     break;
                 }
               });
@@ -1508,10 +1496,9 @@ class _PartnerRegistrationScreenState
     final isTruckOnly = _selectedRole == PartnerRole.fleetOwner ||
         _selectedRole == PartnerRole.truckDriver;
     final isFleetOwner = _selectedRole == PartnerRole.fleetOwner;
-    final isSupplier = _selectedRole == PartnerRole.supplier;
 
-    // Load vehicle types when viewing the vehicle category step if not loaded yet (for non-truck and non-supplier roles)
-    if (!isTruckOnly && !isSupplier && !_hasLoadedVehicleTypes && !_isLoadingVehicleTypes) {
+    // Load vehicle types when viewing the vehicle category step if not loaded yet (for non-truck roles)
+    if (!isTruckOnly && !_hasLoadedVehicleTypes && !_isLoadingVehicleTypes) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_hasLoadedVehicleTypes && !_isLoadingVehicleTypes) {
           _loadRideVehicleTypes();
@@ -1519,25 +1506,21 @@ class _PartnerRegistrationScreenState
       });
     }
 
-    // Current display title for the selected vehicle / supplier depot
-    final displayCategory = isSupplier
+    // Current display title for the selected vehicle
+    final displayCategory = isTruckOnly
         ? (_vehicleType.isNotEmpty
             ? _vehicleType
-            : 'Building Materials & Wholesale Supplies')
-        : isTruckOnly
-            ? (_vehicleType.isNotEmpty
+            : (isFleetOwner
+                ? 'Commercial Truck Fleet (Heavy Freight)'
+                : 'Heavy Commercial Truck (16T - 28T)'))
+        : (_vehicleType.isNotEmpty
+            ? (_vehicleType.toLowerCase().contains('cab') ||
+                    _vehicleType.toLowerCase().contains('taxi')
                 ? _vehicleType
-                : (isFleetOwner
-                    ? 'Commercial Truck Fleet (Heavy Freight)'
-                    : 'Heavy Commercial Truck (16T - 28T)'))
-            : (_vehicleType.isNotEmpty
-                ? (_vehicleType.toLowerCase().contains('cab') ||
-                        _vehicleType.toLowerCase().contains('taxi')
-                    ? _vehicleType
-                    : 'Cab / Taxi ($_vehicleType)')
-                : 'Cab / Taxi (Dzire)');
+                : 'Cab / Taxi ($_vehicleType)')
+            : 'Cab / Taxi (Dzire)');
 
-    final matchedType = (!isTruckOnly && !isSupplier)
+    final matchedType = !isTruckOnly
         ? _rideVehicleTypes.cast<RideVehicleType?>().firstWhere(
             (vt) =>
                 vt != null &&
@@ -1546,13 +1529,11 @@ class _PartnerRegistrationScreenState
             orElse: () => null)
         : null;
 
-    IconData displayIcon = isSupplier
-        ? Icons.storefront_rounded
-        : isTruckOnly
-            ? Icons.local_shipping_rounded
-            : Icons.directions_car_rounded;
+    IconData displayIcon = isTruckOnly
+        ? Icons.local_shipping_rounded
+        : Icons.directions_car_rounded;
     final lower = _vehicleType.toLowerCase();
-    if (!isTruckOnly && !isSupplier) {
+    if (!isTruckOnly) {
       if (lower.contains('bike')) {
         displayIcon = Icons.two_wheeler_rounded;
       } else if (lower.contains('auto')) {
@@ -1576,43 +1557,24 @@ class _PartnerRegistrationScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isSupplier
-              ? 'Wholesale Supply Depot & Warehouse Setup'
-              : (isFleetOwner
-                  ? 'Commercial Truck Fleet Registration'
-                  : (isTruckOnly
-                      ? 'Heavy Commercial Truck Registration'
-                      : 'Vehicle Registration')),
+          isFleetOwner
+              ? 'Commercial Truck Fleet Registration'
+              : (isTruckOnly
+                  ? 'Heavy Commercial Truck Registration'
+                  : 'Vehicle Registration'),
           style:
               AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
         Text(
-          isSupplier
-              ? 'Register your inventory depot, supply hub, or wholesale materials warehouse.'
-              : (isFleetOwner
-                  ? 'Register your commercial heavy freight trucks and container carriers.'
-                  : (isTruckOnly
-                      ? 'Register your heavy commercial freight truck for interstate biddings.'
-                      : 'Add your initial vehicle for rides, goods delivery, or freight.')),
+          isFleetOwner
+              ? 'Register your commercial heavy freight trucks and container carriers.'
+              : (isTruckOnly
+                  ? 'Register your heavy commercial freight truck for interstate biddings.'
+                  : 'Add your initial vehicle for rides, goods delivery, or freight.'),
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
-
-        if (isSupplier) ...[
-          CooliTextField(
-            controller: _wholesaleCategoryController,
-            label: 'Wholesale Category',
-            hintText: 'e.g. Building Materials & Hardware, Cement, FMCG Wholesale',
-            prefixIcon: const Icon(Icons.category_outlined, color: Color(0xFF0D9488)),
-            onChanged: (val) {
-              setState(() {
-                _vehicleType = val.trim();
-              });
-            },
-          ),
-          const SizedBox(height: 16),
-        ] else ...[
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1831,95 +1793,53 @@ class _PartnerRegistrationScreenState
                     }).toList(),
             ),
           ),
-          const SizedBox(height: 16),
-        ],
 
         const SizedBox(height: 16),
         CooliTextField(
           controller: _vehicleModelController,
-          label: isSupplier
-              ? 'Wholesale Business / Firm Name'
-              : (isTruckOnly ? 'Truck Make & Model' : 'Make & Model'),
-          hintText: isSupplier
-              ? 'e.g. KV Industrial Supplies & Materials Hub'
-              : (isTruckOnly
-                  ? 'e.g. BharatBenz 2823R, Ashok Leyland 16T'
-                  : 'e.g. Maruti Dzire Tour'),
-          prefixIcon: Icon(isSupplier
-              ? Icons.storefront_outlined
-              : (isTruckOnly
-                  ? Icons.local_shipping_rounded
-                  : Icons.local_shipping_outlined)),
+          label: isTruckOnly ? 'Truck Make & Model' : 'Make & Model',
+          hintText: isTruckOnly
+              ? 'e.g. BharatBenz 2823R, Ashok Leyland 16T'
+              : 'e.g. Maruti Dzire Tour',
+          prefixIcon: Icon(isTruckOnly
+              ? Icons.local_shipping_rounded
+              : Icons.local_shipping_outlined),
         ),
         const SizedBox(height: 16),
         CooliTextField(
           controller: _vehicleRegController,
-          label: isSupplier
-              ? 'Warehouse / Depot License Number'
-              : (isTruckOnly
-                  ? 'Truck Registration Number'
-                  : 'Vehicle Registration Number'),
-          hintText: isSupplier
-              ? 'e.g. WH-KER-2024-8901'
-              : (isTruckOnly ? 'e.g. KL 08 TR 9012' : 'e.g. KL 07 AB 1234'),
+          label: isTruckOnly
+              ? 'Truck Registration Number'
+              : 'Vehicle Registration Number',
+          hintText: isTruckOnly ? 'e.g. KL 08 TR 9012' : 'e.g. KL 07 AB 1234',
           prefixIcon: const Icon(Icons.confirmation_number_outlined),
         ),
         const SizedBox(height: 20),
 
         Row(
           children: [
-            Icon(isSupplier ? Icons.warehouse_rounded : Icons.folder_shared_rounded,
-                color: isSupplier ? const Color(0xFF0D9488) : AppColors.primaryBlue,
+            const Icon(Icons.folder_shared_rounded,
+                color: AppColors.primaryBlue,
                 size: 20),
             const SizedBox(width: 8),
             Text(
-              isSupplier ? 'Depot Verification Documents' : 'Vehicle Supporting Documents',
+              'Vehicle Supporting Documents',
               style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
             ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
-          isSupplier
-              ? 'Upload Trade License, Warehouse Ownership / Lease proof, and Fire Safety clearance.'
-              : 'Upload RC Book, Pollution Certificate, and Insurance policy for fast RTO verification.',
+          'Upload RC Book, Pollution Certificate, and Insurance policy for fast RTO verification.',
           style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 14),
 
-        // 0. Depot Photograph (for Supplier)
-        if (isSupplier) ...[
-          VehicleDocumentUploadCard(
-            title: 'Depot / Logistics Hub Photo',
-            subtitle: 'Real camera photo of warehouse exterior, premises, or loading dock',
-            icon: Icons.add_a_photo_rounded,
-            fileName: _depotImageFileName,
-            documentBytes: _depotImageBytes,
-            isUploaded: _depotImageFileName != null,
-            isRequired: false,
-            onDocumentPicked: (name, bytes) {
-              setState(() {
-                _depotImageFileName = name;
-                _depotImageBytes = bytes;
-              });
-            },
-            onRemove: () {
-              setState(() {
-                _depotImageFileName = null;
-                _depotImageBytes = null;
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        // 1. RC Book / Trade License
+        // 1. RC Book
         VehicleDocumentUploadCard(
-          title: isSupplier ? 'Depot Trade License / GST Proof' : 'RC Book Document',
-          subtitle: isSupplier
-              ? 'Valid Trade License certificate or GST Registration'
-              : 'Vehicle Registration Certificate Copy (Front & Back)',
-          icon: isSupplier ? Icons.verified_user_outlined : Icons.badge_outlined,
+          title: 'RC Book Document',
+          subtitle: 'Vehicle Registration Certificate Copy (Front & Back)',
+          icon: Icons.badge_outlined,
           fileName: _rcDocFileName,
           documentBytes: _rcDocBytes,
           isUploaded: _rcDocFileName != null,
@@ -1937,13 +1857,11 @@ class _PartnerRegistrationScreenState
           },
         ),
 
-        // 2. Pollution Certificate / Warehouse Safety
+        // 2. Pollution Certificate
         VehicleDocumentUploadCard(
-          title: isSupplier ? 'Depot Safety & NOC Certificate' : 'Pollution Certificate (PUC)',
-          subtitle: isSupplier
-              ? 'Fire Safety NOC or Warehouse Lease agreement'
-              : 'Pollution Under Control Test Certificate',
-          icon: isSupplier ? Icons.verified_outlined : Icons.eco_outlined,
+          title: 'Pollution Certificate (PUC)',
+          subtitle: 'Pollution Under Control Test Certificate',
+          icon: Icons.eco_outlined,
           fileName: _pollutionDocFileName,
           documentBytes: _pollutionDocBytes,
           isUploaded: _pollutionDocFileName != null,
@@ -1963,10 +1881,8 @@ class _PartnerRegistrationScreenState
 
         // 3. Insurance Document
         VehicleDocumentUploadCard(
-          title: isSupplier ? 'Commercial Inventory Insurance' : 'Vehicle Insurance Policy',
-          subtitle: isSupplier
-              ? 'Warehouse Stock & Goods In Transit Cover'
-              : 'Commercial Comprehensive / Third-party Policy',
+          title: 'Vehicle Insurance Policy',
+          subtitle: 'Commercial Comprehensive / Third-party Policy',
           icon: Icons.shield_outlined,
           fileName: _insuranceDocFileName,
           documentBytes: _insuranceDocBytes,
@@ -1990,29 +1906,24 @@ class _PartnerRegistrationScreenState
 
   Widget _buildStep5Documents() {
     final isFleetOwner = _selectedRole == PartnerRole.fleetOwner;
-    final isSupplier = _selectedRole == PartnerRole.supplier;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isSupplier
-              ? 'Supplier & Trade Documents'
-              : (isFleetOwner ? 'Fleet Documents' : 'Official Documents'),
+          isFleetOwner ? 'Fleet Documents' : 'Official Documents',
           style:
               AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
         Text(
-          isSupplier
-              ? 'Enter your GSTIN / Trade Registration & selfie for supplier onboarding.'
-              : (isFleetOwner
-                  ? 'Enter the registration number for a vehicle in your fleet.'
-                  : 'Enter your verification license and registration numbers.'),
+          isFleetOwner
+              ? 'Enter the registration number for a vehicle in your fleet.'
+              : 'Enter your verification license and registration numbers.',
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
 
-        // Verification Selfie Upload Card (Driver, Porter, Fleet Owner, Supplier)
+        // Verification Selfie Upload Card (Driver, Porter, Fleet Owner)
         VehicleDocumentUploadCard(
           title: 'Identity Verification Selfie',
           subtitle: 'Live facial photo for identity matching',
@@ -2038,7 +1949,7 @@ class _PartnerRegistrationScreenState
         ),
         const SizedBox(height: 16),
 
-        if (!isFleetOwner && !isSupplier) ...[
+        if (!isFleetOwner) ...[
           CooliTextField(
             controller: _dlNumberController,
             label: 'Driving License (DL) Number',
@@ -2049,13 +1960,9 @@ class _PartnerRegistrationScreenState
         ],
         CooliTextField(
           controller: _rcNumberController,
-          label: isSupplier
-              ? 'GSTIN / Business Trade License Number'
-              : 'RC Book Registration Number',
-          hintText: isSupplier ? 'e.g. 32AABCK1234F1Z8' : 'e.g. KL07AB12349012',
-          prefixIcon: Icon(isSupplier
-              ? Icons.assignment_outlined
-              : Icons.description_outlined),
+          label: 'RC Book Registration Number',
+          hintText: 'e.g. KL07AB12349012',
+          prefixIcon: const Icon(Icons.description_outlined),
         ),
         const SizedBox(height: 20),
         CooliCard(
@@ -2075,9 +1982,7 @@ class _PartnerRegistrationScreenState
                         style: AppTextStyles.captionBold
                             .copyWith(color: AppColors.success)),
                     Text(
-                      isSupplier
-                          ? 'GSTIN portal & Trade Registry database checks are automatically processed.'
-                          : 'Government Sarathi & Vahan database checks are automatically processed.',
+                      'Government Sarathi & Vahan database checks are automatically processed.',
                       style: AppTextStyles.bodySmall.copyWith(fontSize: 12),
                     ),
                   ],
@@ -2277,17 +2182,13 @@ class _PartnerRegistrationScreenState
       case 2:
         return 'Address';
       case 3:
-        return _selectedRole == PartnerRole.supplier
-            ? 'Depots, Hub & Logistics'
-            : (_selectedRole == PartnerRole.fleetOwner
-                ? 'Fleet Trucks Setup'
-                : 'Vehicle Setup');
+        return _selectedRole == PartnerRole.fleetOwner
+            ? 'Fleet Trucks Setup'
+            : 'Vehicle Setup';
       case 4:
-        return _selectedRole == PartnerRole.supplier
-            ? 'Supplier & Trade Documents'
-            : (_selectedRole == PartnerRole.fleetOwner
-                ? 'Fleet Documents'
-                : 'Documents');
+        return _selectedRole == PartnerRole.fleetOwner
+            ? 'Fleet Documents'
+            : 'Documents';
       case 5:
         return 'Bank Details';
       case 6:
@@ -2384,7 +2285,6 @@ class _PartnerRegistrationScreenState
         PartnerRole.porter => VehicleType.miniTruck,
         PartnerRole.truckDriver => VehicleType.heavyTruck,
         PartnerRole.fleetOwner => VehicleType.container,
-        PartnerRole.supplier => VehicleType.container,
       };
 
       final vehCapacity = switch (_selectedRole) {
@@ -2392,16 +2292,10 @@ class _PartnerRegistrationScreenState
         PartnerRole.porter => '1.5 Ton',
         PartnerRole.truckDriver => '16.0 Ton',
         PartnerRole.fleetOwner => '28.0 Ton Heavy Freight',
-        PartnerRole.supplier => _wholesaleCategoryController.text.trim().isNotEmpty
-            ? _wholesaleCategoryController.text.trim()
-            : 'Wholesale Depot / Logistics Hub',
       };
 
-      final isSupplier = _selectedRole == PartnerRole.supplier;
       final regVehicle = Vehicle(
-        id: isSupplier
-            ? 'depot-${DateTime.now().millisecondsSinceEpoch % 10000}'
-            : 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
+        id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
         partnerId: activePartner.id,
         fleetOwnerId: _selectedRole == PartnerRole.fleetOwner ? activePartner.id : null,
         type: vehType,
@@ -2409,26 +2303,16 @@ class _PartnerRegistrationScreenState
             ? _vehicleModelController.text.trim()
             : (_selectedRole == PartnerRole.fleetOwner
                 ? 'BharatBenz 2823R Heavy Multi-Axle'
-                : (isSupplier
-                    ? (_wholesaleCategoryController.text.trim().isNotEmpty
-                        ? '${_wholesaleCategoryController.text.trim()} Depot'
-                        : 'Wholesale Supply Depot')
-                    : 'Standard Vehicle')),
+                : 'Standard Vehicle'),
         registrationNumber: _vehicleRegController.text.trim().toUpperCase(),
         capacity: vehCapacity,
-        fuelType: isSupplier ? 'Logistics Depot' : 'Diesel',
+        fuelType: 'Diesel',
         verificationState: VehicleVerificationState.pending,
         rcNumber: _rcNumberController.text.trim().isNotEmpty
             ? _rcNumberController.text.trim()
             : _vehicleRegController.text.trim().toUpperCase(),
         insuranceExpiry: DateTime.now().add(const Duration(days: 365)),
         fitnessExpiry: DateTime.now().add(const Duration(days: 730)),
-        depotImageBytes: _depotImageBytes,
-        depotImageUrl: isSupplier
-            ? (_depotImageBytes != null
-                ? null
-                : 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=800&q=80')
-            : null,
         rcDocument: _rcDocFileName,
         rcDocumentBytes: _rcDocBytes,
         pollutionCertificate: _pollutionDocFileName,
@@ -2443,12 +2327,10 @@ class _PartnerRegistrationScreenState
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_selectedRole == PartnerRole.supplier
-            ? '🎉 Registration & Depot/Hub setup successful! Welcome to COOLI Partner.'
-            : '🎉 Registration & vehicle setup successful! Welcome to COOLI Partner.'),
+      const SnackBar(
+        content: Text('🎉 Registration & vehicle setup successful! Welcome to COOLI Partner.'),
         backgroundColor: AppColors.success,
-        duration: const Duration(seconds: 2),
+        duration: Duration(seconds: 2),
       ),
     );
     context.go('/home');
@@ -2503,48 +2385,32 @@ class _PartnerRegistrationScreenState
         }
         break;
 
-      case 3: // Vehicle / Warehouse Setup
-        final isSupplier = _selectedRole == PartnerRole.supplier;
+      case 3: // Vehicle Setup
         final isTruckOnly = _selectedRole == PartnerRole.fleetOwner ||
             _selectedRole == PartnerRole.truckDriver;
         final model = _vehicleModelController.text.trim();
         final reg = _vehicleRegController.text.trim();
-        final wholesaleCategory = _wholesaleCategoryController.text.trim();
 
-        if (isSupplier && wholesaleCategory.isEmpty) {
-          message = 'Please enter your wholesale supplies category.';
-        } else if (isSupplier && wholesaleCategory.length < 3) {
-          message = 'Wholesale category must be at least 3 characters.';
-        } else if (model.isEmpty) {
-          message = isSupplier
-              ? 'Please enter your wholesale business or depot firm name.'
-              : (isTruckOnly
-                  ? 'Please enter truck make & model name.'
-                  : 'Please enter vehicle make & model name.');
+        if (model.isEmpty) {
+          message = isTruckOnly
+              ? 'Please enter truck make & model name.'
+              : 'Please enter vehicle make & model name.';
         } else if (model.length < 3) {
-          message = isSupplier
-              ? 'Firm or business name must be at least 3 characters.'
-              : 'Vehicle model must be at least 3 characters.';
+          message = 'Vehicle model must be at least 3 characters.';
         } else if (reg.isEmpty) {
-          message = isSupplier
-              ? 'Please enter your warehouse or depot license number.'
-              : (isTruckOnly
-                  ? 'Please enter truck registration number.'
-                  : 'Please enter vehicle registration number.');
-        } else if (!isSupplier &&
-            !RegExp(r'^[A-Z]{2}[0-9A-Z\s-]{4,14}$', caseSensitive: false)
-                .hasMatch(reg)) {
+          message = isTruckOnly
+              ? 'Please enter truck registration number.'
+              : 'Please enter vehicle registration number.';
+        } else if (!RegExp(r'^[A-Z]{2}[0-9A-Z\s-]{4,14}$', caseSensitive: false)
+            .hasMatch(reg)) {
           message =
               'Please enter a valid vehicle registration number (e.g. KL 07 AB 1234).';
-        } else if (isSupplier && reg.length < 5) {
-          message = 'Depot license number must be at least 5 characters.';
         }
         break;
 
       case 4: // Documents & Identity Selfie
-        final isSupplierRole = _selectedRole == PartnerRole.supplier;
         final isFleetOwnerRole = _selectedRole == PartnerRole.fleetOwner;
-        final needsDl = !isFleetOwnerRole && !isSupplierRole;
+        final needsDl = !isFleetOwnerRole;
         final dl = _dlNumberController.text.trim();
         final rc = _rcNumberController.text.trim();
 
@@ -2560,13 +2426,8 @@ class _PartnerRegistrationScreenState
           message =
               'Please enter a valid Driving License number (e.g. KL-07-2015-0049210).';
         } else if (rc.isEmpty) {
-          message = isSupplierRole
-              ? 'Please enter your GSTIN / Business Trade License number.'
-              : 'Please enter your RC Book registration number.';
-        } else if (isSupplierRole && rc.length < 8) {
-          message =
-              'Please enter a valid GSTIN or Business Trade License number.';
-        } else if (!isSupplierRole && rc.length < 6) {
+          message = 'Please enter your RC Book registration number.';
+        } else if (rc.length < 6) {
           message = 'Please enter a valid RC Book number (at least 6 characters).';
         }
         break;

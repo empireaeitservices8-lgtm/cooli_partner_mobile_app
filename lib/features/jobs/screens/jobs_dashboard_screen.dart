@@ -382,8 +382,6 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         return AppColors.secondaryPurple;
       case PartnerRole.fleetOwner:
         return const Color(0xFF059669);
-      case PartnerRole.supplier:
-        return const Color(0xFF0D9488);
     }
   }
 
@@ -397,8 +395,6 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         return Icons.local_shipping_rounded;
       case PartnerRole.fleetOwner:
         return Icons.domain_rounded;
-      case PartnerRole.supplier:
-        return Icons.storefront_rounded;
     }
   }
 }

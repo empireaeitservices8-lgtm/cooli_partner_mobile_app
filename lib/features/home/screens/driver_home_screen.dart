@@ -14,7 +14,6 @@ import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/partner_switcher_modal.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
-import '../../supplier/widgets/supplier_order_card.dart';
 
 class DriverHomeScreen extends ConsumerWidget {
   const DriverHomeScreen({super.key});
@@ -441,105 +440,8 @@ class DriverHomeScreen extends ConsumerWidget {
                 ),
               ),
 
-              // Available Jobs / Supplier Orders Section
+              // Available Jobs Section
               () {
-                if (partner.role == PartnerRole.supplier) {
-                  final supplierState = ref.watch(supplierNotifierProvider);
-                  final incomingOrders = supplierState.orders
-                      .where((o) =>
-                          o.status ==
-                          SupplierOrderStatus.pendingSupplierConfirmation)
-                      .toList();
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Incoming Buyer Orders (${incomingOrders.length})',
-                              style: AppTextStyles.titleMedium.copyWith(
-                                  fontWeight: FontWeight.w800, fontSize: 16),
-                            ),
-                            TextButton.icon(
-                              icon: const Icon(Icons.arrow_forward_rounded,
-                                  size: 16, color: Color(0xFF0D9488)),
-                              label: const Text('VIEW ALL',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                      color: Color(0xFF0D9488))),
-                              onPressed: () => context.push('/supplier'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (incomingOrders.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
-                          child: CooliCard(
-                            padding: const EdgeInsets.all(20),
-                            child: Center(
-                              child: Column(
-                                children: [
-                                  const Icon(Icons.check_circle_outline_rounded,
-                                      size: 36, color: Color(0xFF0D9488)),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    'All buyer orders confirmed!',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Forwarded to Admin for approval. Tap below to manage all orders.',
-                                    style: AppTextStyles.caption.copyWith(
-                                        color: AppColors.textSecondary),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF0D9488)),
-                                    onPressed: () => context.push('/supplier'),
-                                    child: const Text('OPEN SUPPLIER HUB',
-                                        style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: incomingOrders.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final order = incomingOrders[index];
-                            return SupplierOrderCard(
-                              order: order,
-                              isAdminMode: supplierState.isAdminMode,
-                              onTap: () => context.push('/supplier/details',
-                                  extra: order),
-                            );
-                          },
-                        ),
-                    ],
-                  );
-                }
-
                 final filteredJobs = jobsState.availableJobs.where((j) {
                   return j.type == partner.role.associatedJobType;
                 }).toList();
@@ -967,59 +869,6 @@ class DriverHomeScreen extends ConsumerWidget {
             ),
           ],
         );
-
-      case PartnerRole.supplier:
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Supplier Orders',
-                    subtitle: 'Incoming buyer orders',
-                    icon: Icons.storefront_rounded,
-                    color: const Color(0xFF0D9488),
-                    onTap: () => context.push('/supplier'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Admin Approvals',
-                    subtitle: 'Audit & dispatch status',
-                    icon: Icons.verified_user_rounded,
-                    color: const Color(0xFF059669),
-                    onTap: () => context.push('/supplier?tab=awaitingAdmin'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Wholesale Hub',
-                    subtitle: 'Inventory & catalog',
-                    icon: Icons.inventory_2_outlined,
-                    color: const Color(0xFFD97706),
-                    onTap: () => context.push('/supplier'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Supply Invoices',
-                    subtitle: 'B2B settlements & ledger',
-                    icon: Icons.payments_rounded,
-                    color: AppColors.primaryBlue,
-                    onTap: () => context.push('/earnings'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
     }
   }
 
@@ -1033,8 +882,6 @@ class DriverHomeScreen extends ConsumerWidget {
         return AppColors.secondaryPurple;
       case PartnerRole.fleetOwner:
         return const Color(0xFF059669);
-      case PartnerRole.supplier:
-        return const Color(0xFF0D9488);
     }
   }
 
@@ -1048,8 +895,6 @@ class DriverHomeScreen extends ConsumerWidget {
         return Icons.local_shipping_rounded;
       case PartnerRole.fleetOwner:
         return Icons.domain_rounded;
-      case PartnerRole.supplier:
-        return Icons.storefront_rounded;
     }
   }
 }

@@ -84,7 +84,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'porter' || 'parcel_transportation' => PartnerRole.porter,
         'truckdriver' || 'truck_driver' => PartnerRole.truckDriver,
         'fleetowner' || 'fleet_owner' => PartnerRole.fleetOwner,
-        'supplier' => PartnerRole.supplier,
         _ => PartnerRole.rider,
       };
 
@@ -260,7 +259,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'parcel_transportation' || 'porter' => PartnerRole.porter,
         'truck_driver' || 'truck' => PartnerRole.truckDriver,
         'fleet_owner' || 'fleet' => PartnerRole.fleetOwner,
-        'supplier' => PartnerRole.supplier,
         _ => PartnerRole.rider,
       };
 
@@ -390,7 +388,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         PartnerRole.porter => 'parcel_transportation',
         PartnerRole.truckDriver => 'truck_driver',
         PartnerRole.fleetOwner => 'fleet_owner',
-        PartnerRole.supplier => 'supplier',
       };
 
       // Call real backend API

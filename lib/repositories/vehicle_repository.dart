@@ -61,13 +61,6 @@ class MockVehicleRepository implements VehicleRepository {
                 (v.type == VehicleType.heavyTruck ||
                     v.type == VehicleType.container))
             .toList();
-      case PartnerRole.supplier:
-        return _vehicles
-            .where((v) =>
-                v.partnerId == partner.id ||
-                v.partnerId == 'CP60120' ||
-                v.id.startsWith('depot-'))
-            .toList();
     }
   }
 

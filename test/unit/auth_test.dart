@@ -53,7 +53,6 @@ void main() {
         PartnerRole.porter: WorkPreference.porter,
         PartnerRole.truckDriver: WorkPreference.truck,
         PartnerRole.fleetOwner: WorkPreference.truck,
-        PartnerRole.supplier: WorkPreference.supplier,
       };
 
       for (final entry in preferences.entries) {
@@ -76,7 +75,6 @@ void main() {
         PartnerRole.truckDriver,
         PartnerRole.porter,
         PartnerRole.fleetOwner,
-        PartnerRole.supplier,
       ];
 
       for (final role in roles) {
@@ -94,9 +92,9 @@ void main() {
       }
     });
 
-    test('5 user categories are supported and correctly configured', () {
-      expect(PartnerRole.values.length, 5);
-      expect(MockData.allDemoPartners.length, 5);
+    test('4 user categories are supported and correctly configured', () {
+      expect(PartnerRole.values.length, 4);
+      expect(MockData.allDemoPartners.length, 4);
 
       final roles = MockData.allDemoPartners.map((p) => p.role).toSet();
       expect(
@@ -106,7 +104,6 @@ void main() {
             PartnerRole.porter,
             PartnerRole.truckDriver,
             PartnerRole.fleetOwner,
-            PartnerRole.supplier,
           ]));
     });
 

@@ -6,13 +6,11 @@ import '../theme/app_text_styles.dart';
 class CooliBottomNavigation extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
-  final bool isSupplier;
 
   const CooliBottomNavigation({
     super.key,
     required this.currentIndex,
     required this.onTap,
-    this.isSupplier = false,
   });
 
   @override
@@ -47,17 +45,17 @@ class CooliBottomNavigation extends StatelessWidget {
               _buildNavItem(
                 context,
                 1,
-                isSupplier ? 'Orders' : 'Jobs',
-                isSupplier ? Icons.storefront_rounded : Icons.work_rounded,
-                isSupplier ? Icons.storefront_outlined : Icons.work_outline_rounded,
+                'Jobs',
+                Icons.work_rounded,
+                Icons.work_outline_rounded,
               ),
               _buildNavItem(context, 2, 'Earnings', Icons.account_balance_wallet_rounded, Icons.account_balance_wallet_outlined),
               _buildNavItem(
                 context,
                 3,
-                isSupplier ? 'Depots & Hub' : 'Vehicles',
-                isSupplier ? Icons.warehouse_rounded : Icons.local_shipping_rounded,
-                isSupplier ? Icons.warehouse_outlined : Icons.local_shipping_outlined,
+                'Vehicles',
+                Icons.local_shipping_rounded,
+                Icons.local_shipping_outlined,
               ),
               _buildNavItem(context, 4, 'Profile', Icons.person_rounded, Icons.person_outline_rounded),
             ],

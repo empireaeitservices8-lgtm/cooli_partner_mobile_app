@@ -75,30 +75,12 @@ class MockData {
     joinedAt: DateTime(2021, 6, 1),
   );
 
-  static final Partner supplierPartner = Partner(
-    id: 'CP60120',
-    name: 'M.K. Hameed (K.V. Industrial Supplies)',
-    phone: '+91 97441 55660',
-    email: 'kv.supplies.cochin@gmail.com',
-    avatarUrl: 'assets/images/driver_avatar.jpg',
-    rating: 4.96,
-    totalRatings: 620,
-    completedJobs: 980,
-    isOnline: true,
-    status: PartnerStatus.active,
-    role: PartnerRole.supplier,
-    workPreference: WorkPreference.supplier,
-    city: 'Kochi & Ernakulam Industrial Belt',
-    joinedAt: DateTime(2022, 3, 15),
-  );
-
-  // List of all registered partner personas (Rider, Porter, Truck Driver, Fleet Owner, Supplier)
+  // List of all registered partner personas (Rider, Porter, Truck Driver, Fleet Owner)
   static final List<Partner> allDemoPartners = [
     riderPartner,
     porterPartner,
     truckDriverPartner,
     fleetOwnerPartner,
-    supplierPartner,
   ];
 
   // Backward compatible alias

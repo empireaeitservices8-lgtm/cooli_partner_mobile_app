@@ -708,7 +708,6 @@ class CooliVehicleCard extends StatelessWidget {
   final VoidCallback onViewDetails;
   final VoidCallback? onSetActive;
   final bool isFleetView;
-  final bool isSupplierView;
   final VoidCallback? onAssignDriver;
   final VoidCallback? onDelete;
 
@@ -718,15 +717,12 @@ class CooliVehicleCard extends StatelessWidget {
     required this.onViewDetails,
     this.onSetActive,
     this.isFleetView = false,
-    this.isSupplierView = false,
     this.onAssignDriver,
     this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDepot = isSupplierView || vehicle.id.startsWith('depot-');
-
     return CooliCard(
       onTap: onViewDetails,
       padding: const EdgeInsets.all(16),
@@ -736,53 +732,7 @@ class CooliVehicleCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (isDepot)
-                Container(
-                  width: 70,
-                  height: 70,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0D9488).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFF0D9488).withOpacity(0.3),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: vehicle.depotImageBytes != null
-                        ? Image.memory(
-                            Uint8List.fromList(vehicle.depotImageBytes!),
-                            width: 70,
-                            height: 70,
-                            fit: BoxFit.cover,
-                          )
-                        : (vehicle.depotImageUrl != null &&
-                                vehicle.depotImageUrl!.isNotEmpty
-                            ? Image.network(
-                                vehicle.depotImageUrl!,
-                                width: 70,
-                                height: 70,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Center(
-                                  child: Icon(
-                                    Icons.warehouse_rounded,
-                                    color: Color(0xFF0D9488),
-                                    size: 38,
-                                  ),
-                                ),
-                              )
-                            : const Center(
-                                child: Icon(
-                                  Icons.warehouse_rounded,
-                                  color: Color(0xFF0D9488),
-                                  size: 38,
-                                ),
-                              )),
-                  ),
-                )
-              else
-                VehicleIllustration(type: vehicle.type, size: 70),
+              VehicleIllustration(type: vehicle.type, size: 70),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -806,13 +756,13 @@ class CooliVehicleCard extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: isDepot ? const Color(0xFFCCFBF1) : AppColors.successLight,
+                                  color: AppColors.successLight,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  isDepot ? 'PRIMARY HUB' : 'ACTIVE',
+                                  'ACTIVE',
                                   style: AppTextStyles.captionBold.copyWith(
-                                    color: isDepot ? const Color(0xFF0D9488) : AppColors.success,
+                                    color: AppColors.success,
                                     fontSize: 10,
                                   ),
                                 ),
@@ -842,11 +792,9 @@ class CooliVehicleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isDepot
-                          ? 'Depot License: ${vehicle.registrationNumber}'
-                          : vehicle.registrationNumber,
+                      vehicle.registrationNumber,
                       style: AppTextStyles.captionBold.copyWith(
-                        color: isDepot ? const Color(0xFF0D9488) : AppColors.primaryBlue,
+                        color: AppColors.primaryBlue,
                         fontSize: 13,
                         letterSpacing: 0.5,
                       ),
@@ -858,11 +806,11 @@ class CooliVehicleCard extends StatelessWidget {
                       children: [
                         AppChip(
                           label: vehicle.capacity,
-                          icon: isDepot ? Icons.category_rounded : Icons.fitness_center_rounded,
+                          icon: Icons.fitness_center_rounded,
                         ),
                         AppChip(
-                          label: isDepot ? 'Logistics Hub' : vehicle.fuelType,
-                          icon: isDepot ? Icons.hub_rounded : Icons.local_gas_station_rounded,
+                          label: vehicle.fuelType,
+                          icon: Icons.local_gas_station_rounded,
                         ),
                       ],
                     ),
@@ -877,16 +825,16 @@ class CooliVehicleCard extends StatelessWidget {
                         children: [
                           StatusBadge.verified(
                             vehicle.verificationState == VehicleVerificationState.verified
-                                ? (isDepot ? 'Trade Verified' : 'Verified')
+                                ? 'Verified'
                                 : 'Pending Review',
                             true,
                           ),
                           GestureDetector(
                             onTap: onViewDetails,
                             child: Text(
-                              isDepot ? 'VIEW DEPOT →' : 'VIEW DETAILS →',
+                              'VIEW DETAILS →',
                               style: AppTextStyles.captionBold.copyWith(
-                                color: isDepot ? const Color(0xFF0D9488) : AppColors.primaryBlue,
+                                color: AppColors.primaryBlue,
                                 fontSize: 11,
                               ),
                             ),

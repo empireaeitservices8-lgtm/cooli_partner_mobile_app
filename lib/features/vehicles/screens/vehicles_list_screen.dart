@@ -157,9 +157,6 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
   }
 
   void _showDeleteVehicleWarningDialog(BuildContext context, Vehicle vehicle) {
-    final isDepot = vehicle.id.startsWith('depot-') ||
-        ref.read(partnerNotifierProvider).partner.role == PartnerRole.supplier;
-
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -179,10 +176,10 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                   color: AppColors.error, size: 24),
             ),
             const SizedBox(width: 12),
-            Expanded(
+            const Expanded(
               child: Text(
-                isDepot ? 'Remove Supply Depot / Hub?' : 'Delete Commercial Truck?',
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                'Delete Commercial Truck?',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
             ),
           ],
@@ -191,7 +188,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Vehicle / Depot Info Strip
+            // Vehicle Info Strip
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -201,8 +198,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(isDepot ? Icons.warehouse_rounded : Icons.local_shipping_rounded,
-                      color: isDepot ? const Color(0xFF0D9488) : AppColors.primaryBlue, size: 24),
+                  const Icon(Icons.local_shipping_rounded,
+                      color: AppColors.primaryBlue, size: 24),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -254,9 +251,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    isDepot
-                        ? '• Permanent Removal: This wholesale depot / logistics hub will be removed from your supplier registry.'
-                        : '• Permanent Deletion: This commercial heavy freight truck will be immediately removed from your fleet.',
+                    '• Permanent Deletion: This commercial heavy freight truck will be immediately removed from your fleet.',
                     style: TextStyle(
                         fontSize: 11.5,
                         color: Colors.red.shade900,
@@ -264,11 +259,9 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    isDepot
-                        ? '• Order Fulfillment: Any incoming wholesale orders linked to this hub must be re-routed to an active depot.'
-                        : (vehicle.assignedDriverName != null
-                            ? '• Driver Unlinked: Assigned driver (${vehicle.assignedDriverName}) will be unlinked and reassigned to standby.'
-                            : '• Driver Status: No driver is currently linked.'),
+                    vehicle.assignedDriverName != null
+                        ? '• Driver Unlinked: Assigned driver (${vehicle.assignedDriverName}) will be unlinked and reassigned to standby.'
+                        : '• Driver Status: No driver is currently linked.',
                     style: TextStyle(
                         fontSize: 11.5,
                         color: Colors.red.shade900,
@@ -276,9 +269,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    isDepot
-                        ? '• GST & Trade License: You can re-register this hub at any time with valid documentation.'
-                        : '• Active Bids & Dispatch: Any pending freight biddings or dispatch routes for this truck will be revoked.',
+                    '• Active Bids & Dispatch: Any pending freight biddings or dispatch routes for this truck will be revoked.',
                     style: TextStyle(
                         fontSize: 11.5,
                         color: Colors.red.shade900,
@@ -288,19 +279,17 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            Text(
-              isDepot
-                  ? 'Are you sure you want to remove this supply depot from your profile?'
-                  : 'Are you sure you want to permanently delete this commercial vehicle from your fleet?',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            const Text(
+              'Are you sure you want to permanently delete this commercial vehicle from your fleet?',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(isDepot ? 'CANCEL / KEEP DEPOT' : 'CANCEL / KEEP TRUCK',
-                style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.black54)),
+            child: const Text('CANCEL / KEEP TRUCK',
+                style: TextStyle(fontWeight: FontWeight.w700, color: Colors.black54)),
           ),
           ElevatedButton.icon(
             onPressed: () async {
@@ -349,7 +338,6 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
 
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
     final isTruckDriver = partner.role == PartnerRole.truckDriver;
-    final isSupplier = partner.role == PartnerRole.supplier;
 
     // Filter vehicles for fleet owner tabs (strictly commercial trucks and containers)
     final filteredVehicles = isFleetOwner
@@ -406,12 +394,6 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
             'All heavy commercial trucks and container carriers registered under K.V. Logistics.';
         roleColor = const Color(0xFF059669);
         break;
-      case PartnerRole.supplier:
-        screenTitle = 'Depots, Hub & Logistics';
-        screenSubtitle =
-            'Registered wholesale warehouses, supply hubs, and logistics depots linked to your Supplier profile.';
-        roleColor = const Color(0xFF0D9488);
-        break;
     }
 
     return AppScaffold(
@@ -456,14 +438,10 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                   ),
                   IconButton(
                     icon: Icon(
-                        isSupplier
-                            ? Icons.add_business_rounded
-                            : Icons.add_circle_outline_rounded,
+                        Icons.add_circle_outline_rounded,
                         color: roleColor,
                         size: 28),
-                    tooltip: isSupplier
-                        ? 'Add Depot / Logistics Hub'
-                        : (isFleetOwner ? 'Add Fleet Truck' : 'Add Vehicle'),
+                    tooltip: isFleetOwner ? 'Add Fleet Truck' : 'Add Vehicle',
                     onPressed: () => context.push('/vehicles/add'),
                   ),
                 ],
@@ -473,150 +451,6 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 screenSubtitle,
                 style: AppTextStyles.bodyMedium.copyWith(fontSize: 13),
               ),
-
-              // Supplier Depots & Hub Logistics Overview Card
-              if (isSupplier) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF0F766E), Color(0xFF0D9488)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF0D9488).withOpacity(0.2),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(Icons.warehouse_rounded,
-                                    color: Colors.white, size: 20),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    partner.name.contains('(')
-                                        ? partner.name.split('(').last.replaceAll(')', '').trim()
-                                        : 'K.V. Industrial Logistics Hub',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Supplier: ${partner.name.split('(').first.trim()} (${partner.id})',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${allVehicles.length} DEPOTS / HUBS',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            Column(
-                              children: [
-                                Text(
-                                  '${allVehicles.length}',
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w900),
-                                ),
-                                const Text('Total Depots',
-                                    style: TextStyle(
-                                        color: Colors.white70, fontSize: 10)),
-                              ],
-                            ),
-                            Container(
-                                width: 1, height: 24, color: Colors.white24),
-                            const Column(
-                              children: [
-                                Text(
-                                  'Active Hub',
-                                  style: TextStyle(
-                                      color: Color(0xFF6EE7B7),
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w900),
-                                ),
-                                Text('Dispatch State',
-                                    style: TextStyle(
-                                        color: Colors.white70, fontSize: 10)),
-                              ],
-                            ),
-                            Container(
-                                width: 1, height: 24, color: Colors.white24),
-                            const Column(
-                              children: [
-                                Text(
-                                  'Verified',
-                                  style: TextStyle(
-                                      color: Color(0xFF5EEAD4),
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w900),
-                                ),
-                                Text('GSTIN & Trade',
-                                    style: TextStyle(
-                                        color: Colors.white70, fontSize: 10)),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
 
               // Fleet Owner Comprehensive Overview Card
               if (isFleetOwner) ...[
@@ -845,24 +679,13 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
 
               const SizedBox(height: 18),
               if (vehicleState.isLoading)
-                LoadingState(
-                    message: isSupplier
-                        ? 'Loading registered depots & hubs...'
-                        : 'Loading registered vehicles...')
+                const LoadingState(message: 'Loading registered vehicles...')
               else if (filteredVehicles.isEmpty)
                 EmptyState(
-                  icon: isSupplier
-                      ? Icons.warehouse_rounded
-                      : Icons.directions_car_rounded,
-                  title: isSupplier
-                      ? 'No Depots or Logistics Hubs Registered'
-                      : 'No Vehicles Added Yet',
-                  message: isSupplier
-                      ? 'Add your wholesale inventory warehouse, materials depot, or logistics dispatch hub to fulfill bulk orders.'
-                      : 'Add a vehicle to start receiving job requests and managing dispatch.',
-                  actionLabel: isSupplier
-                      ? 'REGISTER DEPOT / HUB'
-                      : 'ADD VEHICLE',
+                  icon: Icons.directions_car_rounded,
+                  title: 'No Vehicles Added Yet',
+                  message: 'Add a vehicle to start receiving job requests and managing dispatch.',
+                  actionLabel: 'ADD VEHICLE',
                   onAction: () => context.push('/vehicles/add'),
                 )
               else
@@ -876,11 +699,10 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                     return CooliVehicleCard(
                       vehicle: vehicle,
                       isFleetView: isFleetOwner,
-                      isSupplierView: isSupplier,
                       onAssignDriver: isFleetOwner
                           ? () => _showAssignDriverDialog(context, vehicle)
                           : null,
-                      onDelete: (isFleetOwner || isSupplier)
+                      onDelete: isFleetOwner
                           ? () => _showDeleteVehicleWarningDialog(context, vehicle)
                           : null,
                       onViewDetails: () {
@@ -892,9 +714,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                             .setActiveVehicle(vehicle.id);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(isSupplier
-                                ? '${vehicle.makeModel} set as primary supply depot.'
-                                : '${vehicle.makeModel} set as active commercial vehicle.'),
+                            content: Text('${vehicle.makeModel} set as active commercial vehicle.'),
                             backgroundColor: AppColors.success,
                           ),
                         );
@@ -904,14 +724,10 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 ),
               const SizedBox(height: 24),
               CooliSecondaryButton(
-                label: isSupplier
-                    ? '+ REGISTER NEW DEPOT / HUB'
-                    : (isFleetOwner
-                        ? '+ REGISTER NEW FLEET TRUCK'
-                        : '+ REGISTER NEW VEHICLE'),
-                icon: isSupplier
-                    ? Icons.add_business_rounded
-                    : Icons.add_rounded,
+                label: isFleetOwner
+                    ? '+ REGISTER NEW FLEET TRUCK'
+                    : '+ REGISTER NEW VEHICLE',
+                icon: Icons.add_rounded,
                 onPressed: () => context.push('/vehicles/add'),
               ),
             ],

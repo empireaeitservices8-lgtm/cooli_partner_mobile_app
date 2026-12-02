@@ -13,7 +13,8 @@ class RoleSelectionScreen extends ConsumerStatefulWidget {
   const RoleSelectionScreen({super.key});
 
   @override
-  ConsumerState<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
+  ConsumerState<RoleSelectionScreen> createState() =>
+      _RoleSelectionScreenState();
 }
 
 class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
@@ -36,8 +37,6 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
         return MockData.truckDriverPartner;
       case PartnerRole.fleetOwner:
         return MockData.fleetOwnerPartner;
-      case PartnerRole.supplier:
-        return MockData.supplierPartner;
     }
   }
 
@@ -82,7 +81,8 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: AppColors.infoLight,
                           borderRadius: BorderRadius.circular(8),
@@ -121,7 +121,8 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
             // Scrollable List of 4 Simple 2-Line Options
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 children: [
                   _buildOptionCard(
                     role: PartnerRole.rider,
@@ -154,14 +155,6 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                     title: 'Fleet Owner',
                     subtitle: 'Multi-Vehicle Fleet & Driver Management',
                   ),
-                  const SizedBox(height: 12),
-                  _buildOptionCard(
-                    role: PartnerRole.supplier,
-                    icon: Icons.storefront_rounded,
-                    accentColor: const Color(0xFF0D9488),
-                    title: 'Supplier',
-                    subtitle: 'Wholesale Materials, Inventory & Order Fulfillment',
-                  ),
                   const SizedBox(height: 16),
                 ],
               ),
@@ -184,7 +177,8 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   CooliPrimaryButton(
-                    label: 'ENTER DASHBOARD AS ${_selectedRole.title.toUpperCase()}',
+                    label:
+                        'ENTER DASHBOARD AS ${_selectedRole.title.toUpperCase()}',
                     icon: Icons.arrow_forward_rounded,
                     onPressed: _onConfirmSelection,
                   ),
@@ -224,7 +218,9 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
           ),
           boxShadow: [
             BoxShadow(
-              color: isSelected ? accentColor.withOpacity(0.10) : Colors.black.withOpacity(0.02),
+              color: isSelected
+                  ? accentColor.withOpacity(0.10)
+                  : Colors.black.withOpacity(0.02),
               blurRadius: isSelected ? 8 : 4,
               offset: const Offset(0, 2),
             ),

@@ -43,10 +43,6 @@ import '../../features/profile/screens/ratings_screen.dart';
 import '../../features/support/screens/help_center_screen.dart';
 import '../../features/safety/screens/safety_center_screen.dart';
 
-// Supplier
-import '../../features/supplier/screens/supplier_dashboard_screen.dart';
-import '../../features/supplier/screens/supplier_order_details_screen.dart';
-
 import '../../models/models.dart';
 
 /// Centralized Named Routes and GoRouter Configuration for COOLI PARTNER
@@ -184,22 +180,6 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/truck/bids',
       builder: (context, state) => const TruckBidsHistoryScreen(),
-    ),
-
-    // Supplier Marketplace & Orders
-    GoRoute(
-      path: '/supplier',
-      builder: (context, state) {
-        final tab = state.uri.queryParameters['tab'];
-        return SupplierDashboardScreen(initialTab: tab);
-      },
-    ),
-    GoRoute(
-      path: '/supplier/details',
-      builder: (context, state) {
-        final order = state.extra as SupplierOrder;
-        return SupplierOrderDetailsScreen(order: order);
-      },
     ),
 
     // Vehicles Management

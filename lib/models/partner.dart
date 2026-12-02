@@ -12,7 +12,6 @@ enum WorkPreference {
   rides,
   porter,
   truck,
-  supplier,
 }
 
 enum PartnerRole {
@@ -20,7 +19,6 @@ enum PartnerRole {
   porter,
   truckDriver,
   fleetOwner,
-  supplier,
 }
 
 extension PartnerRoleExtension on PartnerRole {
@@ -34,8 +32,6 @@ extension PartnerRoleExtension on PartnerRole {
         return 'Truck Driver';
       case PartnerRole.fleetOwner:
         return 'Fleet Owner';
-      case PartnerRole.supplier:
-        return 'Supplier';
     }
   }
 
@@ -49,8 +45,6 @@ extension PartnerRoleExtension on PartnerRole {
         return 'Truck';
       case PartnerRole.fleetOwner:
         return 'Fleet';
-      case PartnerRole.supplier:
-        return 'Supplier';
     }
   }
 
@@ -64,8 +58,6 @@ extension PartnerRoleExtension on PartnerRole {
         return 'Heavy Commercial Trucks, Interstate & Bidding';
       case PartnerRole.fleetOwner:
         return 'Commercial Truck Fleet (Heavy Freight & Interstate Bidding)';
-      case PartnerRole.supplier:
-        return 'Wholesale Materials, Industrial Goods & Logistics Inventory';
     }
   }
 
@@ -79,8 +71,6 @@ extension PartnerRoleExtension on PartnerRole {
         return 'Ashok Leyland 16T (Heavy Freight)';
       case PartnerRole.fleetOwner:
         return 'Heavy Commercial Truck Fleet (16T - 35T)';
-      case PartnerRole.supplier:
-        return 'Depots, Hub & Logistics';
     }
   }
 
@@ -94,8 +84,6 @@ extension PartnerRoleExtension on PartnerRole {
         return JobType.truck;
       case PartnerRole.fleetOwner:
         return JobType.truck; // Fleet owner operates strictly under commercial trucks
-      case PartnerRole.supplier:
-        return null; // Supplier processes wholesale material orders
     }
   }
 }

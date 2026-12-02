@@ -94,7 +94,8 @@ class MockAuthRepository implements AuthRepository {
       if (existing != null) {
         _partner = existing.copyWith(status: PartnerStatus.active);
       } else {
-        _partner = MockData.currentPartner.copyWith(phone: phoneNumber, status: PartnerStatus.active);
+        _partner = MockData.currentPartner
+            .copyWith(phone: phoneNumber, status: PartnerStatus.active);
       }
       _isAuthenticated = true;
       return _partner;
@@ -135,7 +136,6 @@ class MockAuthRepository implements AuthRepository {
         PartnerRole.porter => WorkPreference.porter,
         PartnerRole.truckDriver => WorkPreference.truck,
         PartnerRole.fleetOwner => WorkPreference.truck,
-        PartnerRole.supplier => WorkPreference.supplier,
       },
       city: city,
       joinedAt: DateTime.now(),
@@ -154,7 +154,8 @@ class MockAuthRepository implements AuthRepository {
     final clean = _cleanDigits(phoneNumber);
     Partner? partner = _findPartner(phoneNumber);
 
-    final verifiedPartner = (partner ?? (_partner ?? MockData.currentPartner)).copyWith(
+    final verifiedPartner =
+        (partner ?? (_partner ?? MockData.currentPartner)).copyWith(
       status: PartnerStatus.active,
       isOnline: true,
     );
