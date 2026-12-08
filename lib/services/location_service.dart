@@ -54,7 +54,7 @@ class PartnerLocationService implements LocationService {
       return Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 10,
+          distanceFilter: 3,
         ),
       ).handleError((_) => _fallbackPosition());
     } catch (_) {

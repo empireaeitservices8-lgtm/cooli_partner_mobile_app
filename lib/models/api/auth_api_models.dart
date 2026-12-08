@@ -286,6 +286,7 @@ class DriverProfileModel {
   final String? bankAccountNumber;
   final String? bankName;
   final String? ifscCode;
+  final String? upiId;
   final bool isOnline;
   final double? lat;
   final double? lng;
@@ -305,6 +306,7 @@ class DriverProfileModel {
     this.bankAccountNumber,
     this.bankName,
     this.ifscCode,
+    this.upiId,
     this.isOnline = false,
     this.lat,
     this.lng,
@@ -341,6 +343,7 @@ class DriverProfileModel {
       bankAccountNumber: json['bank_account_number']?.toString(),
       bankName: json['bank_name']?.toString(),
       ifscCode: json['ifsc_code']?.toString(),
+      upiId: json['upi_id']?.toString() ?? userPart?['upi_id']?.toString(),
       isOnline: json['is_online'] == true || json['is_online'] == 1,
       lat: json['current_location_lat'] != null
           ? double.tryParse(json['current_location_lat'].toString())

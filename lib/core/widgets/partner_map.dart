@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -22,6 +23,7 @@ class PartnerMap extends ConsumerStatefulWidget {
   final bool showControls;
   final double controlsBottomPadding;
   final EdgeInsets mapPadding;
+  final bool showDriverBlueCircle;
   final VoidCallback? onRecenter;
 
   const PartnerMap({
@@ -35,6 +37,7 @@ class PartnerMap extends ConsumerStatefulWidget {
     this.showControls = true,
     this.controlsBottomPadding = 12,
     this.mapPadding = EdgeInsets.zero,
+    this.showDriverBlueCircle = false,
     this.onRecenter,
   });
 
@@ -44,12 +47,18 @@ class PartnerMap extends ConsumerStatefulWidget {
 
 class _PartnerMapState extends ConsumerState<PartnerMap>
     with SingleTickerProviderStateMixin {
+  static bool _googleRoutesDenied = false;
+  static bool _googleLegacyDenied = false;
+
   late AnimationController _pulseController;
   GoogleMapController? _mapController;
   final Dio _directionsDio = Dio();
   List<LatLng> _routePoints = const [];
   LatLng? _resolvedPickupLatLng;
   String? _lastRouteKey;
+  String? _inFlightRouteKey;
+  bool _isFetchingRoute = false;
+  BitmapDescriptor? _blueCircleIcon;
 
   bool get _isGoogleMapsSupported =>
       kIsWeb ||
@@ -63,14 +72,64 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
+    if (widget.showDriverBlueCircle) {
+      _loadBlueCircleIcon();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _fetchDirectionsRoute();
     });
   }
 
+  Future<void> _loadBlueCircleIcon() async {
+    if (_blueCircleIcon != null) return;
+    try {
+      const double size = 64.0;
+      const Offset center = Offset(size / 2, size / 2);
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+
+      // Soft outer halo
+      canvas.drawCircle(
+        center,
+        30,
+        Paint()..color = AppColors.primaryBlue.withOpacity(0.22),
+      );
+      // White border ring
+      canvas.drawCircle(
+        center,
+        20,
+        Paint()..color = Colors.white,
+      );
+      // Solid blue core
+      canvas.drawCircle(
+        center,
+        15,
+        Paint()..color = AppColors.primaryBlue,
+      );
+
+      final image = await recorder.endRecording().toImage(
+            size.toInt(),
+            size.toInt(),
+          );
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData != null && mounted) {
+        setState(() {
+          _blueCircleIcon = BitmapDescriptor.bytes(
+            byteData.buffer.asUint8List(),
+            width: 28,
+            height: 28,
+          );
+        });
+      }
+    } catch (_) {}
+  }
+
   @override
   void didUpdateWidget(covariant PartnerMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.showDriverBlueCircle && widget.showDriverBlueCircle) {
+      _loadBlueCircleIcon();
+    }
     final pickupChanged =
         oldWidget.pickup?.latitude != widget.pickup?.latitude ||
             oldWidget.pickup?.longitude != widget.pickup?.longitude;
@@ -84,6 +143,11 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
 
     if (pickupChanged) {
       _resolvedPickupLatLng = null;
+      _routePoints = const [];
+      _lastRouteKey = null;
+    } else if (destChanged) {
+      _routePoints = const [];
+      _lastRouteKey = null;
     }
 
     if (pickupChanged || destChanged || driverChanged) {
@@ -203,8 +267,16 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
         Marker(
           markerId: const MarkerId('driver_location'),
           position: LatLng(driver.latitude, driver.longitude),
-          icon:
-              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          icon: widget.showDriverBlueCircle
+              ? (_blueCircleIcon ??
+                  BitmapDescriptor.defaultMarkerWithHue(
+                      BitmapDescriptor.hueBlue))
+              : BitmapDescriptor.defaultMarkerWithHue(
+                  BitmapDescriptor.hueAzure),
+          anchor: widget.showDriverBlueCircle
+              ? const Offset(0.5, 0.5)
+              : const Offset(0.5, 1.0),
+          flat: widget.showDriverBlueCircle,
           infoWindow: InfoWindow(
             title: driver.title.isNotEmpty
                 ? driver.title
@@ -251,6 +323,22 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     return markers;
   }
 
+  Set<Circle> _buildCircles(LocationPoint? driver) {
+    if (!widget.showDriverBlueCircle || driver == null) {
+      return const {};
+    }
+    return {
+      Circle(
+        circleId: const CircleId('driver_blue_circle'),
+        center: LatLng(driver.latitude, driver.longitude),
+        radius: 40,
+        fillColor: AppColors.primaryBlue.withOpacity(0.18),
+        strokeColor: AppColors.primaryBlue.withOpacity(0.55),
+        strokeWidth: 2,
+      ),
+    };
+  }
+
   String _routeKeyFor(List<LatLng> pts) {
     return pts
         .map((p) =>
@@ -262,6 +350,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     List<LatLng> pts, {
     String? pickupAddressFallback,
   }) async {
+    if (_googleRoutesDenied) return null;
     try {
       final origin = pts.first;
       final destination = pts.last;
@@ -309,8 +398,8 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
             'X-Goog-FieldMask':
                 'routes.polyline.encodedPolyline,routes.legs.endLocation',
           },
-          receiveTimeout: const Duration(seconds: 8),
-          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 5),
+          sendTimeout: const Duration(seconds: 5),
         ),
       );
       final data = response.data;
@@ -341,6 +430,10 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
           return (points: decoded, geocodedPickup: geocodedPickup);
         }
       }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403 || e.response?.statusCode == 401) {
+        _googleRoutesDenied = true;
+      }
     } catch (_) {}
     return null;
   }
@@ -350,6 +443,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     List<LatLng> pts, {
     String? pickupAddressFallback,
   }) async {
+    if (_googleLegacyDenied) return null;
     try {
       final origin = pts.first;
       final destination = pts.last;
@@ -368,13 +462,18 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
         'https://maps.googleapis.com/maps/api/directions/json',
         queryParameters: queryParams,
         options: Options(
-          receiveTimeout: const Duration(seconds: 8),
-          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 5),
+          sendTimeout: const Duration(seconds: 5),
         ),
       );
 
       final data = response.data;
-      if (data == null || data['status'] != 'OK') return null;
+      if (data == null) return null;
+      if (data['status'] == 'REQUEST_DENIED') {
+        _googleLegacyDenied = true;
+        return null;
+      }
+      if (data['status'] != 'OK') return null;
 
       final routes = data['routes'] as List<dynamic>?;
       if (routes == null || routes.isEmpty) return null;
@@ -406,71 +505,96 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     return null;
   }
 
+  List<LatLng> _parseGeoJsonLineString(dynamic geometry) {
+    if (geometry is! Map) return const [];
+    final coords = geometry['coordinates'];
+    if (coords is! List) return const [];
+    final points = <LatLng>[];
+    for (final item in coords) {
+      if (item is List && item.length >= 2) {
+        final lng = (item[0] as num?)?.toDouble();
+        final lat = (item[1] as num?)?.toDouble();
+        if (lat != null && lng != null) {
+          points.add(LatLng(lat, lng));
+        }
+      }
+    }
+    return points;
+  }
+
   Future<({List<LatLng> points, LatLng? geocodedPickup})?> _tryOsrmRoute(
     List<LatLng> pts, {
     String? pickupAddressFallback,
   }) async {
-    try {
-      final routePts = List<LatLng>.from(pts);
-      LatLng? geocodedPickup;
+    final routePts = List<LatLng>.from(pts);
+    LatLng? geocodedPickup;
+    final headers = kIsWeb
+        ? null
+        : <String, dynamic>{'User-Agent': 'CooliPartnerApp/1.0'};
 
-      if (pickupAddressFallback != null && routePts.length >= 2) {
-        try {
-          final geoRes = await _directionsDio.get<List<dynamic>>(
-            'https://nominatim.openstreetmap.org/search',
-            queryParameters: {
-              'q': pickupAddressFallback,
-              'format': 'json',
-              'limit': 1,
-            },
-            options: Options(
-              headers: {'User-Agent': 'CooliPartnerApp/1.0'},
-              receiveTimeout: const Duration(seconds: 6),
-            ),
-          );
-          final hits = geoRes.data;
-          if (hits != null && hits.isNotEmpty) {
-            final firstHit = hits.first as Map<String, dynamic>;
-            final gLat = double.tryParse(firstHit['lat']?.toString() ?? '');
-            final gLng = double.tryParse(firstHit['lon']?.toString() ?? '');
-            if (gLat != null && gLng != null) {
-              geocodedPickup = LatLng(gLat, gLng);
-              routePts[1] = geocodedPickup;
-            }
+    if (pickupAddressFallback != null && routePts.length >= 2) {
+      try {
+        final geoRes = await _directionsDio.get<List<dynamic>>(
+          'https://nominatim.openstreetmap.org/search',
+          queryParameters: {
+            'q': pickupAddressFallback,
+            'format': 'json',
+            'limit': 1,
+          },
+          options: Options(
+            headers: headers,
+            receiveTimeout: const Duration(seconds: 6),
+          ),
+        );
+        final hits = geoRes.data;
+        if (hits != null && hits.isNotEmpty) {
+          final firstHit = hits.first as Map<String, dynamic>;
+          final gLat = double.tryParse(firstHit['lat']?.toString() ?? '');
+          final gLng = double.tryParse(firstHit['lon']?.toString() ?? '');
+          if (gLat != null && gLng != null) {
+            geocodedPickup = LatLng(gLat, gLng);
+            routePts[1] = geocodedPickup;
           }
-        } catch (_) {}
-      }
-
-      final coordPath =
-          routePts.map((p) => '${p.longitude},${p.latitude}').join(';');
-      final response = await _directionsDio.get<Map<String, dynamic>>(
-        'https://router.project-osrm.org/route/v1/driving/$coordPath',
-        queryParameters: const {
-          'overview': 'full',
-          'geometries': 'polyline',
-        },
-        options: Options(
-          receiveTimeout: const Duration(seconds: 8),
-          sendTimeout: const Duration(seconds: 8),
-        ),
-      );
-
-      final data = response.data;
-      if (data == null || data['code'] != 'Ok') return null;
-      final routes = data['routes'] as List<dynamic>?;
-      if (routes == null || routes.isEmpty) return null;
-
-      final firstRoute = routes.first as Map<String, dynamic>;
-      final encoded = firstRoute['geometry'] as String?;
-      if (encoded != null && encoded.isNotEmpty) {
-        final decoded = _decodePolyline(encoded);
-        if (decoded.length >= 2) {
-          return (points: decoded, geocodedPickup: geocodedPickup);
         }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('OSRM route error: $e');
+      } catch (_) {}
+    }
+
+    final coordPath =
+        routePts.map((p) => '${p.longitude},${p.latitude}').join(';');
+    final endpoints = [
+      'https://router.project-osrm.org/route/v1/driving/$coordPath',
+      'https://routing.openstreetmap.de/routed-car/route/v1/driving/$coordPath',
+    ];
+
+    for (final url in endpoints) {
+      try {
+        final response = await _directionsDio.get<Map<String, dynamic>>(
+          url,
+          queryParameters: const {
+            'overview': 'full',
+            'geometries': 'geojson',
+          },
+          options: Options(
+            headers: headers,
+            receiveTimeout: const Duration(seconds: 8),
+            sendTimeout: const Duration(seconds: 8),
+          ),
+        );
+
+        final data = response.data;
+        if (data == null || data['code'] != 'Ok') continue;
+        final routes = data['routes'] as List<dynamic>?;
+        if (routes == null || routes.isEmpty) continue;
+
+        final firstRoute = routes.first as Map<String, dynamic>;
+        final geoPoints = _parseGeoJsonLineString(firstRoute['geometry']);
+        if (geoPoints.length >= 2) {
+          return (points: geoPoints, geocodedPickup: geocodedPickup);
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('Road route error ($url): $e');
+        }
       }
     }
     return null;
@@ -483,18 +607,27 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     final pts = _allPoints(driver);
 
     if (pts.length < 2) {
-      if (_routePoints.isNotEmpty || _lastRouteKey != null) {
+      if (_routePoints.isNotEmpty ||
+          _lastRouteKey != null ||
+          _isFetchingRoute) {
         setState(() {
           _routePoints = const [];
           _lastRouteKey = null;
+          _inFlightRouteKey = null;
+          _isFetchingRoute = false;
         });
       }
       return;
     }
 
     final routeKey = _routeKeyFor(pts);
-    if (routeKey == _lastRouteKey) return;
-    _lastRouteKey = routeKey;
+    if (routeKey == _lastRouteKey && _routePoints.length >= 2) return;
+    if (routeKey == _inFlightRouteKey && _isFetchingRoute) return;
+
+    setState(() {
+      _inFlightRouteKey = routeKey;
+      _isFetchingRoute = true;
+    });
 
     final usePickupAddress = widget.pickup != null &&
         widget.destination == null &&
@@ -515,15 +648,17 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
           pickupAddressFallback: pickupAddress,
         );
 
-    if (!mounted || _lastRouteKey != routeKey) return;
+    if (!mounted || _inFlightRouteKey != routeKey) return;
 
     if (result != null && result.points.length >= 2) {
       setState(() {
         _routePoints = result.points;
         if (result.geocodedPickup != null) {
           _resolvedPickupLatLng = result.geocodedPickup;
-          _lastRouteKey = _routeKeyFor(_allPoints(driver));
         }
+        _lastRouteKey = _routeKeyFor(_allPoints(driver));
+        _inFlightRouteKey = null;
+        _isFetchingRoute = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _fitCameraToMarkers();
@@ -531,11 +666,12 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
       return;
     }
 
-    if (_routePoints.isNotEmpty) {
-      setState(() {
-        _routePoints = const [];
-      });
-    }
+    setState(() {
+      _routePoints = const [];
+      _lastRouteKey = null;
+      _inFlightRouteKey = null;
+      _isFetchingRoute = false;
+    });
   }
 
   List<LatLng> _decodePolyline(String encoded) {
@@ -576,14 +712,33 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     final fallbackPts = _allPoints(driver);
     if (fallbackPts.length < 2) return const {};
 
-    final pts = _routePoints.length >= 2 ? _routePoints : fallbackPts;
+    if (_routePoints.length >= 2) {
+      final roadId =
+          'road_route_${_routePoints.length}_${_routePoints.first.latitude.toStringAsFixed(4)}_${_routePoints.last.latitude.toStringAsFixed(4)}';
+      return {
+        Polyline(
+          polylineId: PolylineId(roadId),
+          points: _routePoints,
+          color: AppColors.primaryBlue,
+          width: 5,
+          jointType: JointType.round,
+          startCap: Cap.roundCap,
+          endCap: Cap.roundCap,
+        ),
+      };
+    }
+
+    if (_isFetchingRoute) {
+      return const {};
+    }
 
     return {
       Polyline(
-        polylineId: const PolylineId('route'),
-        points: pts,
+        polylineId: const PolylineId('fallback_route'),
+        points: fallbackPts,
         color: AppColors.primaryBlue,
-        width: 5,
+        width: 4,
+        patterns: [PatternItem.dash(16), PatternItem.gap(10)],
         jointType: JointType.round,
         startCap: Cap.roundCap,
         endCap: Cap.roundCap,
@@ -612,7 +767,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
           if (mounted) _fetchDirectionsRoute();
         });
       }
-      if (gotInitial || recenterRequested) {
+      if (gotInitial || recenterRequested || (locationMoved && widget.showDriverBlueCircle)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _fitCameraToMarkers();
         });
@@ -648,12 +803,14 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
                   target: initialTarget,
                   zoom: 14.5,
                 ),
-                myLocationEnabled: locationState.hasPermission,
+                myLocationEnabled:
+                    !widget.showDriverBlueCircle && locationState.hasPermission,
                 myLocationButtonEnabled: false,
                 zoomControlsEnabled: false,
                 mapToolbarEnabled: false,
                 compassEnabled: false,
                 markers: _buildMarkers(driver),
+                circles: _buildCircles(driver),
                 polylines: _buildPolylines(driver),
                 gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
                   Factory<OneSequenceGestureRecognizer>(

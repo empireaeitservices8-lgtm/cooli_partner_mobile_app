@@ -57,6 +57,12 @@ class ApiJobRepository implements JobRepository {
     final List<Job> result = [];
 
     for (final b in rawBookings) {
+      final st = b.status.toLowerCase();
+      if (st.contains('cancel') ||
+          st == 'completed' ||
+          st == 'trip_completed') {
+        continue;
+      }
       final sId = b.id?.toString() ?? '';
       if (sId.isNotEmpty && !seenIds.contains(sId)) {
         seenIds.add(sId);

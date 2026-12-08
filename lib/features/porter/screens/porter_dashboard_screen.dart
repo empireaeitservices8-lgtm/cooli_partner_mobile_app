@@ -32,17 +32,18 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialJob != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(locationNotifierProvider.notifier).refreshLocation();
+      if (widget.initialJob != null) {
         final current = ref.read(porterNotifierProvider).job;
         if (current == null || current.id != widget.initialJob!.id) {
           ref
               .read(porterNotifierProvider.notifier)
               .setPorterFromJob(widget.initialJob!);
         }
-      });
-    }
+      }
+    });
   }
 
   @override
@@ -135,8 +136,10 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       case PorterState.available:
       case PorterState.accepted:
         actionLabel = 'NAVIGATE TO PICKUP';
-        onAction = () =>
-            ref.read(porterNotifierProvider.notifier).advanceToNextState();
+        onAction = () {
+          ref.read(locationNotifierProvider.notifier).refreshLocation();
+          ref.read(porterNotifierProvider.notifier).advanceToNextState();
+        };
         break;
       case PorterState.goingToPickup:
         actionLabel = 'ARRIVED AT PICKUP';
@@ -319,6 +322,9 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                   : null,
               distanceKm: job.distanceKm,
               etaMinutes: job.estimatedMinutes,
+              showDriverBlueCircle:
+                  job.state.index >= PorterState.goingToPickup.index &&
+                      job.state != PorterState.cancelled,
             ),
             const SizedBox(height: 16),
 

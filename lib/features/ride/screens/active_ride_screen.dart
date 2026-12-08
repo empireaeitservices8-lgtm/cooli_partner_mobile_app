@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +25,10 @@ class ActiveRideScreen extends ConsumerStatefulWidget {
 
 class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   final TextEditingController _otpController = TextEditingController();
+  Timer? _cancelPollTimer;
+  StreamSubscription<RemoteMessage>? _fcmSub;
+  bool _handledRemoteCancel = false;
+  bool _driverInitiatedCancel = false;
 
   @override
   void initState() {
@@ -37,11 +44,66 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
               .setRideFromJob(widget.initialJob!);
         }
       }
+      _startCancellationMonitor();
     });
+  }
+
+  void _startCancellationMonitor() {
+    _cancelPollTimer?.cancel();
+    _cancelPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted || _handledRemoteCancel || _driverInitiatedCancel) return;
+      ref.read(rideNotifierProvider.notifier).checkRemoteCancellation();
+    });
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _fcmSub?.cancel();
+      _fcmSub = FirebaseMessaging.onMessage.listen((message) async {
+        if (!mounted || _handledRemoteCancel || _driverInitiatedCancel) return;
+        final dataText = message.data.values.join(' ').toLowerCase();
+        final title = message.notification?.title ?? '';
+        final body = message.notification?.body ?? '';
+        final combined = '$dataText $title $body'.toLowerCase();
+        if (combined.contains('cancel')) {
+          final fallbackMsg = body.trim().isNotEmpty
+              ? body.trim()
+              : (message.data['reason']?.toString().trim().isNotEmpty == true
+                  ? 'Ride cancelled by customer: ${message.data['reason']}'
+                  : 'Customer cancelled the ride.');
+          final confirmed = await ref
+              .read(rideNotifierProvider.notifier)
+              .checkRemoteCancellation(fallbackMessage: fallbackMsg);
+          if (confirmed == null && mounted && !_handledRemoteCancel) {
+            ref
+                .read(rideNotifierProvider.notifier)
+                .notifyRemoteCancelled(fallbackMsg);
+          }
+        }
+      });
+    }
+  }
+
+  void _handleRemoteRideCancelled(String message) {
+    if (_handledRemoteCancel || !mounted) return;
+    _handledRemoteCancel = true;
+    _cancelPollTimer?.cancel();
+    _fcmSub?.cancel();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+      ),
+    );
+    context.go('/home');
+    ref.read(rideNotifierProvider.notifier).clearActiveRide();
   }
 
   @override
   void dispose() {
+    _cancelPollTimer?.cancel();
+    _fcmSub?.cancel();
     _otpController.dispose();
     super.dispose();
   }
@@ -197,6 +259,8 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
 
     if (confirmedReason == null || !mounted) return;
 
+    _driverInitiatedCancel = true;
+    _cancelPollTimer?.cancel();
     final res = await ref
         .read(rideNotifierProvider.notifier)
         .cancelRide(confirmedReason);
@@ -212,7 +276,10 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
         ),
       );
       context.go('/home');
+      ref.read(rideNotifierProvider.notifier).clearActiveRide();
     } else {
+      _driverInitiatedCancel = false;
+      _startCancellationMonitor();
       final error = ref.read(rideNotifierProvider).error;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -227,6 +294,19 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<RideStateWrapper>(rideNotifierProvider, (prev, next) {
+      final msg = next.remoteCancelMessage;
+      if (!_handledRemoteCancel &&
+          !_driverInitiatedCancel &&
+          msg != null &&
+          msg.isNotEmpty &&
+          prev?.remoteCancelMessage != msg) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _handleRemoteRideCancelled(msg);
+        });
+      }
+    });
+
     final rideState = ref.watch(rideNotifierProvider);
     final locationState = ref.watch(locationNotifierProvider);
     final ride = rideState.ride;
@@ -258,8 +338,10 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
       case RideState.requested:
       case RideState.accepted:
         actionButtonLabel = 'START NAVIGATION TO PICKUP';
-        onActionTap =
-            () => ref.read(rideNotifierProvider.notifier).advanceToNextState();
+        onActionTap = () {
+          ref.read(locationNotifierProvider.notifier).refreshLocation();
+          ref.read(rideNotifierProvider.notifier).advanceToNextState();
+        };
         break;
       case RideState.navigatingToPickup:
         actionButtonLabel = 'ARRIVED AT PICKUP';
@@ -281,8 +363,17 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
         actionButtonLabel = 'COMPLETE TRIP & COLLECT PAYMENT';
         onActionTap = () async {
           await ref.read(rideNotifierProvider.notifier).advanceToNextState();
-          if (mounted) {
+          if (!mounted) return;
+          final err = ref.read(rideNotifierProvider).error;
+          if (err == null) {
             context.push('/ride/completed');
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(err),
+                backgroundColor: AppColors.error,
+              ),
+            );
           }
         };
         break;
@@ -320,6 +411,9 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                   distanceKm: ride.distanceKm,
                   etaMinutes: ride.durationMinutes,
                   showControls: false,
+                  showDriverBlueCircle:
+                      ride.state.index >= RideState.navigatingToPickup.index &&
+                          ride.state != RideState.cancelled,
                   mapPadding: EdgeInsets.only(
                     top: MediaQuery.of(context).padding.top + 72,
                     bottom: MediaQuery.of(context).padding.bottom +

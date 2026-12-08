@@ -66,100 +66,163 @@ class BookingApiModel {
     return null;
   }
 
-  factory BookingApiModel.fromJson(Map<String, dynamic> json) {
-    final customerPart = json['customer'] is Map<String, dynamic>
-        ? json['customer'] as Map<String, dynamic>
-        : (json['customer'] is Map
-            ? Map<String, dynamic>.from(json['customer'] as Map)
-            : null);
-    final passengerPart = json['passenger'] is Map<String, dynamic>
-        ? json['passenger'] as Map<String, dynamic>
-        : (json['passenger'] is Map
-            ? Map<String, dynamic>.from(json['passenger'] as Map)
-            : null);
-    final userPart = json['user'] is Map<String, dynamic>
-        ? json['user'] as Map<String, dynamic>
-        : (json['user'] is Map
-            ? Map<String, dynamic>.from(json['user'] as Map)
-            : null);
+  static Map<String, dynamic>? _asStringMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
+  }
 
-    String firstNonEmpty(List<dynamic> candidates) {
-      for (final c in candidates) {
-        final s = c?.toString().trim() ?? '';
-        if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
-      }
-      return '';
-    }
+  static String extractPhoneFromJson(Map<String, dynamic> json) {
+    final customerPart =
+        _asStringMap(json['customer'] ?? json['customer_details']);
+    final passengerPart =
+        _asStringMap(json['passenger'] ?? json['passenger_details']);
+    final userPart = _asStringMap(json['user']);
 
-    final dropLoc = json['drop_location']?.toString() ??
-        json['delivery_location']?.toString() ??
-        json['drop_address']?.toString() ??
-        'Delivery Location';
-
-    final pickupLoc = json['pickup_location']?.toString() ??
-        json['pickup_address']?.toString() ??
-        'Pickup Location';
-
-    final fareVal = double.tryParse(json['estimated_fare']?.toString() ??
-            json['fare_amount']?.toString() ??
-            json['actual_fare']?.toString() ??
-            json['fare']?.toString() ??
-            '0.0') ??
-        0.0;
-
-    final custName = customerPart?['username']?.toString() ??
-        passengerPart?['username']?.toString() ??
-        json['customer_name']?.toString() ??
-        json['passenger_name']?.toString() ??
-        (json['customer'] is String ? json['customer'].toString() : 'Customer');
-
-    final custPhone = firstNonEmpty([
+    final candidates = [
       customerPart?['mobile'],
+      customerPart?['mobile_number'],
       customerPart?['phone'],
       customerPart?['phone_number'],
+      customerPart?['contact_number'],
       passengerPart?['mobile'],
+      passengerPart?['mobile_number'],
       passengerPart?['phone'],
       passengerPart?['phone_number'],
+      passengerPart?['contact_number'],
       json['customer_phone'],
       json['customer_mobile'],
+      json['customer_mobile_number'],
+      json['customer_contact'],
       json['passenger_phone'],
       json['passenger_mobile'],
+      json['pickup_contact_mobile'],
+      json['contact_number'],
       userPart?['mobile'],
       userPart?['phone'],
       json['mobile'],
       json['phone'],
-    ]);
+      json['phone_number'],
+    ];
+
+    for (final c in candidates) {
+      final s = c?.toString().trim() ?? '';
+      if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
+    }
+    return '';
+  }
+
+  static double? firstPositiveDouble(
+    Map<String, dynamic> map,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final rawVal = map[key];
+      if (rawVal == null) continue;
+      final parsed = double.tryParse(rawVal.toString().trim());
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    return null;
+  }
+
+  static double? firstNonNegativeDouble(
+    Map<String, dynamic> map,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final rawVal = map[key];
+      if (rawVal == null) continue;
+      final parsed = double.tryParse(rawVal.toString().trim());
+      if (parsed != null && parsed >= 0) return parsed;
+    }
+    return null;
+  }
+
+  factory BookingApiModel.fromJson(Map<String, dynamic> json) {
+    final effectiveJson =
+        (json['id'] == null && (json['booking'] is Map || json['data'] is Map))
+            ? (_asStringMap(json['booking'] ?? json['data']) ?? json)
+            : json;
+
+    final customerPart = _asStringMap(
+        effectiveJson['customer'] ?? effectiveJson['customer_details']);
+    final passengerPart = _asStringMap(
+        effectiveJson['passenger'] ?? effectiveJson['passenger_details']);
+
+    final dropLoc = effectiveJson['drop_location']?.toString() ??
+        effectiveJson['delivery_location']?.toString() ??
+        effectiveJson['drop_address']?.toString() ??
+        'Delivery Location';
+
+    final pickupLoc = effectiveJson['pickup_location']?.toString() ??
+        effectiveJson['pickup_address']?.toString() ??
+        'Pickup Location';
+
+    final fareVal = firstPositiveDouble(effectiveJson, const [
+          'actual_fare',
+          'final_fare',
+          'total_fare',
+          'fare_amount',
+          'fare',
+          'amount',
+          'estimated_fare',
+        ]) ??
+        firstPositiveDouble(json, const [
+          'actual_fare',
+          'final_fare',
+          'total_fare',
+          'fare_amount',
+          'fare',
+          'amount',
+          'estimated_fare',
+        ]) ??
+        0.0;
+
+    final custName = customerPart?['username']?.toString() ??
+        passengerPart?['username']?.toString() ??
+        effectiveJson['customer_name']?.toString() ??
+        effectiveJson['passenger_name']?.toString() ??
+        (effectiveJson['customer'] is String
+            ? effectiveJson['customer'].toString()
+            : 'Customer');
+
+    final custPhone = extractPhoneFromJson(effectiveJson);
 
     return BookingApiModel(
-      id: json['id'],
-      status: json['status']?.toString() ?? 'pending',
+      id: effectiveJson['id'],
+      status: effectiveJson['status']?.toString() ??
+          json['status']?.toString() ??
+          'pending',
       pickupLocation: pickupLoc,
       deliveryLocation: dropLoc,
       pickupLat: _firstValidCoord(
-        json,
+        effectiveJson,
         const ['pickup_lat', 'pickup_latitude', 'origin_lat', 'latitude'],
         nestedMaps: const ['pickup', 'origin'],
       ),
       pickupLng: _firstValidCoord(
-        json,
+        effectiveJson,
         const ['pickup_lng', 'pickup_longitude', 'origin_lng', 'longitude'],
         nestedMaps: const ['pickup', 'origin'],
       ),
       deliveryLat: _firstValidCoord(
-        json,
+        effectiveJson,
         const ['drop_lat', 'drop_latitude', 'delivery_lat', 'delivery_latitude'],
         nestedMaps: const ['drop', 'delivery', 'destination'],
       ),
       deliveryLng: _firstValidCoord(
-        json,
+        effectiveJson,
         const ['drop_lng', 'drop_longitude', 'delivery_lng', 'delivery_longitude'],
         nestedMaps: const ['drop', 'delivery', 'destination'],
       ),
       fareAmount: fareVal,
       customerName: custName,
       customerPhone: custPhone,
-      createdAt: json['created_at']?.toString(),
-      raw: json,
+      createdAt: effectiveJson['created_at']?.toString(),
+      raw: {
+        ...json,
+        ...effectiveJson,
+      },
     );
   }
 
@@ -199,11 +262,17 @@ class BookingApiModel {
             JobType.truck => 180.5,
           };
 
-    final parsedEstimatedFare =
-        double.tryParse(rawData['estimated_fare']?.toString() ?? '') ?? 0.0;
-    final double rawFare = fareAmount > 0
-        ? fareAmount
-        : (parsedEstimatedFare > 0 ? parsedEstimatedFare : 0.0);
+    final parsedActualFare = firstPositiveDouble(rawData, const [
+          'actual_fare',
+          'final_fare',
+          'total_fare',
+          'fare_amount',
+          'fare',
+          'amount',
+          'estimated_fare',
+        ]) ??
+        0.0;
+    final double rawFare = fareAmount > 0 ? fareAmount : parsedActualFare;
 
     final double effectiveFare = rawFare > 0
         ? rawFare
@@ -212,7 +281,26 @@ class BookingApiModel {
             JobType.porter => (effectiveDist * 25.0 + 80.0).clamp(180.0, 5000.0),
             JobType.truck => 20000.0,
           };
-    final net = (effectiveFare * 0.85);
+    final rawCommission = firstNonNegativeDouble(rawData, const [
+      'commission',
+      'platform_commission',
+      'platform_fee',
+      'admin_commission',
+    ]);
+    final rawNet = firstNonNegativeDouble(rawData, const [
+      'net_earnings',
+      'driver_earnings',
+      'partner_payout',
+      'partner_earnings',
+      'payout_amount',
+      'net_amount',
+    ]);
+    final net = rawNet ??
+        (rawCommission != null
+            ? (effectiveFare - rawCommission).clamp(0.0, double.infinity)
+            : (effectiveFare * 0.85));
+    final effectiveCommission = rawCommission ??
+        (effectiveFare - net).clamp(0.0, double.infinity);
 
     final cleanPickup = pickupLocation.trim();
     final pickupTitle = cleanPickup.contains(',')
@@ -243,9 +331,11 @@ class BookingApiModel {
         ? contactPerson.trim()
         : (customerName.isNotEmpty ? customerName : 'Customer');
 
-    final contactMobile = rawData['pickup_contact_mobile']?.toString();
-    final effectiveCustomerPhone = (contactMobile != null && contactMobile.trim().isNotEmpty)
-        ? contactMobile.trim()
+    final contactMobile = rawData['pickup_contact_mobile']?.toString().trim();
+    final effectiveCustomerPhone = (contactMobile != null &&
+            contactMobile.isNotEmpty &&
+            contactMobile.toLowerCase() != 'null')
+        ? contactMobile
         : customerPhone.trim();
 
     final instructionsList = <String>[];
@@ -299,7 +389,7 @@ class BookingApiModel {
       estimatedMinutes: estMinutes,
       grossFare: effectiveFare,
       netEarnings: net,
-      commission: effectiveFare - net,
+      commission: effectiveCommission,
       customerName: effectiveCustomerName,
       customerPhone: effectiveCustomerPhone,
       customerRating: 4.8,
@@ -358,9 +448,11 @@ class BookingApiModel {
         ? contactPerson.trim()
         : (customerName.isNotEmpty ? customerName : 'Shipper');
 
-    final contactMobile = rawData['pickup_contact_mobile']?.toString();
-    final effectiveShipperPhone = (contactMobile != null && contactMobile.trim().isNotEmpty)
-        ? contactMobile.trim()
+    final contactMobile = rawData['pickup_contact_mobile']?.toString().trim();
+    final effectiveShipperPhone = (contactMobile != null &&
+            contactMobile.isNotEmpty &&
+            contactMobile.toLowerCase() != 'null')
+        ? contactMobile
         : customerPhone.trim();
 
     final bool loadReq = rawData['loading_required'] == true;
@@ -537,11 +629,7 @@ class TripApiModel {
       netEarnings: fare * 0.85,
       commission: fare * 0.15,
       customerName: rawData['customer_name']?.toString() ?? 'Passenger',
-      customerPhone: rawData['customer_phone']?.toString() ??
-          rawData['passenger_phone']?.toString() ??
-          rawData['passenger_mobile']?.toString() ??
-          rawData['customer_mobile']?.toString() ??
-          '',
+      customerPhone: BookingApiModel.extractPhoneFromJson(rawData),
       customerRating: 4.8,
       vehicleRequired: 'Cab / Taxi',
       createdAt: DateTime.now(),
@@ -650,4 +738,169 @@ class CancelBookingResponse {
         'reason': reason,
         if (message.isNotEmpty) 'message': message,
       };
+}
+
+class PaymentQrModel {
+  final dynamic bookingId;
+  final dynamic localBookingId;
+  final String referenceId;
+  final dynamic driverId;
+  final String driverName;
+  final String driverMobile;
+  final double amount;
+  final String amountStr;
+  final String currency;
+  final String paymentStatus;
+  final bool isPaid;
+  final String upiId;
+  final String upiUri;
+  final String cooliQrData;
+  final String qrData;
+  final Map<String, dynamic>? qrPayload;
+  final List<String> acceptedMethods;
+
+  const PaymentQrModel({
+    this.bookingId,
+    this.localBookingId,
+    this.referenceId = '',
+    this.driverId,
+    this.driverName = '',
+    this.driverMobile = '',
+    this.amount = 0.0,
+    this.amountStr = '',
+    this.currency = 'INR',
+    this.paymentStatus = 'pending',
+    this.isPaid = false,
+    this.upiId = '',
+    this.upiUri = '',
+    this.cooliQrData = '',
+    this.qrData = '',
+    this.qrPayload,
+    this.acceptedMethods = const [],
+  });
+
+  String get effectiveQrContent => qrData.isNotEmpty
+      ? qrData
+      : (upiUri.isNotEmpty ? upiUri : cooliQrData);
+
+  factory PaymentQrModel.fromJson(Map<String, dynamic> json) {
+    return PaymentQrModel(
+      bookingId: json['booking_id'],
+      localBookingId: json['local_booking_id'],
+      referenceId: json['reference_id']?.toString() ?? '',
+      driverId: json['driver_id'],
+      driverName: json['driver_name']?.toString() ?? '',
+      driverMobile: json['driver_mobile']?.toString() ?? '',
+      amount: double.tryParse(json['amount']?.toString() ?? '0') ?? 0.0,
+      amountStr: json['amount_str']?.toString() ?? '',
+      currency: json['currency']?.toString() ?? 'INR',
+      paymentStatus: json['payment_status']?.toString() ?? 'pending',
+      isPaid: json['is_paid'] == true,
+      upiId: json['upi_id']?.toString() ?? '',
+      upiUri: json['upi_uri']?.toString() ?? '',
+      cooliQrData: json['cooli_qr_data']?.toString() ?? '',
+      qrData: json['qr_data']?.toString() ?? '',
+      qrPayload: BookingApiModel._asStringMap(json['qr_payload']),
+      acceptedMethods: json['accepted_methods'] is List
+          ? (json['accepted_methods'] as List)
+              .map((e) => e.toString())
+              .toList()
+          : const [],
+    );
+  }
+}
+
+class CompleteBookingResponse {
+  final String message;
+  final dynamic bookingId;
+  final dynamic localBookingId;
+  final dynamic externalBookingId;
+  final String status;
+  final String customerStatus;
+  final String statusDisplay;
+  final double finalAmount;
+  final double estimatedFare;
+  final double actualFare;
+  final double commission;
+  final double netEarnings;
+  final double? walletBalance;
+  final String paymentStatus;
+  final String currency;
+  final PaymentQrModel? paymentQr;
+  final DateTime? rideCompletedTime;
+  final Map<String, dynamic> raw;
+
+  const CompleteBookingResponse({
+    this.message = '',
+    this.bookingId,
+    this.localBookingId,
+    this.externalBookingId,
+    this.status = '',
+    this.customerStatus = '',
+    this.statusDisplay = '',
+    this.finalAmount = 0.0,
+    this.estimatedFare = 0.0,
+    this.actualFare = 0.0,
+    this.commission = 0.0,
+    this.netEarnings = 0.0,
+    this.walletBalance,
+    this.paymentStatus = 'pending',
+    this.currency = 'INR',
+    this.paymentQr,
+    this.rideCompletedTime,
+    this.raw = const {},
+  });
+
+  factory CompleteBookingResponse.fromJson(Map<String, dynamic> json) {
+    final qrMap = BookingApiModel._asStringMap(json['payment_qr']);
+    final amountVal = BookingApiModel.firstNonNegativeDouble(json, const [
+          'final_fare',
+          'actual_fare',
+          'total_amount',
+          'fare',
+          'amount',
+          'estimated_fare',
+        ]) ??
+        0.0;
+    final commissionVal = BookingApiModel.firstNonNegativeDouble(json, const [
+          'commission',
+          'platform_commission',
+          'platform_fee',
+        ]) ??
+        0.0;
+    final netVal = BookingApiModel.firstNonNegativeDouble(json, const [
+          'net_earnings',
+          'driver_earnings',
+          'partner_payout',
+          'net_amount',
+        ]) ??
+        (amountVal - commissionVal).clamp(0.0, double.infinity);
+
+    return CompleteBookingResponse(
+      message: json['message']?.toString() ?? '',
+      bookingId: json['booking_id'] ?? json['id'],
+      localBookingId: json['local_booking_id'],
+      externalBookingId: json['external_booking_id'],
+      status: json['status']?.toString() ?? '',
+      customerStatus: json['customer_status']?.toString() ?? '',
+      statusDisplay: json['status_display']?.toString() ?? '',
+      finalAmount: amountVal,
+      estimatedFare:
+          double.tryParse(json['estimated_fare']?.toString() ?? '0') ?? 0.0,
+      actualFare:
+          double.tryParse(json['actual_fare']?.toString() ?? '0') ?? amountVal,
+      commission: commissionVal,
+      netEarnings: netVal,
+      walletBalance: json['wallet_balance'] != null
+          ? double.tryParse(json['wallet_balance'].toString())
+          : null,
+      paymentStatus: json['payment_status']?.toString() ?? 'pending',
+      currency: json['currency']?.toString() ?? 'INR',
+      paymentQr: qrMap != null ? PaymentQrModel.fromJson(qrMap) : null,
+      rideCompletedTime: DateTime.tryParse(
+        json['ride_completed_time']?.toString() ?? '',
+      ),
+      raw: json,
+    );
+  }
 }

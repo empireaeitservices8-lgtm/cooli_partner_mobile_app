@@ -60,6 +60,27 @@ class ApiConsoleLogger extends Interceptor {
 
   ApiConsoleLogger({this.enableConsoleLog = true});
 
+  static const List<String> _suppressedRidePathPrefixes = [
+    '/api/ride/',
+    '/api/rider-bookings/',
+    '/api/bookings/',
+    '/api/driver/request/accept/',
+    '/api/trips/',
+    '/api/drivers/update_location/',
+    '/api/drivers/match_drivers/',
+  ];
+
+  bool _shouldLogToConsole(RequestOptions options) {
+    if (!enableConsoleLog) return false;
+    final path = options.uri.path.toLowerCase();
+    for (final prefix in _suppressedRidePathPrefixes) {
+      if (path.startsWith(prefix)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static const String _lineSeparator =
       '──────────────────────────────────────────────────────────────────────────────';
 
@@ -96,7 +117,7 @@ class ApiConsoleLogger extends Interceptor {
       ),
     );
 
-    if (enableConsoleLog) {
+    if (_shouldLogToConsole(options)) {
       debugPrint('\n┌$_lineSeparator');
       debugPrint('│ 🚀 [DIO REQUEST] ── $method $url');
       debugPrint('├$_lineSeparator');
@@ -156,7 +177,7 @@ class ApiConsoleLogger extends Interceptor {
       ),
     );
 
-    if (enableConsoleLog) {
+    if (_shouldLogToConsole(response.requestOptions)) {
       final statusIcon = (statusCode >= 200 && statusCode < 300) ? '✅' : '⚠️';
 
       debugPrint('\n┌$_lineSeparator');
@@ -204,7 +225,7 @@ class ApiConsoleLogger extends Interceptor {
       ),
     );
 
-    if (enableConsoleLog) {
+    if (_shouldLogToConsole(err.requestOptions)) {
       debugPrint('\n┌$_lineSeparator');
       debugPrint(
         '│ ❌ [DIO ERROR: ${statusCode ?? 'NETWORK/TIMEOUT'}] ── $method $url (${durationMs ?? '?'} ms)',

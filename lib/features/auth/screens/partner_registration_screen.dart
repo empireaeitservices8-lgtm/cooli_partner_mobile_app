@@ -2187,6 +2187,10 @@ class _PartnerRegistrationScreenState
   }
 
   bool _validateCurrentStep() {
+    if (_selectedRole == PartnerRole.rider ||
+        _selectedRole == PartnerRole.porter) {
+      return true;
+    }
     String? message;
     switch (_currentStep) {
       case 0: // Personal Details

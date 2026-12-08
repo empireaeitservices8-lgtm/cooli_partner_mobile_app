@@ -44,6 +44,9 @@ class ApiEndpoints {
       '/api/bookings/$id/update_status/';
   static String verifyBookingOtp(dynamic id) =>
       '/api/bookings/$id/verify-otp/';
+  static String completeBooking(dynamic id) => '/api/bookings/$id/complete/';
+  static String bookingPaymentQr(dynamic id, {String upiId = ''}) =>
+      '/api/bookings/$id/payment-qr/?upi_id=${Uri.encodeQueryComponent(upiId)}';
   static String cancelBooking(dynamic id) => '/api/bookings/$id/cancel/';
 
   // Trip Management

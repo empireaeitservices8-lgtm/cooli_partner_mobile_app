@@ -122,63 +122,8 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             ),
           ),
 
-          // Role-Locked Banner for Registered Partner Mode (Showing strictly designated job type)
-          Container(
-            margin:
-                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-            decoration: BoxDecoration(
-              color: _getRoleColor(partner.role).withOpacity(0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                  color: _getRoleColor(partner.role).withOpacity(0.3),
-                  width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Icon(_getRoleIcon(partner.role),
-                    size: 20, color: _getRoleColor(partner.role)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        partner.role == PartnerRole.fleetOwner
-                            ? 'Showing Commercial Truck Freight Only'
-                            : 'Showing ONLY Live ${partner.role.title} Bookings from API',
-                        style: AppTextStyles.captionBold.copyWith(
-                          color: _getRoleColor(partner.role),
-                          fontSize: 12.5,
-                        ),
-                      ),
-                      Text(
-                        partner.role.description,
-                        style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textSecondary, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: _getRoleColor(partner.role),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'API SYNC',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ),
+         
+         
 
           // Content List
           Expanded(

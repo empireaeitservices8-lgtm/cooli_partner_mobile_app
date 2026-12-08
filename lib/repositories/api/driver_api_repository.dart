@@ -47,8 +47,17 @@ abstract class DriverApiRepository {
   Future<bool> acceptBooking(dynamic id);
   Future<bool> rejectBooking(dynamic id);
   Future<BookingApiModel> updateBookingStatus(dynamic id, String status);
+  Future<BookingApiModel?> getBookingById(dynamic id);
   Future<VerifyBookingOtpResponse> verifyBookingOtp(
       dynamic bookingId, String otp);
+  Future<CompleteBookingResponse> completeBooking(
+    dynamic bookingId, {
+    String upiId = '',
+  });
+  Future<PaymentQrModel> getBookingPaymentQr(
+    dynamic bookingId, {
+    String upiId = '',
+  });
   Future<CancelBookingResponse> cancelBooking(
     dynamic bookingId, {
     required int userId,
@@ -492,7 +501,29 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       ApiEndpoints.updateBookingStatus(id),
       data: {'status': status},
     );
-    return BookingApiModel.fromJson(response.data);
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return BookingApiModel.fromJson(data);
+    }
+    if (data is Map) {
+      return BookingApiModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    return BookingApiModel.fromJson(<String, dynamic>{});
+  }
+
+  @override
+  Future<BookingApiModel?> getBookingById(dynamic id) async {
+    try {
+      final response = await _client.get(ApiEndpoints.bookingById(id));
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        return BookingApiModel.fromJson(data);
+      }
+      if (data is Map) {
+        return BookingApiModel.fromJson(Map<String, dynamic>.from(data));
+      }
+    } catch (_) {}
+    return null;
   }
 
   @override
@@ -515,6 +546,43 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       message: 'OTP verified successfully. Ride started.',
       status: 'started',
     );
+  }
+
+  @override
+  Future<CompleteBookingResponse> completeBooking(
+    dynamic bookingId, {
+    String upiId = '',
+  }) async {
+    final response = await _client.post(
+      ApiEndpoints.completeBooking(bookingId),
+      data: {'upi_id': upiId},
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return CompleteBookingResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return CompleteBookingResponse.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const CompleteBookingResponse();
+  }
+
+  @override
+  Future<PaymentQrModel> getBookingPaymentQr(
+    dynamic bookingId, {
+    String upiId = '',
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.bookingPaymentQr(bookingId, upiId: upiId),
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return PaymentQrModel.fromJson(data);
+    }
+    if (data is Map) {
+      return PaymentQrModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const PaymentQrModel();
   }
 
   @override
