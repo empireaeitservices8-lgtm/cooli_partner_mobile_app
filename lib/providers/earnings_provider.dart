@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
-import '../services/mock_data.dart';
 import 'app_providers.dart';
 
 enum EarningsTimePeriod {
@@ -8,6 +7,18 @@ enum EarningsTimePeriod {
   week,
   month,
 }
+
+const _emptyEarningsSummary = EarningsSummary(
+  totalGross: 0.0,
+  netEarnings: 0.0,
+  commissionDeducted: 0.0,
+  bonuses: 0.0,
+  completedTrips: 0,
+  onlineHours: 0.0,
+  todayEarnings: 0.0,
+  weekEarnings: 0.0,
+  monthEarnings: 0.0,
+);
 
 class EarningsState {
   final EarningsSummary summary;
@@ -49,7 +60,7 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
   final Ref ref;
 
   EarningsNotifier(this.ref)
-      : super(const EarningsState(summary: MockData.earningsSummary)) {
+      : super(const EarningsState(summary: _emptyEarningsSummary)) {
     loadEarnings();
   }
 

@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
-import '../services/mock_data.dart';
 import 'app_providers.dart';
 import 'job_provider.dart';
 
@@ -17,11 +16,12 @@ class PorterStateWrapper {
 
   PorterStateWrapper copyWith({
     PorterJob? job,
+    bool clearJob = false,
     bool? isLoading,
     String? error,
   }) {
     return PorterStateWrapper(
-      job: job ?? this.job,
+      job: clearJob ? null : (job ?? this.job),
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -31,8 +31,7 @@ class PorterStateWrapper {
 class PorterNotifier extends StateNotifier<PorterStateWrapper> {
   final Ref ref;
 
-  PorterNotifier(this.ref)
-      : super(PorterStateWrapper(job: MockData.activePorterJob)) {
+  PorterNotifier(this.ref) : super(const PorterStateWrapper()) {
     _syncFromJobsState(ref.read(jobsNotifierProvider));
     ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
       _syncFromJobsState(next);
@@ -41,7 +40,6 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
 
   void _syncFromJobsState(JobsState jobsState) {
     final current = state.job;
-    final isDefaultMock = current == null || current.id == 'porter-801';
 
     final acceptedPorter = jobsState.acceptedJobs
         .where((j) => j.type == JobType.porter)
@@ -51,12 +49,12 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
         .firstOrNull;
 
     if (acceptedPorter != null &&
-        (isDefaultMock || current.id == acceptedPorter.id)) {
-      final keepState = (!isDefaultMock && current.id == acceptedPorter.id)
+        (current == null || current.id == acceptedPorter.id)) {
+      final keepState = (current != null && current.id == acceptedPorter.id)
           ? current.state
           : PorterState.accepted;
       setPorterFromJob(acceptedPorter, overrideState: keepState);
-    } else if (availablePorter != null && isDefaultMock) {
+    } else if (availablePorter != null && current == null) {
       setPorterFromJob(availablePorter, overrideState: PorterState.accepted);
     }
   }
@@ -126,8 +124,8 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
       state = state.copyWith(job: updated, isLoading: false);
       return true;
     } else {
-      state =
-          state.copyWith(isLoading: false, error: 'Incorrect Drop PIN. Try 7392');
+      state = state.copyWith(
+          isLoading: false, error: 'Incorrect Drop PIN. Please verify and try again.');
       return false;
     }
   }
@@ -139,8 +137,7 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
       ref.read(porterRepositoryProvider).setActivePorterJob(reset);
       state = PorterStateWrapper(job: reset);
     } else {
-      ref.read(porterRepositoryProvider).setActivePorterJob(MockData.activePorterJob);
-      state = PorterStateWrapper(job: MockData.activePorterJob);
+      state = const PorterStateWrapper();
     }
   }
 }

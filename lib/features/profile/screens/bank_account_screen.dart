@@ -9,21 +9,29 @@ import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/status_badge.dart';
-import '../../../services/mock_data.dart';
+import '../../../providers/providers.dart';
 
 class BankAccountScreen extends ConsumerWidget {
   const BankAccountScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const bankAccount = MockData.primaryBankAccount;
+    final bankAccountAsync = ref.watch(bankAccountProvider);
 
     return AppScaffold(
       header: BackHeader(
         title: 'Settlement Account',
         onBack: () => context.pop(),
       ),
-      body: SingleChildScrollView(
+      body: bankAccountAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('Could not load settlement account: $error'),
+          ),
+        ),
+        data: (bankAccount) => SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,7 +107,9 @@ class BankAccountScreen extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Verification Status', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16)),
-                      StatusBadge.verified('Verified Bank Account'),
+                      bankAccount.isVerified
+                          ? StatusBadge.verified('Verified Bank Account')
+                          : StatusBadge.pending('Verification pending'),
                     ],
                   ),
                   const Divider(height: 24),
@@ -119,8 +129,10 @@ class BankAccountScreen extends ConsumerWidget {
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('₹1.00 test deposit verified successfully via NPCI UPI!'),
-                    backgroundColor: AppColors.success,
+                    content: Text(
+                      'Penny-drop verification is not available from the backend.',
+                    ),
+                    backgroundColor: AppColors.error,
                   ),
                 );
               },
@@ -138,6 +150,7 @@ class BankAccountScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

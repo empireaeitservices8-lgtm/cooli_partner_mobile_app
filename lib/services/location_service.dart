@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import '../core/constants/app_constants.dart';
 
 abstract class LocationService {
+  Future<bool> ensurePermission();
   Future<Position> getCurrentLocation();
   Stream<Position> locationStream();
 }
@@ -10,29 +11,39 @@ abstract class LocationService {
 /// Robust location service implementation with real GPS attempt and automatic fallback
 class PartnerLocationService implements LocationService {
   @override
-  Future<Position> getCurrentLocation() async {
+  Future<bool> ensurePermission() async {
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return _fallbackPosition();
-      }
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return false;
 
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          return _fallbackPosition();
-        }
       }
 
-      if (permission == LocationPermission.deniedForever) {
+      return permission == LocationPermission.always ||
+          permission == LocationPermission.whileInUse;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<Position> getCurrentLocation() async {
+    try {
+      final hasPerm = await ensurePermission();
+      if (!hasPerm) {
         return _fallbackPosition();
       }
 
       return await Geolocator.getCurrentPosition(
-        timeLimit: const Duration(seconds: 4),
+        timeLimit: const Duration(seconds: 8),
       );
     } catch (_) {
+      try {
+        final lastKnown = await Geolocator.getLastKnownPosition();
+        if (lastKnown != null) return lastKnown;
+      } catch (_) {}
       return _fallbackPosition();
     }
   }

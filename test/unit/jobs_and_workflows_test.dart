@@ -3,10 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cooli_partner/models/models.dart';
 import 'package:cooli_partner/models/api/api_models.dart';
 import 'package:cooli_partner/providers/providers.dart';
-import 'package:cooli_partner/repositories/job_repository.dart';
-import 'package:cooli_partner/repositories/ride_repository.dart';
-import 'package:cooli_partner/repositories/porter_repository.dart';
-import 'package:cooli_partner/repositories/bid_repository.dart';
+import '../support/mock_repositories.dart';
 
 void main() {
   group('COOLI PARTNER - Workflows & State Machines Tests', () {

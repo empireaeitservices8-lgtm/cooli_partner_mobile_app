@@ -37,17 +37,20 @@ class VerifyOtpRequest {
   final String mobile;
   final String otp;
   final String otpType;
+  final String? fcmToken;
 
   VerifyOtpRequest({
     required this.mobile,
     required this.otp,
     this.otpType = 'login',
+    this.fcmToken,
   });
 
   Map<String, dynamic> toJson() => {
         'mobile': mobile,
         'otp': otp,
         'otp_type': otpType,
+        if (fcmToken != null && fcmToken!.isNotEmpty) 'fcm_token': fcmToken,
       };
 }
 
@@ -256,7 +259,7 @@ class DriverRegisterRequest {
     this.ifscCode = '',
   });
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({String? fcmToken}) => {
         'username': username,
         'email': email,
         'mobile': mobile,
@@ -266,11 +269,13 @@ class DriverRegisterRequest {
         'bank_account_number': bankAccountNumber,
         'bank_name': bankName,
         'ifsc_code': ifscCode,
+        if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
       };
 }
 
 class DriverProfileModel {
   final dynamic id;
+  final int? userId;
   final String username;
   final String email;
   final String mobile;
@@ -289,6 +294,7 @@ class DriverProfileModel {
 
   DriverProfileModel({
     this.id,
+    this.userId,
     required this.username,
     required this.email,
     required this.mobile,
@@ -307,9 +313,18 @@ class DriverProfileModel {
   });
 
   factory DriverProfileModel.fromJson(Map<String, dynamic> json) {
-    final userPart = json['user'] is Map<String, dynamic> ? json['user'] : null;
+    final userPart = json['user'] is Map<String, dynamic>
+        ? json['user'] as Map<String, dynamic>
+        : (json['user'] is Map
+            ? Map<String, dynamic>.from(json['user'] as Map)
+            : null);
     return DriverProfileModel(
       id: json['id'],
+      userId: userPart?['id'] is int
+          ? userPart!['id'] as int
+          : int.tryParse(
+              userPart?['id']?.toString() ?? json['user_id']?.toString() ?? '',
+            ),
       username: json['username'] ??
           userPart?['username'] ??
           json['name'] ??

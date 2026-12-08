@@ -1,5 +1,5 @@
 import '../models/models.dart';
-import '../services/mock_data.dart';
+import 'api/driver_api_repository.dart';
 
 abstract class BidRepository {
   Future<List<Bid>> getBids({BidStatus? statusFilter});
@@ -24,14 +24,45 @@ abstract class BidRepository {
   Future<bool> counterAgain(String bidId, double newBidAmount);
 }
 
-class MockBidRepository implements BidRepository {
-  final List<Bid> _bids = List.from(MockData.bidHistory);
+class ApiBidRepository implements BidRepository {
+  final DriverApiRepository _api;
+
+  ApiBidRepository(this._api);
+
+  BidStatus _mapStatus(String status) {
+    return switch (status.toLowerCase()) {
+      'accepted' || 'approved' => BidStatus.accepted,
+      'rejected' || 'declined' => BidStatus.rejected,
+      'expired' => BidStatus.expired,
+      'counter' || 'counter_offer' || 'countered' => BidStatus.counterOfferReceived,
+      'pending_fleet_approval' => BidStatus.pendingFleetApproval,
+      _ => BidStatus.active,
+    };
+  }
 
   @override
   Future<List<Bid>> getBids({BidStatus? statusFilter}) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (statusFilter == null) return List.from(_bids);
-    return _bids.where((b) => b.status == statusFilter).toList();
+    try {
+      final quotations = await _api.getQuotations();
+      final bids = quotations.map((q) {
+        return Bid(
+          id: q.id?.toString() ?? '',
+          loadId: q.loadId?.toString() ?? '',
+          partnerId: '',
+          loadTitle: 'Load #${q.loadId ?? ''}',
+          routeSummary: '',
+          customerOfferedPrice: q.quotedPrice,
+          yourBidAmount: q.quotedPrice,
+          status: _mapStatus(q.status),
+          submittedAt: DateTime.tryParse(q.createdAt ?? '') ?? DateTime.now(),
+        );
+      }).toList();
+
+      if (statusFilter == null) return bids;
+      return bids.where((b) => b.status == statusFilter).toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   @override
@@ -49,11 +80,15 @@ class MockBidRepository implements BidRepository {
     BidStatus? status,
     String? fleetApprovalNote,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    final newBid = Bid(
-      id: 'bid-${DateTime.now().millisecondsSinceEpoch % 10000}',
-      loadId: loadId,
-      partnerId: MockData.currentPartner.id,
+    final parsedLoadId = int.tryParse(loadId) ?? loadId;
+    final res = await _api.submitQuotation(
+      loadId: parsedLoadId,
+      quotedPrice: yourBidAmount,
+    );
+    return Bid(
+      id: res.id?.toString() ?? '',
+      loadId: res.loadId?.toString() ?? loadId,
+      partnerId: '',
       driverName: driverName,
       driverPhone: driverPhone,
       vehicleNumber: vehicleNumber,
@@ -62,85 +97,45 @@ class MockBidRepository implements BidRepository {
       loadTitle: loadTitle,
       routeSummary: routeSummary,
       customerOfferedPrice: customerOfferedPrice,
-      yourBidAmount: yourBidAmount,
-      status: status ?? BidStatus.active,
-      submittedAt: DateTime.now(),
+      yourBidAmount: res.quotedPrice > 0 ? res.quotedPrice : yourBidAmount,
+      status: status ?? _mapStatus(res.status),
+      submittedAt: DateTime.tryParse(res.createdAt ?? '') ?? DateTime.now(),
       fleetApprovalNote: fleetApprovalNote,
     );
-    _bids.insert(0, newBid);
-    return newBid;
   }
 
   @override
   Future<bool> approveBid(String bidId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final index = _bids.indexWhere((b) => b.id == bidId);
-    if (index != -1) {
-      _bids[index] = _bids[index].copyWith(
-        status: BidStatus.active,
-        fleetApprovalNote: 'Approved by Fleet Owner. Forwarded to shipper.',
-        respondedAt: DateTime.now(),
-      );
-      return true;
+    final parsedId = int.tryParse(bidId) ?? bidId;
+    try {
+      return await _api.acceptQuotation(parsedId);
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 
   @override
   Future<bool> rejectBid(String bidId, {String? reason}) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final index = _bids.indexWhere((b) => b.id == bidId);
-    if (index != -1) {
-      _bids[index] = _bids[index].copyWith(
-        status: BidStatus.rejected,
-        fleetApprovalNote: reason ?? 'Rejected by Fleet Owner.',
-        respondedAt: DateTime.now(),
-      );
-      return true;
-    }
     return false;
   }
 
   @override
   Future<bool> acceptCounterOffer(String bidId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final index = _bids.indexWhere((b) => b.id == bidId);
-    if (index != -1) {
-      _bids[index] = _bids[index].copyWith(
-        status: BidStatus.accepted,
-        respondedAt: DateTime.now(),
-      );
-      return true;
+    final parsedId = int.tryParse(bidId) ?? bidId;
+    try {
+      return await _api.acceptQuotation(parsedId);
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 
   @override
   Future<bool> rejectCounterOffer(String bidId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final index = _bids.indexWhere((b) => b.id == bidId);
-    if (index != -1) {
-      _bids[index] = _bids[index].copyWith(
-        status: BidStatus.rejected,
-        respondedAt: DateTime.now(),
-      );
-      return true;
-    }
     return false;
   }
 
   @override
   Future<bool> counterAgain(String bidId, double newBidAmount) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    final index = _bids.indexWhere((b) => b.id == bidId);
-    if (index != -1) {
-      _bids[index] = _bids[index].copyWith(
-        yourBidAmount: newBidAmount,
-        status: BidStatus.active,
-        submittedAt: DateTime.now(),
-      );
-      return true;
-    }
     return false;
   }
 }

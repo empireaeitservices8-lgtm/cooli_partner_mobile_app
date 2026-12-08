@@ -3,12 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../../models/models.dart';
-import '../../services/mock_data.dart';
 import '../../providers/providers.dart';
 
-/// Modal bottom sheet allowing instantaneous switching between all 4 supported partner personas
-void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
-  final currentPartner = ref.read(partnerNotifierProvider).partner;
+/// Displays the authenticated partner profile returned by the backend.
+Future<void> showPartnerSwitcherModal(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final Partner currentPartner;
+  try {
+    currentPartner = await ref.read(profileRepositoryProvider).getProfile();
+    await ref.read(partnerNotifierProvider.notifier).switchPartner(currentPartner);
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Could not load your registered partner: $error'),
+        backgroundColor: AppColors.error,
+      ),
+    );
+    return;
+  }
+  if (!context.mounted) return;
 
   showModalBottomSheet(
     context: context,
@@ -48,7 +64,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Switch Partner Persona',
+                        'Registered Partner Profile',
                         style: AppTextStyles.titleMedium.copyWith(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
@@ -56,7 +72,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '5 distinct partner personas use COOLI PARTNER app',
+                        'Your partner details from the backend',
                         style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
                       ),
                     ],
@@ -68,7 +84,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '5 ROLES IN 1 APP',
+                      'REGISTERED ROLE',
                       style: AppTextStyles.captionBold.copyWith(
                         color: AppColors.primaryBlue,
                         fontSize: 10,
@@ -80,7 +96,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
               const SizedBox(height: 16),
 
               // The Partner Personas List
-              ...MockData.allDemoPartners.map((partner) {
+              ...[currentPartner].map((partner) {
                 final isCurrent = currentPartner.id == partner.id;
 
                 IconData roleIcon;
@@ -126,7 +142,7 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Switched to ${partner.name} (${partner.role.title}) mode',
+                                'Using your registered ${partner.role.title} profile',
                                 style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
                             ),
@@ -174,14 +190,28 @@ void showPartnerSwitcherModal(BuildContext context, WidgetRef ref) {
                                 ),
                               ),
                               child: ClipOval(
-                                child: Image.asset(
-                                  partner.avatarUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    color: roleColor.withOpacity(0.2),
-                                    child: Icon(roleIcon, color: roleColor),
-                                  ),
-                                ),
+                                child: partner.avatarUrl.startsWith('http')
+                                    ? Image.network(
+                                        partner.avatarUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => Container(
+                                          color: roleColor.withOpacity(0.2),
+                                          child: Icon(roleIcon, color: roleColor),
+                                        ),
+                                      )
+                                    : partner.avatarUrl.isNotEmpty
+                                        ? Image.asset(
+                                            partner.avatarUrl,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => Container(
+                                              color: roleColor.withOpacity(0.2),
+                                              child: Icon(roleIcon, color: roleColor),
+                                            ),
+                                          )
+                                        : Container(
+                                            color: roleColor.withOpacity(0.2),
+                                            child: Icon(roleIcon, color: roleColor),
+                                          ),
                               ),
                             ),
                             Positioned(

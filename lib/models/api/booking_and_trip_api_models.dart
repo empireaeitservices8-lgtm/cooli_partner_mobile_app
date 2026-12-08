@@ -33,12 +33,63 @@ class BookingApiModel {
     this.raw,
   });
 
+  static double? _parseValidCoord(dynamic value) {
+    if (value == null) return null;
+    final parsed = double.tryParse(value.toString());
+    if (parsed == null || parsed.isNaN || parsed == 0.0) return null;
+    return parsed;
+  }
+
+  static double? _firstValidCoord(
+    Map<String, dynamic> json,
+    List<String> keys, {
+    List<String> nestedMaps = const [],
+  }) {
+    for (final k in keys) {
+      final val = _parseValidCoord(json[k]);
+      if (val != null) return val;
+    }
+    for (final mKey in nestedMaps) {
+      final nested = json[mKey];
+      if (nested is Map) {
+        for (final k in const ['lat', 'latitude', 'lng', 'longitude']) {
+          if ((keys.any((orig) => orig.contains('lat')) &&
+                  (k == 'lat' || k == 'latitude')) ||
+              (keys.any((orig) => orig.contains('lng') || orig.contains('lon')) &&
+                  (k == 'lng' || k == 'longitude'))) {
+            final val = _parseValidCoord(nested[k]);
+            if (val != null) return val;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   factory BookingApiModel.fromJson(Map<String, dynamic> json) {
     final customerPart = json['customer'] is Map<String, dynamic>
         ? json['customer'] as Map<String, dynamic>
         : (json['customer'] is Map
             ? Map<String, dynamic>.from(json['customer'] as Map)
             : null);
+    final passengerPart = json['passenger'] is Map<String, dynamic>
+        ? json['passenger'] as Map<String, dynamic>
+        : (json['passenger'] is Map
+            ? Map<String, dynamic>.from(json['passenger'] as Map)
+            : null);
+    final userPart = json['user'] is Map<String, dynamic>
+        ? json['user'] as Map<String, dynamic>
+        : (json['user'] is Map
+            ? Map<String, dynamic>.from(json['user'] as Map)
+            : null);
+
+    String firstNonEmpty(List<dynamic> candidates) {
+      for (final c in candidates) {
+        final s = c?.toString().trim() ?? '';
+        if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
+      }
+      return '';
+    }
 
     final dropLoc = json['drop_location']?.toString() ??
         json['delivery_location']?.toString() ??
@@ -57,36 +108,53 @@ class BookingApiModel {
         0.0;
 
     final custName = customerPart?['username']?.toString() ??
+        passengerPart?['username']?.toString() ??
         json['customer_name']?.toString() ??
+        json['passenger_name']?.toString() ??
         (json['customer'] is String ? json['customer'].toString() : 'Customer');
 
-    final custPhone = customerPart?['mobile']?.toString() ??
-        json['customer_phone']?.toString() ??
-        '';
+    final custPhone = firstNonEmpty([
+      customerPart?['mobile'],
+      customerPart?['phone'],
+      customerPart?['phone_number'],
+      passengerPart?['mobile'],
+      passengerPart?['phone'],
+      passengerPart?['phone_number'],
+      json['customer_phone'],
+      json['customer_mobile'],
+      json['passenger_phone'],
+      json['passenger_mobile'],
+      userPart?['mobile'],
+      userPart?['phone'],
+      json['mobile'],
+      json['phone'],
+    ]);
 
     return BookingApiModel(
       id: json['id'],
       status: json['status']?.toString() ?? 'pending',
       pickupLocation: pickupLoc,
       deliveryLocation: dropLoc,
-      pickupLat: json['pickup_lat'] != null
-          ? double.tryParse(json['pickup_lat'].toString())
-          : null,
-      pickupLng: json['pickup_lng'] != null
-          ? double.tryParse(json['pickup_lng'].toString())
-          : null,
-      deliveryLat: (json['drop_lat'] != null
-              ? double.tryParse(json['drop_lat'].toString())
-              : null) ??
-          (json['delivery_lat'] != null
-              ? double.tryParse(json['delivery_lat'].toString())
-              : null),
-      deliveryLng: (json['drop_lng'] != null
-              ? double.tryParse(json['drop_lng'].toString())
-              : null) ??
-          (json['delivery_lng'] != null
-              ? double.tryParse(json['delivery_lng'].toString())
-              : null),
+      pickupLat: _firstValidCoord(
+        json,
+        const ['pickup_lat', 'pickup_latitude', 'origin_lat', 'latitude'],
+        nestedMaps: const ['pickup', 'origin'],
+      ),
+      pickupLng: _firstValidCoord(
+        json,
+        const ['pickup_lng', 'pickup_longitude', 'origin_lng', 'longitude'],
+        nestedMaps: const ['pickup', 'origin'],
+      ),
+      deliveryLat: _firstValidCoord(
+        json,
+        const ['drop_lat', 'drop_latitude', 'delivery_lat', 'delivery_latitude'],
+        nestedMaps: const ['drop', 'delivery', 'destination'],
+      ),
+      deliveryLng: _firstValidCoord(
+        json,
+        const ['drop_lng', 'drop_longitude', 'delivery_lng', 'delivery_longitude'],
+        nestedMaps: const ['drop', 'delivery', 'destination'],
+      ),
       fareAmount: fareVal,
       customerName: custName,
       customerPhone: custPhone,
@@ -178,7 +246,7 @@ class BookingApiModel {
     final contactMobile = rawData['pickup_contact_mobile']?.toString();
     final effectiveCustomerPhone = (contactMobile != null && contactMobile.trim().isNotEmpty)
         ? contactMobile.trim()
-        : (customerPhone.isNotEmpty ? customerPhone : '+91 98765 43210');
+        : customerPhone.trim();
 
     final instructionsList = <String>[];
     if (rawData['special_instructions'] != null && rawData['special_instructions'].toString().trim().isNotEmpty) {
@@ -293,7 +361,7 @@ class BookingApiModel {
     final contactMobile = rawData['pickup_contact_mobile']?.toString();
     final effectiveShipperPhone = (contactMobile != null && contactMobile.trim().isNotEmpty)
         ? contactMobile.trim()
-        : (customerPhone.isNotEmpty ? customerPhone : '+91 98765 43210');
+        : customerPhone.trim();
 
     final bool loadReq = rawData['loading_required'] == true;
     final bool unloadReq = rawData['unloading_required'] == true;
@@ -469,7 +537,11 @@ class TripApiModel {
       netEarnings: fare * 0.85,
       commission: fare * 0.15,
       customerName: rawData['customer_name']?.toString() ?? 'Passenger',
-      customerPhone: rawData['customer_phone']?.toString() ?? '+91 98765 43210',
+      customerPhone: rawData['customer_phone']?.toString() ??
+          rawData['passenger_phone']?.toString() ??
+          rawData['passenger_mobile']?.toString() ??
+          rawData['customer_mobile']?.toString() ??
+          '',
       customerRating: 4.8,
       vehicleRequired: 'Cab / Taxi',
       createdAt: DateTime.now(),
@@ -488,5 +560,94 @@ class TripApiModel {
         if (lrDocument != null) 'lr_document': lrDocument,
         if (receiverSignature != null) 'receiver_signature': receiverSignature,
         if (otpConfirmation != null) 'otp_confirmation': otpConfirmation,
+      };
+}
+
+class AcceptBookingResponse {
+  final String message;
+  final dynamic bookingId;
+  final String status;
+
+  const AcceptBookingResponse({
+    this.message = '',
+    this.bookingId,
+    this.status = '',
+  });
+
+  bool get isAccepted =>
+      status.toLowerCase() == 'driver_assigned' ||
+      status.toLowerCase() == 'accepted' ||
+      message.toLowerCase().contains('accepted');
+
+  factory AcceptBookingResponse.fromJson(Map<String, dynamic> json) {
+    return AcceptBookingResponse(
+      message: json['message']?.toString() ?? '',
+      bookingId: json['booking_id'],
+      status: json['status']?.toString() ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'message': message,
+        'booking_id': bookingId,
+        'status': status,
+      };
+}
+
+class VerifyBookingOtpResponse {
+  final String message;
+  final String status;
+  final DateTime? rideStartedTime;
+
+  const VerifyBookingOtpResponse({
+    this.message = '',
+    this.status = '',
+    this.rideStartedTime,
+  });
+
+  bool get isStarted =>
+      status.toLowerCase() == 'started' ||
+      status.toLowerCase() == 'trip_started' ||
+      status.toLowerCase() == 'active' ||
+      message.toLowerCase().contains('verified');
+
+  factory VerifyBookingOtpResponse.fromJson(Map<String, dynamic> json) {
+    return VerifyBookingOtpResponse(
+      message: json['message']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+      rideStartedTime: DateTime.tryParse(
+        json['ride_started_time']?.toString() ?? '',
+      ),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'message': message,
+        'status': status,
+        'ride_started_time': rideStartedTime?.toIso8601String(),
+      };
+}
+
+class CancelBookingResponse {
+  final String reason;
+  final String message;
+
+  const CancelBookingResponse({
+    this.reason = '',
+    this.message = '',
+  });
+
+  factory CancelBookingResponse.fromJson(Map<String, dynamic> json) {
+    return CancelBookingResponse(
+      reason: json['reason']?.toString() ?? '',
+      message: json['message']?.toString() ??
+          json['detail']?.toString() ??
+          '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'reason': reason,
+        if (message.isNotEmpty) 'message': message,
       };
 }

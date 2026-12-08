@@ -158,8 +158,6 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
       fuelType: _fuelType,
       verificationState: VehicleVerificationState.pending,
       rcNumber: rcNum.toUpperCase(),
-      insuranceExpiry: DateTime.now().add(const Duration(days: 365)),
-      fitnessExpiry: DateTime.now().add(const Duration(days: 730)),
       rcDocument: _rcDocFileName,
       rcDocumentBytes: _rcDocBytes,
       pollutionCertificate: _pollutionDocFileName,
@@ -205,9 +203,7 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
       header: BackHeader(
         title: isFleetOwner
             ? 'Register Fleet Truck'
-            : (isTruckOnly
-                ? 'Add Heavy Freight Truck'
-                : 'Add New Vehicle'),
+            : (isTruckOnly ? 'Add Heavy Freight Truck' : 'Add New Vehicle'),
         onBack: () => context.pop(),
       ),
       body: SingleChildScrollView(
@@ -220,8 +216,7 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
               Text(
                 isTruckOnly ? 'Commercial Truck Category' : 'Vehicle Category',
                 style: AppTextStyles.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary),
+                    fontWeight: FontWeight.w700, color: AppColors.textPrimary),
               ),
               const SizedBox(height: 8),
               Container(
@@ -287,9 +282,8 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                 label: isTruckOnly
                     ? 'Truck Registration Number'
                     : 'Registration Number',
-                hintText: isTruckOnly
-                    ? 'e.g. KL 08 TR 9012'
-                    : 'e.g. KL 07 AB 1234',
+                hintText:
+                    isTruckOnly ? 'e.g. KL 08 TR 9012' : 'e.g. KL 07 AB 1234',
                 prefixIcon: const Icon(Icons.confirmation_number_outlined),
               ),
               const SizedBox(height: 16),
@@ -333,12 +327,10 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                             child: DropdownButton<String>(
                               isExpanded: true,
                               value: _fuelType,
-                              items:
-                                  ['Diesel', 'EV', 'CNG', 'Petrol'].map((f) {
+                              items: ['Diesel', 'EV', 'CNG', 'Petrol'].map((f) {
                                 return DropdownMenuItem(
                                     value: f,
-                                    child:
-                                        Text(f, style: AppTextStyles.body));
+                                    child: Text(f, style: AppTextStyles.body));
                               }).toList(),
                               onChanged: (val) {
                                 if (val != null) {
@@ -365,8 +357,7 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
               Row(
                 children: [
                   const Icon(Icons.folder_shared_rounded,
-                      color: AppColors.primaryBlue,
-                      size: 20),
+                      color: AppColors.primaryBlue, size: 20),
                   const SizedBox(width: 8),
                   Text(
                     'Supporting Documents',

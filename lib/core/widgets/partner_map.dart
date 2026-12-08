@@ -1,10 +1,18 @@
+import 'dart:math' as math;
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../constants/app_constants.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../../models/location_point.dart';
+import '../../providers/location_provider.dart';
 
-/// PartnerMap: Resilient, interactive map widget with Google Maps support & vector fallback
-class PartnerMap extends StatefulWidget {
+/// PartnerMap: Interactive Google Map showing driver current location and user locations
+class PartnerMap extends ConsumerStatefulWidget {
   final LocationPoint? pickup;
   final LocationPoint? destination;
   final LocationPoint? driverLocation;
@@ -12,6 +20,8 @@ class PartnerMap extends StatefulWidget {
   final int? etaMinutes;
   final double height;
   final bool showControls;
+  final double controlsBottomPadding;
+  final EdgeInsets mapPadding;
   final VoidCallback? onRecenter;
 
   const PartnerMap({
@@ -23,15 +33,28 @@ class PartnerMap extends StatefulWidget {
     this.etaMinutes,
     this.height = 240,
     this.showControls = true,
+    this.controlsBottomPadding = 12,
+    this.mapPadding = EdgeInsets.zero,
     this.onRecenter,
   });
 
   @override
-  State<PartnerMap> createState() => _PartnerMapState();
+  ConsumerState<PartnerMap> createState() => _PartnerMapState();
 }
 
-class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateMixin {
+class _PartnerMapState extends ConsumerState<PartnerMap>
+    with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
+  GoogleMapController? _mapController;
+  final Dio _directionsDio = Dio();
+  List<LatLng> _routePoints = const [];
+  LatLng? _resolvedPickupLatLng;
+  String? _lastRouteKey;
+
+  bool get _isGoogleMapsSupported =>
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
@@ -40,104 +63,688 @@ class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateM
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fetchDirectionsRoute();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant PartnerMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final pickupChanged =
+        oldWidget.pickup?.latitude != widget.pickup?.latitude ||
+            oldWidget.pickup?.longitude != widget.pickup?.longitude;
+    final destChanged =
+        oldWidget.destination?.latitude != widget.destination?.latitude ||
+            oldWidget.destination?.longitude != widget.destination?.longitude;
+    final driverChanged =
+        oldWidget.driverLocation?.latitude != widget.driverLocation?.latitude ||
+            oldWidget.driverLocation?.longitude !=
+                widget.driverLocation?.longitude;
+
+    if (pickupChanged) {
+      _resolvedPickupLatLng = null;
+    }
+
+    if (pickupChanged || destChanged || driverChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _fetchDirectionsRoute();
+        _fitCameraToMarkers();
+      });
+    }
   }
 
   @override
   void dispose() {
     _pulseController.dispose();
+    _mapController?.dispose();
+    _mapController = null;
     super.dispose();
+  }
+
+  LocationPoint? _effectiveDriverLocation(LocationState locationState) {
+    return widget.driverLocation ?? locationState.currentLocation;
+  }
+
+  bool _isMissingPickupPlaceholder(LocationPoint p) {
+    final isFallbackCoords = (p.latitude - 12.9716).abs() < 0.0001 &&
+        (p.longitude - 77.5946).abs() < 0.0001;
+    if (!isFallbackCoords) return false;
+    final addr = p.address.trim().toLowerCase();
+    return addr.isNotEmpty &&
+        addr != 'pickup location' &&
+        addr != 'pickup point' &&
+        !addr.contains('bengaluru') &&
+        !addr.contains('bangalore');
+  }
+
+  LatLng _effectivePickupLatLng(LocationPoint p) {
+    if (_resolvedPickupLatLng != null) return _resolvedPickupLatLng!;
+    return LatLng(p.latitude, p.longitude);
+  }
+
+  List<LatLng> _allPoints(LocationPoint? driver) {
+    final pts = <LatLng>[];
+    if (driver != null) {
+      pts.add(LatLng(driver.latitude, driver.longitude));
+    }
+    if (widget.pickup != null) {
+      pts.add(_effectivePickupLatLng(widget.pickup!));
+    }
+    if (widget.destination != null) {
+      pts.add(
+          LatLng(widget.destination!.latitude, widget.destination!.longitude));
+    }
+    return pts;
+  }
+
+  Future<void> _fitCameraToMarkers({bool allowRetry = true}) async {
+    final controller = _mapController;
+    if (controller == null) return;
+
+    final locationState = ref.read(locationNotifierProvider);
+    final markerPts = _allPoints(_effectiveDriverLocation(locationState));
+    if (markerPts.isEmpty) return;
+
+    final pts = <LatLng>[...markerPts, ..._routePoints];
+
+    try {
+      if (pts.length == 1) {
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(pts.first, 15.0),
+        );
+        return;
+      }
+
+      double minLat = pts.first.latitude;
+      double maxLat = pts.first.latitude;
+      double minLng = pts.first.longitude;
+      double maxLng = pts.first.longitude;
+
+      for (final p in pts.skip(1)) {
+        minLat = math.min(minLat, p.latitude);
+        maxLat = math.max(maxLat, p.latitude);
+        minLng = math.min(minLng, p.longitude);
+        maxLng = math.max(maxLng, p.longitude);
+      }
+
+      if ((maxLat - minLat).abs() < 0.0001 &&
+          (maxLng - minLng).abs() < 0.0001) {
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(LatLng(minLat, minLng), 15.0),
+        );
+        return;
+      }
+
+      await controller.animateCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(
+            southwest: LatLng(minLat, minLng),
+            northeast: LatLng(maxLat, maxLng),
+          ),
+          56,
+        ),
+      );
+    } catch (_) {
+      if (allowRetry && mounted) {
+        Future.delayed(const Duration(milliseconds: 350), () {
+          if (mounted) _fitCameraToMarkers(allowRetry: false);
+        });
+      }
+    }
+  }
+
+  Set<Marker> _buildMarkers(LocationPoint? driver) {
+    final markers = <Marker>{};
+
+    if (driver != null) {
+      markers.add(
+        Marker(
+          markerId: const MarkerId('driver_location'),
+          position: LatLng(driver.latitude, driver.longitude),
+          icon:
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          infoWindow: InfoWindow(
+            title: driver.title.isNotEmpty
+                ? driver.title
+                : 'Your Location (Driver)',
+            snippet: driver.address.isNotEmpty
+                ? driver.address
+                : '${driver.latitude.toStringAsFixed(5)}, ${driver.longitude.toStringAsFixed(5)}',
+          ),
+        ),
+      );
+    }
+
+    if (widget.pickup != null) {
+      final p = widget.pickup!;
+      markers.add(
+        Marker(
+          markerId: const MarkerId('user_pickup'),
+          position: _effectivePickupLatLng(p),
+          icon:
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+          infoWindow: InfoWindow(
+            title: 'User Pickup: ${p.title.split(',').first}',
+            snippet: p.address,
+          ),
+        ),
+      );
+    }
+
+    if (widget.destination != null) {
+      final d = widget.destination!;
+      markers.add(
+        Marker(
+          markerId: const MarkerId('user_destination'),
+          position: LatLng(d.latitude, d.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
+          infoWindow: InfoWindow(
+            title: 'Destination: ${d.title.split(',').first}',
+            snippet: d.address,
+          ),
+        ),
+      );
+    }
+
+    return markers;
+  }
+
+  String _routeKeyFor(List<LatLng> pts) {
+    return pts
+        .map((p) =>
+            '${p.latitude.toStringAsFixed(4)},${p.longitude.toStringAsFixed(4)}')
+        .join('->');
+  }
+
+  Future<({List<LatLng> points, LatLng? geocodedPickup})?> _tryGoogleRoutesV2(
+    List<LatLng> pts, {
+    String? pickupAddressFallback,
+  }) async {
+    try {
+      final origin = pts.first;
+      final destination = pts.last;
+      final body = <String, dynamic>{
+        'origin': {
+          'location': {
+            'latLng': {
+              'latitude': origin.latitude,
+              'longitude': origin.longitude,
+            },
+          },
+        },
+        'destination': pickupAddressFallback != null
+            ? {'address': pickupAddressFallback}
+            : {
+                'location': {
+                  'latLng': {
+                    'latitude': destination.latitude,
+                    'longitude': destination.longitude,
+                  },
+                },
+              },
+        'travelMode': 'DRIVE',
+        'polylineQuality': 'HIGH_QUALITY',
+      };
+      if (pts.length > 2) {
+        body['intermediates'] = [
+          {
+            'location': {
+              'latLng': {
+                'latitude': pts[1].latitude,
+                'longitude': pts[1].longitude,
+              },
+            },
+          },
+        ];
+      }
+
+      final response = await _directionsDio.post<Map<String, dynamic>>(
+        'https://routes.googleapis.com/directions/v2:computeRoutes',
+        data: body,
+        options: Options(
+          headers: {
+            'X-Goog-Api-Key': AppConstants.googleMapsApiKey,
+            'X-Goog-FieldMask':
+                'routes.polyline.encodedPolyline,routes.legs.endLocation',
+          },
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+        ),
+      );
+      final data = response.data;
+      final routes = data?['routes'] as List<dynamic>?;
+      if (routes == null || routes.isEmpty) return null;
+
+      final firstRoute = routes.first as Map<String, dynamic>;
+      LatLng? geocodedPickup;
+      if (pickupAddressFallback != null) {
+        final legs = firstRoute['legs'] as List<dynamic>?;
+        final endLoc = legs != null && legs.isNotEmpty
+            ? ((legs.first as Map<String, dynamic>)['endLocation']
+                as Map<String, dynamic>?)
+            : null;
+        final latLng = endLoc?['latLng'] as Map<String, dynamic>?;
+        final eLat = (latLng?['latitude'] as num?)?.toDouble();
+        final eLng = (latLng?['longitude'] as num?)?.toDouble();
+        if (eLat != null && eLng != null) {
+          geocodedPickup = LatLng(eLat, eLng);
+        }
+      }
+
+      final poly = firstRoute['polyline'] as Map<String, dynamic>?;
+      final encoded = poly?['encodedPolyline'] as String?;
+      if (encoded != null && encoded.isNotEmpty) {
+        final decoded = _decodePolyline(encoded);
+        if (decoded.length >= 2) {
+          return (points: decoded, geocodedPickup: geocodedPickup);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<({List<LatLng> points, LatLng? geocodedPickup})?>
+      _tryLegacyGoogleDirections(
+    List<LatLng> pts, {
+    String? pickupAddressFallback,
+  }) async {
+    try {
+      final origin = pts.first;
+      final destination = pts.last;
+      final queryParams = <String, dynamic>{
+        'origin': '${origin.latitude},${origin.longitude}',
+        'destination': pickupAddressFallback ??
+            '${destination.latitude},${destination.longitude}',
+        'mode': 'driving',
+        'key': AppConstants.googleMapsApiKey,
+      };
+      if (pts.length > 2) {
+        queryParams['waypoints'] = '${pts[1].latitude},${pts[1].longitude}';
+      }
+
+      final response = await _directionsDio.get<Map<String, dynamic>>(
+        'https://maps.googleapis.com/maps/api/directions/json',
+        queryParameters: queryParams,
+        options: Options(
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+        ),
+      );
+
+      final data = response.data;
+      if (data == null || data['status'] != 'OK') return null;
+
+      final routes = data['routes'] as List<dynamic>?;
+      if (routes == null || routes.isEmpty) return null;
+
+      final firstRoute = routes.first as Map<String, dynamic>;
+      LatLng? geocodedPickup;
+      if (pickupAddressFallback != null) {
+        final legs = firstRoute['legs'] as List<dynamic>?;
+        if (legs != null && legs.isNotEmpty) {
+          final endLoc = (legs.first as Map<String, dynamic>)['end_location']
+              as Map<String, dynamic>?;
+          final eLat = (endLoc?['lat'] as num?)?.toDouble();
+          final eLng = (endLoc?['lng'] as num?)?.toDouble();
+          if (eLat != null && eLng != null) {
+            geocodedPickup = LatLng(eLat, eLng);
+          }
+        }
+      }
+
+      final overview = firstRoute['overview_polyline'] as Map<String, dynamic>?;
+      final encoded = overview?['points'] as String?;
+      if (encoded != null && encoded.isNotEmpty) {
+        final decoded = _decodePolyline(encoded);
+        if (decoded.length >= 2) {
+          return (points: decoded, geocodedPickup: geocodedPickup);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<({List<LatLng> points, LatLng? geocodedPickup})?> _tryOsrmRoute(
+    List<LatLng> pts, {
+    String? pickupAddressFallback,
+  }) async {
+    try {
+      final routePts = List<LatLng>.from(pts);
+      LatLng? geocodedPickup;
+
+      if (pickupAddressFallback != null && routePts.length >= 2) {
+        try {
+          final geoRes = await _directionsDio.get<List<dynamic>>(
+            'https://nominatim.openstreetmap.org/search',
+            queryParameters: {
+              'q': pickupAddressFallback,
+              'format': 'json',
+              'limit': 1,
+            },
+            options: Options(
+              headers: {'User-Agent': 'CooliPartnerApp/1.0'},
+              receiveTimeout: const Duration(seconds: 6),
+            ),
+          );
+          final hits = geoRes.data;
+          if (hits != null && hits.isNotEmpty) {
+            final firstHit = hits.first as Map<String, dynamic>;
+            final gLat = double.tryParse(firstHit['lat']?.toString() ?? '');
+            final gLng = double.tryParse(firstHit['lon']?.toString() ?? '');
+            if (gLat != null && gLng != null) {
+              geocodedPickup = LatLng(gLat, gLng);
+              routePts[1] = geocodedPickup;
+            }
+          }
+        } catch (_) {}
+      }
+
+      final coordPath =
+          routePts.map((p) => '${p.longitude},${p.latitude}').join(';');
+      final response = await _directionsDio.get<Map<String, dynamic>>(
+        'https://router.project-osrm.org/route/v1/driving/$coordPath',
+        queryParameters: const {
+          'overview': 'full',
+          'geometries': 'polyline',
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+        ),
+      );
+
+      final data = response.data;
+      if (data == null || data['code'] != 'Ok') return null;
+      final routes = data['routes'] as List<dynamic>?;
+      if (routes == null || routes.isEmpty) return null;
+
+      final firstRoute = routes.first as Map<String, dynamic>;
+      final encoded = firstRoute['geometry'] as String?;
+      if (encoded != null && encoded.isNotEmpty) {
+        final decoded = _decodePolyline(encoded);
+        if (decoded.length >= 2) {
+          return (points: decoded, geocodedPickup: geocodedPickup);
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('OSRM route error: $e');
+      }
+    }
+    return null;
+  }
+
+  Future<void> _fetchDirectionsRoute() async {
+    if (!mounted) return;
+    final locationState = ref.read(locationNotifierProvider);
+    final driver = _effectiveDriverLocation(locationState);
+    final pts = _allPoints(driver);
+
+    if (pts.length < 2) {
+      if (_routePoints.isNotEmpty || _lastRouteKey != null) {
+        setState(() {
+          _routePoints = const [];
+          _lastRouteKey = null;
+        });
+      }
+      return;
+    }
+
+    final routeKey = _routeKeyFor(pts);
+    if (routeKey == _lastRouteKey) return;
+    _lastRouteKey = routeKey;
+
+    final usePickupAddress = widget.pickup != null &&
+        widget.destination == null &&
+        _resolvedPickupLatLng == null &&
+        _isMissingPickupPlaceholder(widget.pickup!);
+    final pickupAddress = usePickupAddress ? widget.pickup!.address : null;
+
+    final result = await _tryGoogleRoutesV2(
+          pts,
+          pickupAddressFallback: pickupAddress,
+        ) ??
+        await _tryLegacyGoogleDirections(
+          pts,
+          pickupAddressFallback: pickupAddress,
+        ) ??
+        await _tryOsrmRoute(
+          pts,
+          pickupAddressFallback: pickupAddress,
+        );
+
+    if (!mounted || _lastRouteKey != routeKey) return;
+
+    if (result != null && result.points.length >= 2) {
+      setState(() {
+        _routePoints = result.points;
+        if (result.geocodedPickup != null) {
+          _resolvedPickupLatLng = result.geocodedPickup;
+          _lastRouteKey = _routeKeyFor(_allPoints(driver));
+        }
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fitCameraToMarkers();
+      });
+      return;
+    }
+
+    if (_routePoints.isNotEmpty) {
+      setState(() {
+        _routePoints = const [];
+      });
+    }
+  }
+
+  List<LatLng> _decodePolyline(String encoded) {
+    final points = <LatLng>[];
+    int index = 0;
+    int lat = 0;
+    int lng = 0;
+
+    while (index < encoded.length) {
+      int b;
+      int shift = 0;
+      int result = 0;
+      do {
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && index < encoded.length);
+      final dlat = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lat += dlat;
+
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && index < encoded.length);
+      final dlng = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lng += dlng;
+
+      points.add(LatLng(lat / 1e5, lng / 1e5));
+    }
+
+    return points;
+  }
+
+  Set<Polyline> _buildPolylines(LocationPoint? driver) {
+    final fallbackPts = _allPoints(driver);
+    if (fallbackPts.length < 2) return const {};
+
+    final pts = _routePoints.length >= 2 ? _routePoints : fallbackPts;
+
+    return {
+      Polyline(
+        polylineId: const PolylineId('route'),
+        points: pts,
+        color: AppColors.primaryBlue,
+        width: 5,
+        jointType: JointType.round,
+        startCap: Cap.roundCap,
+        endCap: Cap.roundCap,
+      ),
+    };
+  }
+
+  void _handleRecenter() {
+    ref.read(locationNotifierProvider.notifier).refreshLocation();
+    _fitCameraToMarkers();
+    widget.onRecenter?.call();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<LocationState>(locationNotifierProvider, (prev, next) {
+      final gotInitial =
+          prev?.currentLocation == null && next.currentLocation != null;
+      final locationMoved = prev?.currentLocation?.latitude !=
+              next.currentLocation?.latitude ||
+          prev?.currentLocation?.longitude !=
+              next.currentLocation?.longitude;
+      final recenterRequested = prev?.recenterTick != next.recenterTick;
+      if (gotInitial || locationMoved) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _fetchDirectionsRoute();
+        });
+      }
+      if (gotInitial || recenterRequested) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _fitCameraToMarkers();
+        });
+      }
+    });
+
+    final locationState = ref.watch(locationNotifierProvider);
+    final driver = _effectiveDriverLocation(locationState);
+    final initialTarget = driver != null
+        ? LatLng(driver.latitude, driver.longitude)
+        : (widget.pickup != null
+            ? LatLng(widget.pickup!.latitude, widget.pickup!.longitude)
+            : const LatLng(
+                AppConstants.defaultLatitude, AppConstants.defaultLongitude));
+
     return Container(
       height: widget.height,
       width: double.infinity,
       decoration: BoxDecoration(
         color: const Color(0xFFE8EEF5),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.cardBorder, width: 1.2),
         boxShadow: AppColors.softShadow,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          // Simulated Grid & Roads Canvas
-          CustomPaint(
-            size: Size(double.infinity, widget.height),
-            painter: _RoadsSimulationPainter(),
-          ),
-
-          // Route Polyline & Markers
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _RouteSimulationPainter(
-                hasPickup: widget.pickup != null,
-                hasDrop: widget.destination != null,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+          if (_isGoogleMapsSupported)
+            Positioned.fill(
+              child: GoogleMap(
+                padding: widget.mapPadding,
+                initialCameraPosition: CameraPosition(
+                  target: initialTarget,
+                  zoom: 14.5,
+                ),
+                myLocationEnabled: locationState.hasPermission,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                mapToolbarEnabled: false,
+                compassEnabled: false,
+                markers: _buildMarkers(driver),
+                polylines: _buildPolylines(driver),
+                gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                  Factory<OneSequenceGestureRecognizer>(
+                    () => EagerGestureRecognizer(),
+                  ),
+                },
+                onMapCreated: (controller) {
+                  _mapController = controller;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    _fetchDirectionsRoute();
+                    _fitCameraToMarkers();
+                  });
+                  Future.delayed(const Duration(milliseconds: 350), () {
+                    if (mounted) _fitCameraToMarkers();
+                  });
+                },
+              ),
+            )
+          else ...[
+            // Vector fallback for desktop environments without native Google Maps
+            CustomPaint(
+              size: Size(double.infinity, widget.height),
+              painter: _RoadsSimulationPainter(),
+            ),
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _RouteSimulationPainter(
+                  hasPickup: widget.pickup != null,
+                  hasDrop: widget.destination != null,
+                ),
               ),
             ),
-          ),
-
-          // Driver Position Pulse (Center Left)
-          Positioned(
-            left: 50,
-            top: widget.height * 0.45,
-            child: AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, child) {
-                return Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      width: 32 + (_pulseController.value * 20),
-                      height: 32 + (_pulseController.value * 20),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.primaryBlue.withOpacity(1 - _pulseController.value),
-                      ),
-                    ),
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryBlue,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2.5),
-                        boxShadow: AppColors.softShadow,
-                      ),
-                      child: const Center(
-                        child: Icon(Icons.navigation_rounded, color: Colors.white, size: 14),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-
-          // Pickup Flag Pin (Mid-screen)
-          if (widget.pickup != null)
             Positioned(
-              left: 110,
-              top: widget.height * 0.28,
-              child: _buildMarker(
-                title: widget.pickup!.title.split(',').first,
-                color: AppColors.success,
-                icon: Icons.trip_origin_rounded,
+              left: 50,
+              top: widget.height * 0.45,
+              child: AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 32 + (_pulseController.value * 20),
+                        height: 32 + (_pulseController.value * 20),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.primaryBlue
+                              .withOpacity(1 - _pulseController.value),
+                        ),
+                      ),
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryBlue,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2.5),
+                          boxShadow: AppColors.softShadow,
+                        ),
+                        child: const Center(
+                          child: Icon(Icons.navigation_rounded,
+                              color: Colors.white, size: 14),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
-
-          // Destination Flag Pin (Right)
-          if (widget.destination != null)
-            Positioned(
-              right: 40,
-              bottom: widget.height * 0.25,
-              child: _buildMarker(
-                title: widget.destination!.title.split(',').first,
-                color: AppColors.error,
-                icon: Icons.location_on_rounded,
+            if (widget.pickup != null)
+              Positioned(
+                left: 110,
+                top: widget.height * 0.28,
+                child: _buildMarker(
+                  title: widget.pickup!.title.split(',').first,
+                  color: AppColors.success,
+                  icon: Icons.trip_origin_rounded,
+                ),
               ),
-            ),
+            if (widget.destination != null)
+              Positioned(
+                right: 40,
+                bottom: widget.height * 0.25,
+                child: _buildMarker(
+                  title: widget.destination!.title.split(',').first,
+                  color: AppColors.error,
+                  icon: Icons.location_on_rounded,
+                ),
+              ),
+          ],
 
           // Floating Route Info Pill (ETA & Distance)
           if (widget.distanceKm != null || widget.etaMinutes != null)
@@ -145,7 +752,8 @@ class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateM
               top: 14,
               left: 14,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.95),
                   borderRadius: BorderRadius.circular(16),
@@ -154,19 +762,23 @@ class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateM
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.directions_car_rounded, size: 16, color: AppColors.primaryBlue),
+                    const Icon(Icons.directions_car_rounded,
+                        size: 16, color: AppColors.primaryBlue),
                     const SizedBox(width: 6),
                     if (widget.distanceKm != null)
                       Text(
                         '${widget.distanceKm!.toStringAsFixed(1)} km',
-                        style: AppTextStyles.captionBold.copyWith(color: AppColors.textPrimary),
+                        style: AppTextStyles.captionBold
+                            .copyWith(color: AppColors.textPrimary),
                       ),
                     if (widget.distanceKm != null && widget.etaMinutes != null)
-                      const Text(' · ', style: TextStyle(color: AppColors.textSecondary)),
+                      const Text(' · ',
+                          style: TextStyle(color: AppColors.textSecondary)),
                     if (widget.etaMinutes != null)
                       Text(
                         '${widget.etaMinutes} min',
-                        style: AppTextStyles.captionBold.copyWith(color: AppColors.primaryBlue),
+                        style: AppTextStyles.captionBold
+                            .copyWith(color: AppColors.primaryBlue),
                       ),
                   ],
                 ),
@@ -176,7 +788,7 @@ class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateM
           // Re-center & GPS Control
           if (widget.showControls)
             Positioned(
-              bottom: 12,
+              bottom: widget.controlsBottomPadding,
               right: 12,
               child: Container(
                 decoration: BoxDecoration(
@@ -185,12 +797,25 @@ class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateM
                   boxShadow: AppColors.softShadow,
                 ),
                 child: IconButton(
-                  icon: const Icon(Icons.my_location_rounded, size: 20, color: AppColors.primaryBlue),
-                  onPressed: widget.onRecenter ?? () {},
+                  icon: const Icon(Icons.my_location_rounded,
+                      size: 20, color: AppColors.primaryBlue),
+                  onPressed: _handleRecenter,
                 ),
               ),
             ),
+
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                ),
+              ),
+            ),
+          ),
         ],
+        ),
       ),
     );
   }
@@ -212,7 +837,8 @@ class _PartnerMapState extends State<PartnerMap> with SingleTickerProviderStateM
           ),
           child: Text(
             title,
-            style: AppTextStyles.captionBold.copyWith(fontSize: 10, color: AppColors.textPrimary),
+            style: AppTextStyles.captionBold
+                .copyWith(fontSize: 10, color: AppColors.textPrimary),
           ),
         ),
         const SizedBox(height: 2),

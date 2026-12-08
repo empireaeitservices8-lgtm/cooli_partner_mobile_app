@@ -331,11 +331,16 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                   final success = await ref
                       .read(jobsNotifierProvider.notifier)
                       .acceptJob(job.id, fallbackJob: job);
+                  final acceptRes =
+                      ref.read(jobsNotifierProvider).lastAcceptResponse;
                   if (mounted && success) {
+                    final msg = acceptRes != null &&
+                            acceptRes.message.isNotEmpty
+                        ? acceptRes.message
+                        : '✓ Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!';
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(
-                            '✓ Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!'),
+                        content: Text(msg),
                         backgroundColor: AppColors.success,
                         duration: const Duration(seconds: 2),
                       ),

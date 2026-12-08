@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
+import 'vehicle_provider.dart';
 
 class TruckState {
   final List<TruckLoad> loads;
@@ -89,11 +90,12 @@ class TruckNotifier extends StateNotifier<TruckState> {
         bidStatus = BidStatus.active;
       }
 
-      final String driverName = isTruckDriver ? partner.name : (isFleetOwner ? 'Fleet Admin' : partner.name);
+      final String driverName = isTruckDriver ? partner.name : (isFleetOwner ? partner.name : partner.name);
       final String driverPhone = partner.phone;
-      final String? vehicleNumber = isTruckDriver ? 'KL 08 TR 9012' : null;
-      final String? fleetOwnerId = isTruckDriver ? 'CP50901' : (isFleetOwner ? partner.id : null);
-      final String fleetName = 'K.V. Logistics';
+      final activeVehicle = ref.read(vehicleNotifierProvider).activeVehicle;
+      final String? vehicleNumber = activeVehicle?.registrationNumber;
+      final String? fleetOwnerId = isFleetOwner ? partner.id : activeVehicle?.fleetOwnerId;
+      const String? fleetName = null;
       final String note = isTruckDriver
           ? 'Submitted by driver ${partner.name}. Awaiting Fleet Owner confirmation.'
           : 'Direct bid placed by Fleet Owner.';

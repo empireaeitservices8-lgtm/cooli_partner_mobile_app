@@ -17,6 +17,8 @@ class VehicleApiModel {
   final String? fitnessCertificate;
   final String? permitDocument;
   final String? pollutionCertificate;
+  final DateTime? insuranceExpiry;
+  final DateTime? fitnessExpiry;
   final List<int>? rcDocumentBytes;
   final List<int>? insuranceDocumentBytes;
   final List<int>? pollutionCertificateBytes;
@@ -39,6 +41,8 @@ class VehicleApiModel {
     this.fitnessCertificate,
     this.permitDocument,
     this.pollutionCertificate,
+    this.insuranceExpiry,
+    this.fitnessExpiry,
     this.rcDocumentBytes,
     this.insuranceDocumentBytes,
     this.pollutionCertificateBytes,
@@ -57,27 +61,36 @@ class VehicleApiModel {
       id: data['id'],
       driver: data['driver'],
       vehicleNumber: data['vehicle_number']?.toString() ?? '',
-      vehicleType: data['vehicle_type']?.toString() ?? 'auto',
+      vehicleType: data['vehicle_type']?.toString() ?? '',
       brand: data['brand']?.toString() ?? '',
       model: data['model']?.toString() ?? '',
       capacity: data['capacity']?.toString() ?? '',
-      fuelType: data['fuel_type']?.toString() ?? 'Petrol',
+      fuelType: data['fuel_type']?.toString() ?? '',
       rcBookNumber: data['rc_book_number']?.toString() ?? data['rc_document']?.toString(),
       rcDocument: data['rc_document']?.toString(),
       insuranceDocument: data['insurance_document']?.toString(),
       fitnessCertificate: data['fitness_certificate']?.toString(),
       permitDocument: data['permit_document']?.toString(),
       pollutionCertificate: data['pollution_certificate']?.toString(),
+      insuranceExpiry: DateTime.tryParse(
+        (data['insurance_expiry'] ?? data['insurance_expiry_date'])
+                ?.toString() ??
+            '',
+      ),
+      fitnessExpiry: DateTime.tryParse(
+        (data['fitness_expiry'] ?? data['fitness_expiry_date'])?.toString() ??
+            '',
+      ),
       status: data['status']?.toString() ?? 'available',
       isVerified: data['is_verified'] == true,
-      raw: json,
+      raw: data,
     );
   }
 
   factory VehicleApiModel.fromVehicle(Vehicle v, {dynamic driverId}) {
-    final parts = v.makeModel.split(' ');
-    final brand = parts.isNotEmpty ? parts.first : 'Vehicle';
-    final model = parts.length > 1 ? parts.sublist(1).join(' ') : 'Standard';
+    final parts = v.makeModel.trim().split(RegExp(r'\s+'));
+    final brand = parts.isNotEmpty ? parts.first : '';
+    final model = parts.length > 1 ? parts.sublist(1).join(' ') : '';
 
     final vTypeStr = switch (v.type) {
       VehicleType.bike => 'bike',
@@ -89,7 +102,7 @@ class VehicleApiModel {
     };
 
     return VehicleApiModel(
-      id: int.tryParse(v.id) ?? v.id,
+      id: int.tryParse(v.id),
       driver: driverId ?? int.tryParse(v.partnerId) ?? v.partnerId,
       vehicleNumber: v.registrationNumber,
       vehicleType: vTypeStr,
@@ -103,6 +116,8 @@ class VehicleApiModel {
       pollutionCertificate: v.pollutionCertificate,
       fitnessCertificate: v.fitnessCertificate,
       permitDocument: v.permitDocument,
+      insuranceExpiry: v.insuranceExpiry,
+      fitnessExpiry: v.fitnessExpiry,
       rcDocumentBytes: v.rcDocumentBytes,
       insuranceDocumentBytes: v.insuranceDocumentBytes,
       pollutionCertificateBytes: v.pollutionCertificateBytes,
@@ -120,7 +135,7 @@ class VehicleApiModel {
       'pickuptruck' || 'pickup' || 'bolero' => VehicleType.pickupTruck,
       'heavytruck' || 'truck' || 'heavy' => VehicleType.heavyTruck,
       'container' => VehicleType.container,
-      _ => VehicleType.auto,
+      _ => throw FormatException('Unsupported backend vehicle type: $vehicleType'),
     };
 
     final vState = switch (status.toLowerCase()) {
@@ -133,22 +148,21 @@ class VehicleApiModel {
 
     final make = brand.isNotEmpty && model.isNotEmpty
         ? '$brand $model'
-        : (brand.isNotEmpty ? brand : (model.isNotEmpty ? model : 'Vehicle'));
+        : (brand.isNotEmpty ? brand : model);
 
     return Vehicle(
-      id: id != null ? id.toString() : 'veh_1',
-      partnerId: driver != null ? driver.toString() : 'driver',
+      id: id?.toString() ?? '',
+      partnerId: driver?.toString() ?? '',
       type: vType,
       makeModel: make,
-      registrationNumber:
-          vehicleNumber.isNotEmpty ? vehicleNumber : 'KL 07 CD 5678',
-      capacity: capacity.isNotEmpty ? capacity : 'Standard',
-      fuelType: fuelType.isNotEmpty ? fuelType : 'Petrol',
+      registrationNumber: vehicleNumber,
+      capacity: capacity,
+      fuelType: fuelType,
       verificationState: vState,
       isActive: isActive,
       rcNumber: rcBookNumber ?? rcDocument ?? vehicleNumber,
-      insuranceExpiry: DateTime.now().add(const Duration(days: 365)),
-      fitnessExpiry: DateTime.now().add(const Duration(days: 730)),
+      insuranceExpiry: insuranceExpiry,
+      fitnessExpiry: fitnessExpiry,
       imageUrl: null,
       rcDocument: rcDocument,
       insuranceDocument: insuranceDocument,
@@ -170,7 +184,7 @@ class VehicleApiModel {
         'model': model,
         'capacity': capacity,
         'fuel_type': fuelType,
-        'status': status,
+        if (status.isNotEmpty) 'status': status,
         if (rcBookNumber != null && rcBookNumber!.isNotEmpty)
           'rc_book_number': rcBookNumber,
         if (rcDocument != null && rcDocument!.isNotEmpty)
@@ -183,6 +197,10 @@ class VehicleApiModel {
           'permit_document': permitDocument,
         if (pollutionCertificate != null && pollutionCertificate!.isNotEmpty)
           'pollution_certificate': pollutionCertificate,
+        if (insuranceExpiry != null)
+          'insurance_expiry': insuranceExpiry!.toIso8601String(),
+        if (fitnessExpiry != null)
+          'fitness_expiry': fitnessExpiry!.toIso8601String(),
       };
 }
 
@@ -226,50 +244,4 @@ class RideVehicleType {
         'icon': icon,
         'is_active': isActive,
       };
-
-  /// Fallback dummy data provided by CoolieDriver API:
-  /// Endpoint: GET /api/ride/vehicle-types/
-  static const List<RideVehicleType> dummyVehicleTypes = [
-    RideVehicleType(
-      id: 10,
-      service: 8,
-      name: 'Bike',
-      description: 'Two-wheeler ride',
-      icon: 'bike',
-      isActive: true,
-    ),
-    RideVehicleType(
-      id: 11,
-      service: 8,
-      name: 'Auto',
-      description: 'Three-wheeler auto rickshaw',
-      icon: 'auto',
-      isActive: true,
-    ),
-    RideVehicleType(
-      id: 12,
-      service: 8,
-      name: 'Car',
-      description: 'Standard car ride',
-      icon: 'car',
-      isActive: true,
-    ),
-    RideVehicleType(
-      id: 13,
-      service: 8,
-      name: 'Premium car',
-      description: 'Premium car ride',
-      icon: 'premium_car',
-      isActive: true,
-    ),
-    RideVehicleType(
-      id: 24,
-      service: 8,
-      name: 'BMW',
-      description: 'VIP RIDE',
-      icon: '',
-      isActive: true,
-    ),
-  ];
 }
-

@@ -1,33 +1,42 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/api_exceptions.dart';
 import '../models/models.dart';
-import '../services/mock_data.dart';
+import '../models/api/api_models.dart';
+import '../services/user_preferences_service.dart';
 import 'app_providers.dart';
+import 'auth_provider.dart';
 import 'job_provider.dart';
+import 'partner_provider.dart';
 
 class RideStateWrapper {
   final Ride? ride;
   final bool isLoading;
   final String? error;
   final bool otpVerified;
+  final VerifyBookingOtpResponse? lastOtpResponse;
 
   const RideStateWrapper({
     this.ride,
     this.isLoading = false,
     this.error,
     this.otpVerified = false,
+    this.lastOtpResponse,
   });
 
   RideStateWrapper copyWith({
     Ride? ride,
+    bool clearRide = false,
     bool? isLoading,
     String? error,
     bool? otpVerified,
+    VerifyBookingOtpResponse? lastOtpResponse,
   }) {
     return RideStateWrapper(
-      ride: ride ?? this.ride,
+      ride: clearRide ? null : (ride ?? this.ride),
       isLoading: isLoading ?? this.isLoading,
       error: error,
       otpVerified: otpVerified ?? this.otpVerified,
+      lastOtpResponse: lastOtpResponse ?? this.lastOtpResponse,
     );
   }
 }
@@ -35,7 +44,7 @@ class RideStateWrapper {
 class RideNotifier extends StateNotifier<RideStateWrapper> {
   final Ref ref;
 
-  RideNotifier(this.ref) : super(RideStateWrapper(ride: MockData.activeRide)) {
+  RideNotifier(this.ref) : super(const RideStateWrapper()) {
     _syncFromJobsState(ref.read(jobsNotifierProvider));
     ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
       _syncFromJobsState(next);
@@ -44,7 +53,6 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
 
   void _syncFromJobsState(JobsState jobsState) {
     final current = state.ride;
-    final isDefaultMock = current == null || current.id == 'ride-901';
 
     final acceptedRide = jobsState.acceptedJobs
         .where((j) => j.type == JobType.ride)
@@ -53,12 +61,12 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
         .where((j) => j.type == JobType.ride)
         .firstOrNull;
 
-    if (acceptedRide != null && (isDefaultMock || current.id == acceptedRide.id)) {
-      final keepState = (!isDefaultMock && current.id == acceptedRide.id)
+    if (acceptedRide != null && (current == null || current.id == acceptedRide.id)) {
+      final keepState = (current != null && current.id == acceptedRide.id)
           ? current.state
           : RideState.accepted;
       setRideFromJob(acceptedRide, overrideState: keepState);
-    } else if (availableRide != null && isDefaultMock) {
+    } else if (availableRide != null && current == null) {
       setRideFromJob(availableRide, overrideState: RideState.accepted);
     }
   }
@@ -127,19 +135,38 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
     if (state.ride != null) {
       ref.read(rideRepositoryProvider).setActiveRide(state.ride!);
     }
-    final success = await ref.read(rideRepositoryProvider).verifyOtp(otp);
-    if (success) {
-      final updated = await ref
-          .read(rideRepositoryProvider)
-          .updateRideState(RideState.tripStarted);
-      state =
-          state.copyWith(ride: updated, isLoading: false, otpVerified: true);
-      return true;
-    } else {
-      state = state.copyWith(
+    try {
+      final res = await ref.read(rideRepositoryProvider).verifyOtpWithResponse(otp);
+      if (res == null || !res.isStarted) {
+        state = state.copyWith(
           isLoading: false,
-          error:
-              'Incorrect OTP. Please check the code with your rider and try again.');
+          error: (res != null && res.message.isNotEmpty)
+              ? res.message
+              : 'Could not verify the trip PIN with the backend.',
+          lastOtpResponse: res,
+        );
+        return false;
+      }
+
+      final updated = state.ride!.copyWith(
+        state: RideState.tripStarted,
+        startedAt: res.rideStartedTime ?? DateTime.now(),
+      );
+      state = state.copyWith(
+        ride: updated,
+        isLoading: false,
+        otpVerified: true,
+        lastOtpResponse: res,
+      );
+      return true;
+    } catch (error) {
+      final msg = error is ApiException
+          ? error.message
+          : 'Could not verify the trip PIN: $error';
+      state = state.copyWith(
+        isLoading: false,
+        error: msg,
+      );
       return false;
     }
   }
@@ -155,16 +182,51 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
     state = state.copyWith(ride: updated, isLoading: false);
   }
 
-  Future<void> cancelRide(String reason) async {
-    state = state.copyWith(isLoading: true);
-    if (state.ride != null) {
-      ref.read(rideRepositoryProvider).setActiveRide(state.ride!);
+  Future<CancelBookingResponse?> cancelRide(String reason) async {
+    state = state.copyWith(isLoading: true, error: null);
+    final currentRide = state.ride;
+    if (currentRide != null) {
+      ref.read(rideRepositoryProvider).setActiveRide(currentRide);
     }
-    await ref.read(rideRepositoryProvider).cancelRide(reason);
-    final updated = await ref
-        .read(rideRepositoryProvider)
-        .updateRideState(RideState.cancelled);
-    state = state.copyWith(ride: updated, isLoading: false);
+    try {
+      int? userId = ref.read(authNotifierProvider).lastAuthResponse?.userId;
+      if (userId == null) {
+        final saved = await UserPreferencesService.getSavedAuthDetails();
+        userId = saved['user_id'] as int?;
+      }
+      if (userId == null) {
+        try {
+          final profile =
+              await ref.read(driverApiRepositoryProvider).getDriverProfile();
+          userId = profile.userId;
+        } catch (_) {}
+      }
+      userId ??= int.tryParse(ref.read(partnerNotifierProvider).partner.id);
+      if (userId == null) {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'User ID not found. Please log in again.',
+        );
+        return null;
+      }
+
+      final res = await ref
+          .read(rideRepositoryProvider)
+          .cancelRide(reason, userId: userId);
+      final updated = currentRide?.copyWith(state: RideState.cancelled);
+      if (currentRide != null) {
+        ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(currentRide.id);
+        ref.read(jobsNotifierProvider.notifier).loadJobs();
+      }
+      state = state.copyWith(ride: updated, isLoading: false);
+      return res;
+    } catch (error) {
+      final msg = error is ApiException
+          ? error.message
+          : 'Could not cancel ride: $error';
+      state = state.copyWith(isLoading: false, error: msg);
+      return null;
+    }
   }
 
   void resetRide() {
@@ -174,8 +236,7 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
       ref.read(rideRepositoryProvider).setActiveRide(reset);
       state = RideStateWrapper(ride: reset);
     } else {
-      ref.read(rideRepositoryProvider).setActiveRide(MockData.activeRide);
-      state = RideStateWrapper(ride: MockData.activeRide);
+      state = const RideStateWrapper();
     }
   }
 }

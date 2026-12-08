@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/partner_map.dart';
-import '../../../core/widgets/dialogs_and_sheets.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
@@ -26,46 +26,24 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialJob != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(locationNotifierProvider.notifier).refreshLocation();
+      if (widget.initialJob != null) {
         final current = ref.read(rideNotifierProvider).ride;
         if (current == null || current.id != widget.initialJob!.id) {
           ref
               .read(rideNotifierProvider.notifier)
               .setRideFromJob(widget.initialJob!);
         }
-      });
-    }
+      }
+    });
   }
 
   @override
   void dispose() {
     _otpController.dispose();
     super.dispose();
-  }
-
-  void _showSosConfirmation() async {
-    final confirmed = await ConfirmationDialog.show(
-      context,
-      title: 'EMERGENCY SOS',
-      message:
-          'This will immediately alert COOLI 24/7 Security Operations & Local Emergency Response (112) with your live GPS location.',
-      confirmLabel: 'TRIGGER SOS',
-      cancelLabel: 'DISMISS',
-      isDangerous: true,
-      icon: Icons.emergency_rounded,
-    );
-
-    if (confirmed == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'SOS Emergency broadcast initiated! Dispatching assistance.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
-    }
   }
 
   void _showOtpDialog(Ride ride) {
@@ -89,14 +67,8 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
             const SizedBox(height: 16),
             CooliTextField(
               controller: _otpController,
-              hintText: 'e.g. 4821',
+              hintText: '4-digit trip PIN',
               keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Demo PIN: 4821',
-              style: AppTextStyles.captionBold
-                  .copyWith(color: AppColors.primaryBlue),
             ),
           ],
         ),
@@ -111,11 +83,27 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
               final success = await ref
                   .read(rideNotifierProvider.notifier)
                   .verifyOtp(_otpController.text.trim());
-              if (success && mounted) {
+              if (!mounted) return;
+              if (success) {
+                _otpController.clear();
+                final msg =
+                    ref.read(rideNotifierProvider).lastOtpResponse?.message;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Trip started successfully! Drive safely.'),
+                  SnackBar(
+                    content: Text(msg != null && msg.isNotEmpty
+                        ? msg
+                        : 'Trip started successfully! Drive safely.'),
                     backgroundColor: AppColors.success,
+                  ),
+                );
+              } else {
+                final error = ref.read(rideNotifierProvider).error;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(error != null && error.isNotEmpty
+                        ? error
+                        : 'Invalid OTP. Please try again.'),
+                    backgroundColor: AppColors.error,
                   ),
                 );
               }
@@ -131,9 +119,116 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
     );
   }
 
+  Future<void> _showCancelDialog(Ride ride) async {
+    final reasonController = TextEditingController(text: 'Change of plan');
+    const quickReasons = [
+      'Change of plan',
+      'Customer not reachable',
+      'Vehicle issue',
+    ];
+
+    final confirmedReason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            'Cancel Ride?',
+            style:
+                AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Select or enter a reason for cancelling this ride:',
+                style: AppTextStyles.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: quickReasons.map((r) {
+                  final selected = reasonController.text.trim() == r;
+                  return ChoiceChip(
+                    label: Text(r),
+                    selected: selected,
+                    onSelected: (_) {
+                      setDialogState(() {
+                        reasonController.text = r;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              CooliTextField(
+                controller: reasonController,
+                hintText: 'Cancellation reason',
+                onChanged: (_) => setDialogState(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('KEEP RIDE'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final text = reasonController.text.trim();
+                Navigator.of(ctx).pop(text.isEmpty ? 'Change of plan' : text);
+              },
+              style:
+                  ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+              child: const Text(
+                'CANCEL RIDE',
+                style:
+                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    reasonController.dispose();
+
+    if (confirmedReason == null || !mounted) return;
+
+    final res = await ref
+        .read(rideNotifierProvider.notifier)
+        .cancelRide(confirmedReason);
+    if (!mounted) return;
+    if (res != null) {
+      final msg = res.reason.isNotEmpty
+          ? 'Ride cancelled: ${res.reason}'
+          : 'Ride cancelled successfully.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.textPrimary,
+        ),
+      );
+      context.go('/home');
+    } else {
+      final error = ref.read(rideNotifierProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error != null && error.isNotEmpty
+              ? error
+              : 'Could not cancel ride. Please try again.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rideState = ref.watch(rideNotifierProvider);
+    final locationState = ref.watch(locationNotifierProvider);
     final ride = rideState.ride;
 
     if (ride == null) {
@@ -198,12 +293,14 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
         onActionTap = () => context.push('/ride/completed');
         break;
       case RideState.cancelled:
-        actionButtonLabel = 'TRIP CANCELLED - RETURN HOME';
+        actionButtonLabel = 'TRIP CANCEL - RETURN HOME';
         onActionTap = () => context.go('/home');
         break;
     }
 
     final isCompact = MediaQuery.of(context).size.width < 390;
+    final canCancel = ride.state.index >= RideState.accepted.index &&
+        ride.state.index < RideState.tripStarted.index;
 
     return AppScaffold(
       body: LayoutBuilder(
@@ -215,11 +312,20 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
               Positioned.fill(
                 child: PartnerMap(
                   height: MediaQuery.of(context).size.height,
+                  driverLocation: locationState.currentLocation,
                   pickup: ride.pickup,
-                  destination: ride.dropoff,
+                  destination: ride.state.index >= RideState.tripStarted.index
+                      ? ride.dropoff
+                      : null,
                   distanceKm: ride.distanceKm,
                   etaMinutes: ride.durationMinutes,
                   showControls: false,
+                  mapPadding: EdgeInsets.only(
+                    top: MediaQuery.of(context).padding.top + 72,
+                    bottom: MediaQuery.of(context).padding.bottom +
+                        (isCompact ? 290 : 300) +
+                        (canCancel ? 54 : 0),
+                  ),
                 ),
               ),
               Positioned(
@@ -271,24 +377,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                           ],
                         ),
                       ),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.error,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.error.withOpacity(0.38),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: IconButton(
-                          icon: const Icon(Icons.sos_rounded,
-                              color: Colors.white, size: 22),
-                          onPressed: _showSosConfirmation,
-                        ),
-                      ),
+                      const SizedBox(width: 48),
                     ],
                   ),
                 ),
@@ -401,30 +490,26 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                                       tooltip: 'Call passenger',
                                       background: AppColors.successLight,
                                       iconColor: AppColors.success,
-                                      onPressed: () {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                              content: Text(
-                                                  'Calling passenger ${ride.passengerPhone}...')),
-                                        );
-                                      },
+                                      onPressed: () => PhoneDialer.callPassenger(
+                                        context,
+                                        ride.passengerPhone,
+                                      ),
                                     ),
-                                    _buildQuickAction(
-                                      icon: Icons.chat_bubble_outline_rounded,
-                                      label: 'Chat',
-                                      tooltip: 'Open secure chat',
-                                      background: AppColors.infoLight,
-                                      iconColor: AppColors.primaryBlue,
-                                      onPressed: () {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                              content: Text(
-                                                  'Opening secure partner chat...')),
-                                        );
-                                      },
-                                    ),
+                                    // _buildQuickAction(
+                                    //   icon: Icons.chat_bubble_outline_rounded,
+                                    //   label: 'Chat',
+                                    //   tooltip: 'Open secure chat',
+                                    //   background: AppColors.infoLight,
+                                    //   iconColor: AppColors.primaryBlue,
+                                    //   onPressed: () {
+                                    //     ScaffoldMessenger.of(context)
+                                    //         .showSnackBar(
+                                    //       const SnackBar(
+                                    //           content: Text(
+                                    //               'Opening secure partner chat...')),
+                                    //     );
+                                    //   },
+                                    // ),
                                   ],
                                 ),
                               ],
@@ -496,6 +581,18 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                               icon: Icons.navigation_rounded,
                               onPressed: onActionTap,
                             ),
+                            if (canCancel) ...[
+                              const SizedBox(height: 10),
+                              CooliSecondaryButton(
+                                label: 'CANCEL',
+                                icon: Icons.cancel_outlined,
+                                height: 44,
+                                borderColor: AppColors.error.withOpacity(0.45),
+                                textColor: AppColors.error,
+                                isLoading: rideState.isLoading,
+                                onPressed: () => _showCancelDialog(ride),
+                              ),
+                            ],
                           ],
                         ),
                       ),

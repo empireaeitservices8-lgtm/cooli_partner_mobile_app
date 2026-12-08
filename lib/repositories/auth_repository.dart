@@ -1,5 +1,6 @@
 import '../models/models.dart';
-import '../services/mock_data.dart';
+import '../models/api/auth_api_models.dart';
+import 'api/driver_api_repository.dart';
 
 abstract class AuthRepository {
   Future<bool> sendOtp(String phoneNumber);
@@ -20,93 +21,107 @@ abstract class AuthRepository {
   Future<void> logout();
 }
 
-class MockAuthRepository implements AuthRepository {
-  Partner? _partner = MockData.currentPartner;
-  bool _isAuthenticated = true;
+class ApiAuthRepository implements AuthRepository {
+  final DriverApiRepository _api;
 
-  // Registered Partners map keyed by normalized phone digits
-  static final Map<String, Partner> _registeredPartners = {
-    '9745567210': MockData.riderPartner,
-    '9847012345': MockData.porterPartner,
-    '9447188301': MockData.truckDriverPartner,
-    '9895011990': MockData.fleetOwnerPartner,
-    // Demo partner with pending verification
-    '9999988888': Partner(
-      id: 'CP99014',
-      name: 'Anoop Varma',
-      phone: '+91 99999 88888',
-      email: 'anoop.varma@gmail.com',
-      avatarUrl: 'assets/images/driver_avatar.jpg',
-      rating: 5.0,
-      totalRatings: 0,
-      completedJobs: 0,
-      isOnline: false,
-      status: PartnerStatus.pendingVerification,
-      role: PartnerRole.porter,
-      workPreference: WorkPreference.porter,
-      activeVehicleId: 'veh-001',
-      city: 'Kozhikode',
-      joinedAt: DateTime(2026, 10, 5),
-    ),
-  };
+  ApiAuthRepository(this._api);
 
   static String _cleanDigits(String phone) {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
     return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
   }
 
-  Partner? _findPartner(String phone) {
-    final clean = _cleanDigits(phone);
-    return _registeredPartners[clean];
+  static Partner mapProfileToPartner(DriverProfileModel profile) {
+    final role = switch (profile.partnerType?.toLowerCase()) {
+      'parcel_transportation' || 'porter' => PartnerRole.porter,
+      'truck_driver' || 'truck' => PartnerRole.truckDriver,
+      'fleet_owner' || 'fleet' => PartnerRole.fleetOwner,
+      _ => PartnerRole.rider,
+    };
+    final status = switch (profile.verificationStatus?.toLowerCase()) {
+      'pending' => PartnerStatus.pendingVerification,
+      'suspended' || 'rejected' => PartnerStatus.suspended,
+      _ => PartnerStatus.active,
+    };
+    final rawMobile = profile.mobile;
+    final formattedPhone = rawMobile.isEmpty
+        ? ''
+        : (rawMobile.startsWith('+') ? rawMobile : '+91 $rawMobile');
+
+    return Partner(
+      id: profile.id?.toString() ?? '',
+      name: profile.username,
+      phone: formattedPhone,
+      email: profile.email,
+      avatarUrl: '',
+      rating: profile.rating,
+      totalRatings: profile.totalTrips,
+      completedJobs: profile.totalTrips,
+      isOnline: profile.isOnline,
+      status: status,
+      role: role,
+      workPreference: switch (role) {
+        PartnerRole.rider => WorkPreference.rides,
+        PartnerRole.porter => WorkPreference.porter,
+        PartnerRole.truckDriver => WorkPreference.truck,
+        PartnerRole.fleetOwner => WorkPreference.truck,
+      },
+      city: '',
+      joinedAt: DateTime.now(),
+    );
   }
 
   @override
   Future<bool> sendOtp(String phoneNumber) async {
-    await Future.delayed(const Duration(milliseconds: 600));
-    return phoneNumber.isNotEmpty;
+    final res = await _api.sendOtp(mobile: _cleanDigits(phoneNumber));
+    return res.success;
   }
 
   @override
   Future<bool> isRegistered(String phoneNumber) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    return _findPartner(phoneNumber) != null;
+    try {
+      final status = await _api.checkApprovalStatus();
+      return status.user != null || status.driver != null;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
   Future<bool> isVerificationCompleted(String phoneNumber) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    final partner = _findPartner(phoneNumber);
-    if (partner == null) return false;
-    return partner.status == PartnerStatus.active;
+    try {
+      final status = await _api.checkApprovalStatus();
+      return status.isApproved;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
   Future<Partner?> getPartnerByPhone(String phoneNumber) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    return _findPartner(phoneNumber);
+    return getCurrentPartner();
   }
 
   @override
   Future<Partner?> verifyOtp(String phoneNumber, String otp) async {
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (otp == '123456' || otp.length == 6) {
-      final existing = _findPartner(phoneNumber);
-      if (existing != null) {
-        _partner = existing.copyWith(status: PartnerStatus.active);
-      } else {
-        _partner = MockData.currentPartner
-            .copyWith(phone: phoneNumber, status: PartnerStatus.active);
-      }
-      _isAuthenticated = true;
-      return _partner;
+    final tokenRes = await _api.verifyOtp(
+      mobile: _cleanDigits(phoneNumber),
+      otp: otp,
+    );
+    if (tokenRes.isNewUser || tokenRes.redirectTo == 'registration') {
+      return null;
     }
-    return null;
+    return getCurrentPartner();
   }
 
   @override
   Future<Partner?> getCurrentPartner() async {
-    await Future.delayed(const Duration(milliseconds: 200));
-    return _isAuthenticated ? _partner : null;
+    try {
+      final profile = await _api.getDriverProfile();
+      return mapProfileToPartner(profile);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -118,58 +133,33 @@ class MockAuthRepository implements AuthRepository {
     required PartnerRole role,
     String? avatarUrl,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 800));
-    final newPartner = Partner(
-      id: 'CP${DateTime.now().millisecondsSinceEpoch % 100000}',
-      name: name,
-      phone: phone,
-      email: email,
-      avatarUrl: avatarUrl ?? MockData.currentPartner.avatarUrl,
-      rating: 5.0,
-      totalRatings: 0,
-      completedJobs: 0,
-      isOnline: false,
-      status: PartnerStatus.active,
-      role: role,
-      workPreference: switch (role) {
-        PartnerRole.rider => WorkPreference.rides,
-        PartnerRole.porter => WorkPreference.porter,
-        PartnerRole.truckDriver => WorkPreference.truck,
-        PartnerRole.fleetOwner => WorkPreference.truck,
-      },
-      city: city,
-      joinedAt: DateTime.now(),
+    final partnerTypeStr = switch (role) {
+      PartnerRole.rider => 'rider',
+      PartnerRole.porter => 'parcel_transportation',
+      PartnerRole.truckDriver => 'truck_driver',
+      PartnerRole.fleetOwner => 'fleet_owner',
+    };
+    final profile = await _api.registerDriver(
+      DriverRegisterRequest(
+        username: name.replaceAll(' ', '_').toLowerCase(),
+        email: email,
+        mobile: _cleanDigits(phone),
+        partnerType: partnerTypeStr,
+      ),
     );
-
-    final clean = _cleanDigits(phone);
-    _registeredPartners[clean] = newPartner;
-    _partner = newPartner;
-    _isAuthenticated = true;
-    return newPartner;
+    return mapProfileToPartner(profile)
+        .copyWith(city: city, avatarUrl: avatarUrl);
   }
 
   @override
   Future<Partner> completeVerification(String phoneNumber) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    final clean = _cleanDigits(phoneNumber);
-    Partner? partner = _findPartner(phoneNumber);
-
-    final verifiedPartner =
-        (partner ?? (_partner ?? MockData.currentPartner)).copyWith(
-      status: PartnerStatus.active,
-      isOnline: true,
-    );
-
-    _registeredPartners[clean] = verifiedPartner;
-    _partner = verifiedPartner;
-    MockData.currentPartner = verifiedPartner;
-    return verifiedPartner;
+    final partner = await getCurrentPartner();
+    if (partner != null) return partner;
+    throw Exception('Unable to fetch verified partner profile from backend.');
   }
 
   @override
   Future<void> logout() async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    _isAuthenticated = false;
-    _partner = null;
+    await _api.logout();
   }
 }

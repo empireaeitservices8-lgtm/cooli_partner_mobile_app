@@ -14,9 +14,10 @@ final driverApiRepositoryProvider = Provider<DriverApiRepository>((ref) {
   return DriverApiRepositoryImpl(client: dioClient);
 });
 
-// Repository Providers
+// Repository Providers (100% Backend API)
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return MockAuthRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiAuthRepository(driverApi);
 });
 
 final jobRepositoryProvider = Provider<JobRepository>((ref) {
@@ -25,11 +26,13 @@ final jobRepositoryProvider = Provider<JobRepository>((ref) {
 });
 
 final rideRepositoryProvider = Provider<RideRepository>((ref) {
-  return MockRideRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiRideRepository(driverApi);
 });
 
 final porterRepositoryProvider = Provider<PorterRepository>((ref) {
-  return MockPorterRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiPorterRepository(driverApi);
 });
 
 final truckRepositoryProvider = Provider<TruckRepository>((ref) {
@@ -38,31 +41,38 @@ final truckRepositoryProvider = Provider<TruckRepository>((ref) {
 });
 
 final bidRepositoryProvider = Provider<BidRepository>((ref) {
-  return MockBidRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiBidRepository(driverApi);
 });
 
 final earningsRepositoryProvider = Provider<EarningsRepository>((ref) {
-  return MockEarningsRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiEarningsRepository(driverApi);
 });
 
 final vehicleRepositoryProvider = Provider<VehicleRepository>((ref) {
-  return MockVehicleRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiVehicleRepository(driverApi);
 });
 
 final documentRepositoryProvider = Provider<DocumentRepository>((ref) {
-  return MockDocumentRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiDocumentRepository(driverApi);
 });
 
 final notificationRepositoryProvider = Provider<NotificationRepository>((ref) {
-  return MockNotificationRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiNotificationRepository(driverApi);
 });
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
-  return MockProfileRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiProfileRepository(driverApi);
 });
 
 final supportRepositoryProvider = Provider<SupportRepository>((ref) {
-  return MockSupportRepository();
+  final driverApi = ref.watch(driverApiRepositoryProvider);
+  return ApiSupportRepository(driverApi);
 });
 
 final locationServiceProvider = Provider<LocationService>((ref) {

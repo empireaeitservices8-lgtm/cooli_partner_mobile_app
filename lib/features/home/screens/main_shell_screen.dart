@@ -30,12 +30,12 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const pages = [
-      DriverHomeScreen(),
-      JobsDashboardScreen(),
-      EarningsDashboardScreen(),
-      VehiclesListScreen(),
-      ProfileScreen(),
+    final pages = [
+      DriverHomeScreen(isActive: _currentIndex == 0),
+      const JobsDashboardScreen(),
+      const EarningsDashboardScreen(),
+      const VehiclesListScreen(),
+      const ProfileScreen(),
     ];
 
     return Scaffold(

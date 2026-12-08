@@ -1,9 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cooli_partner/models/models.dart';
-import 'package:cooli_partner/services/mock_data.dart';
-import 'package:cooli_partner/repositories/earnings_repository.dart';
-import 'package:cooli_partner/repositories/vehicle_repository.dart';
-import 'package:cooli_partner/repositories/document_repository.dart';
+import '../support/mock_repositories.dart';
+import '../support/mock_data.dart';
 
 void main() {
   group('COOLI PARTNER - Earnings, Vehicles & Documents Tests', () {

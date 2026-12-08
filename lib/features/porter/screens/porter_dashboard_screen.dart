@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
@@ -116,6 +117,7 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final porterState = ref.watch(porterNotifierProvider);
+    final locationState = ref.watch(locationNotifierProvider);
     final job = porterState.job;
 
     if (job == null) {
@@ -310,8 +312,11 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
             // Live Route Map
             PartnerMap(
               height: 180,
+              driverLocation: locationState.currentLocation,
               pickup: job.pickup,
-              destination: job.dropoff,
+              destination: job.state.index >= PorterState.deliveryStarted.index
+                  ? job.dropoff
+                  : null,
               distanceKm: job.distanceKm,
               etaMinutes: job.estimatedMinutes,
             ),
@@ -329,13 +334,10 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                     trailing: IconButton(
                       icon: const Icon(Icons.call_rounded,
                           color: AppColors.success, size: 20),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                              content:
-                                  Text('Calling sender ${job.senderPhone}...')),
-                        );
-                      },
+                      onPressed: () => PhoneDialer.callPassenger(
+                        context,
+                        job.senderPhone,
+                      ),
                     ),
                   ),
                   const Divider(height: 12),
@@ -346,13 +348,10 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                     trailing: IconButton(
                       icon: const Icon(Icons.call_rounded,
                           color: AppColors.success, size: 20),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                              content: Text(
-                                  'Calling receiver ${job.receiverPhone}...')),
-                        );
-                      },
+                      onPressed: () => PhoneDialer.callPassenger(
+                        context,
+                        job.receiverPhone,
+                      ),
                     ),
                   ),
                 ],

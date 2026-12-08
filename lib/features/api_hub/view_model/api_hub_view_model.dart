@@ -389,15 +389,15 @@ class ApiHubViewModel extends StateNotifier<ApiHubState> {
     final start = DateTime.now().millisecondsSinceEpoch;
     state = state.copyWith(
       isLoading: true,
-      activeEndpoint: 'Accept Booking (/api/bookings/$id/accept/)',
+      activeEndpoint: 'Accept Booking (/api/driver/request/accept/)',
       clearError: true,
     );
     try {
-      final res = await _repo.acceptBooking(id);
+      final res = await _repo.acceptDriverRequest(id);
       final duration = DateTime.now().millisecondsSinceEpoch - start;
       state = state.copyWith(
         isLoading: false,
-        lastData: {'accepted': res, 'booking_id': id},
+        lastData: res.toJson(),
         lastStatusCode: 200,
         lastDurationMs: duration,
       );

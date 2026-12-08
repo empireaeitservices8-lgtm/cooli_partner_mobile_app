@@ -61,9 +61,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   }
 
   void _onVerify() async {
-    if (_enteredOtp.length < 6) {
+    if (_enteredOtp.length < 4) {
       setState(() {
-        _errorMessage = 'Please enter the complete 6-digit OTP';
+        _errorMessage = 'Please enter the complete 4-digit OTP';
       });
       return;
     }
@@ -181,7 +181,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           text: TextSpan(
                             style: AppTextStyles.bodyMedium,
                             children: [
-                              const TextSpan(text: 'We sent a 6-digit SMS code to\n'),
+                              const TextSpan(text: 'We sent a 4-digit SMS code to\n'),
                               TextSpan(
                                 text: widget.phoneNumber,
                                 style: const TextStyle(
@@ -207,9 +207,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                         ),
                         const SizedBox(height: 32),
 
-                        // 6-Digit Otp Field Component
+                        // 4-Digit Otp Field Component
                         OtpField(
-                          length: 6,
+                          length: 4,
                           onChanged: (val) {
                             setState(() {
                               _enteredOtp = val;

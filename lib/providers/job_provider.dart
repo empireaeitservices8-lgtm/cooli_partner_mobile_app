@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
+import '../models/api/api_models.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 import 'porter_provider.dart';
@@ -11,6 +12,7 @@ class JobsState {
   final List<Job> historyJobs;
   final Job? incomingRequest;
   final JobType? selectedFilter;
+  final AcceptBookingResponse? lastAcceptResponse;
   final bool isLoading;
   final String? error;
 
@@ -20,6 +22,7 @@ class JobsState {
     this.historyJobs = const [],
     this.incomingRequest,
     this.selectedFilter,
+    this.lastAcceptResponse,
     this.isLoading = false,
     this.error,
   });
@@ -32,6 +35,7 @@ class JobsState {
     bool clearIncoming = false,
     JobType? selectedFilter,
     bool clearFilter = false,
+    AcceptBookingResponse? lastAcceptResponse,
     bool? isLoading,
     String? error,
   }) {
@@ -43,6 +47,7 @@ class JobsState {
           clearIncoming ? null : (incomingRequest ?? this.incomingRequest),
       selectedFilter:
           clearFilter ? null : (selectedFilter ?? this.selectedFilter),
+      lastAcceptResponse: lastAcceptResponse ?? this.lastAcceptResponse,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -114,6 +119,10 @@ class JobsNotifier extends StateNotifier<JobsState> {
     state = state.copyWith(clearIncoming: true);
   }
 
+  void clearLocallyAccepted(String jobId) {
+    _locallyAccepted.remove(jobId);
+  }
+
   Future<bool> acceptJob(String jobId, {Job? fallbackJob}) async {
     final targetJob = state.availableJobs
             .where((j) => j.id == jobId)
@@ -139,7 +148,13 @@ class JobsNotifier extends StateNotifier<JobsState> {
       }
     }
 
-    final success = await ref.read(jobRepositoryProvider).acceptJob(jobId);
+    final acceptRes =
+        await ref.read(jobRepositoryProvider).acceptJobWithResponse(jobId);
+    final success = acceptRes != null &&
+        (acceptRes.isAccepted || acceptRes.bookingId != null);
+    if (acceptRes != null) {
+      state = state.copyWith(lastAcceptResponse: acceptRes);
+    }
     dismissIncomingJob();
     await loadJobs();
     return success || targetJob != null;

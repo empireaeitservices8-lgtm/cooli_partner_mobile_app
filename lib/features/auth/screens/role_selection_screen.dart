@@ -6,7 +6,6 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../models/models.dart';
-import '../../../services/mock_data.dart';
 import '../../../providers/providers.dart';
 
 class RoleSelectionScreen extends ConsumerStatefulWidget {
@@ -25,36 +24,65 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
     super.initState();
     final current = ref.read(partnerNotifierProvider).partner;
     _selectedRole = current.role;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadRegisteredRole();
+    });
   }
 
-  Partner _getPartnerForRole(PartnerRole role) {
-    switch (role) {
-      case PartnerRole.rider:
-        return MockData.riderPartner;
-      case PartnerRole.porter:
-        return MockData.porterPartner;
-      case PartnerRole.truckDriver:
-        return MockData.truckDriverPartner;
-      case PartnerRole.fleetOwner:
-        return MockData.fleetOwnerPartner;
+  Future<void> _loadRegisteredRole() async {
+    try {
+      final partner = await ref.read(profileRepositoryProvider).getProfile();
+      if (!mounted) return;
+      setState(() => _selectedRole = partner.role);
+      await ref.read(partnerNotifierProvider.notifier).switchPartner(partner);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not load your registered role: $error'),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
-  void _onConfirmSelection() {
-    final chosenPartner = _getPartnerForRole(_selectedRole);
+  Future<void> _onConfirmSelection() async {
+    try {
+      final chosenPartner =
+          await ref.read(profileRepositoryProvider).getProfile();
+      if (!mounted) return;
+      if (_selectedRole != chosenPartner.role) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Your registered partner role is ${chosenPartner.role.title}.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        setState(() => _selectedRole = chosenPartner.role);
+        return;
+      }
 
-    // 1. Switch active partner in state
-    ref.read(partnerNotifierProvider.notifier).switchPartner(chosenPartner);
+      await ref
+          .read(partnerNotifierProvider.notifier)
+          .switchPartner(chosenPartner);
 
-    // 2. Sync filter for jobs - RESTRICTED EXCLUSIVELY TO REGISTERED TYPE
-    final filter = _selectedRole.associatedJobType;
-    ref.read(jobsNotifierProvider.notifier).setFilter(filter);
+      // Sync the jobs filter with the role registered by the backend.
+      ref
+          .read(jobsNotifierProvider.notifier)
+          .setFilter(chosenPartner.role.associatedJobType);
 
-    // 3. Reload vehicles for chosen persona
-    ref.read(vehicleNotifierProvider.notifier).loadVehicles(chosenPartner);
-
-    // 4. Navigate to Dashboard
-    context.go('/home');
+      if (mounted) context.go('/home');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not load your registered partner: $error'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   @override

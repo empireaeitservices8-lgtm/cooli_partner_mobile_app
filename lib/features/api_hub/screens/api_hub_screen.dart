@@ -19,13 +19,19 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  // Controllers for testing
-  final _mobileController = TextEditingController(text: '9876543210');
-  final _otpController = TextEditingController(text: '123456');
-  final _usernameController = TextEditingController(text: 'driver_ravi');
-  final _emailController =
-      TextEditingController(text: 'ravi.driver@example.com');
+  final _mobileController = TextEditingController();
+  final _otpController = TextEditingController();
+  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _tokenController = TextEditingController();
+  final _latitudeController = TextEditingController();
+  final _longitudeController = TextEditingController();
+  final _vehicleNumberController = TextEditingController();
+  final _vehicleTypeController = TextEditingController();
+  final _vehicleBrandController = TextEditingController();
+  final _vehicleModelController = TextEditingController();
+  final _vehicleCapacityController = TextEditingController();
+  final _vehicleFuelTypeController = TextEditingController();
 
   @override
   void initState() {
@@ -41,6 +47,14 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
     _usernameController.dispose();
     _emailController.dispose();
     _tokenController.dispose();
+    _latitudeController.dispose();
+    _longitudeController.dispose();
+    _vehicleNumberController.dispose();
+    _vehicleTypeController.dispose();
+    _vehicleBrandController.dispose();
+    _vehicleModelController.dispose();
+    _vehicleCapacityController.dispose();
+    _vehicleFuelTypeController.dispose();
     super.dispose();
   }
 
@@ -292,11 +306,11 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
               username: _usernameController.text.trim(),
               email: _emailController.text.trim(),
               mobile: _mobileController.text.trim(),
-              drivingLicence: 'https://cooli.in/docs/dl_sample.png',
-              idProof: 'https://cooli.in/docs/aadhaar_sample.png',
-              bankAccountNumber: '987654321001',
-              bankName: 'HDFC Bank',
-              ifscCode: 'HDFC0001234',
+              drivingLicence: '',
+              idProof: '',
+              bankAccountNumber: '',
+              bankName: '',
+              ifscCode: '',
             );
             viewModel.registerDriver(req);
             _tabController.animateTo(1);
@@ -321,11 +335,29 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
         _buildActionCard(
           title: 'Update Location Ping',
           endpoint: 'POST /api/drivers/update_location/',
-          description:
-              'Broadcasts GPS lat/lng coordinates (Chennai / Kochi hub)',
+          description: 'Broadcasts the entered GPS latitude and longitude',
           color: const Color(0xFF06B6D4),
+          inputs: [
+            _buildInputField('Latitude', _latitudeController),
+            _buildInputField('Longitude', _longitudeController),
+          ],
           onExecute: () {
-            viewModel.updateLocation(13.0827, 80.2707);
+            final latitude = double.tryParse(_latitudeController.text.trim());
+            final longitude = double.tryParse(_longitudeController.text.trim());
+            if (latitude == null ||
+                longitude == null ||
+                latitude < -90 ||
+                latitude > 90 ||
+                longitude < -180 ||
+                longitude > 180) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Enter valid latitude and longitude values.'),
+                ),
+              );
+              return;
+            }
+            viewModel.updateLocation(latitude, longitude);
             _tabController.animateTo(1);
           },
         ),
@@ -360,21 +392,44 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
         _buildActionCard(
           title: 'Add New Vehicle',
           endpoint: 'POST /api/vehicles/',
-          description: 'Registers vehicle with RC and insurance details',
+          description: 'Registers a vehicle using the entered details',
           color: const Color(0xFFD97706),
+          inputs: [
+            _buildInputField('Vehicle Number', _vehicleNumberController),
+            _buildInputField('Vehicle Type', _vehicleTypeController),
+            _buildInputField('Brand', _vehicleBrandController),
+            _buildInputField('Model', _vehicleModelController),
+            _buildInputField('Capacity', _vehicleCapacityController),
+            _buildInputField('Fuel Type', _vehicleFuelTypeController),
+          ],
           onExecute: () {
+            final fields = [
+              _vehicleNumberController,
+              _vehicleTypeController,
+              _vehicleBrandController,
+              _vehicleModelController,
+              _vehicleCapacityController,
+              _vehicleFuelTypeController,
+            ];
+            if (fields.any((field) => field.text.trim().isEmpty)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Enter all vehicle details before submitting.'),
+                ),
+              );
+              return;
+            }
             final veh = VehicleApiModel(
-              vehicleNumber:
-                  'KL07CD${DateTime.now().millisecondsSinceEpoch % 10000}',
-              vehicleType: 'mini_truck',
-              brand: 'Tata',
-              model: 'Ace Gold',
-              capacity: '1.2 Ton',
-              fuelType: 'Diesel',
-              rcDocument: 'https://cooli.in/docs/rc.pdf',
-              insuranceDocument: 'https://cooli.in/docs/ins.pdf',
-              fitnessCertificate: 'https://cooli.in/docs/fitness.pdf',
-              status: 'available',
+              vehicleNumber: _vehicleNumberController.text.trim(),
+              vehicleType: _vehicleTypeController.text.trim(),
+              brand: _vehicleBrandController.text.trim(),
+              model: _vehicleModelController.text.trim(),
+              capacity: _vehicleCapacityController.text.trim(),
+              fuelType: _vehicleFuelTypeController.text.trim(),
+              rcDocument: null,
+              insuranceDocument: null,
+              fitnessCertificate: null,
+              status: '',
             );
             viewModel.addVehicle(veh);
             _tabController.animateTo(1);
@@ -919,7 +974,7 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Paste a valid JWT access token or use the Postman sample token for authenticated calls:',
+              'Paste a valid JWT access token returned by the backend:',
               style: TextStyle(color: Colors.white70, fontSize: 12),
             ),
             const SizedBox(height: 12),
@@ -938,17 +993,6 @@ class _ApiHubScreenState extends ConsumerState<ApiHubScreen>
               ),
             ),
             const SizedBox(height: 10),
-            TextButton(
-              onPressed: () {
-                // Postman sample token from collection
-                _tokenController.text =
-                    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzkxMjA0NjMxLCJpYXQiOjE3OTEyMDEwMzEsImp0aSI6ImM2YmVmOTFjNDE5NjRkZjE5MmRjZjIyYzUxOGM2MGRiIiwidXNlcl9pZCI6IjEifQ.K_h73ixQ-hfYyA1BqgkfLKotkqqyc7f95nO3omOe2-w';
-              },
-              child: Text(
-                'Paste Postman Sample Token',
-                style: TextStyle(color: AppColors.primaryYellow, fontSize: 11),
-              ),
-            ),
           ],
         ),
         actions: [

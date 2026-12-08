@@ -106,8 +106,7 @@ class Job {
       id: id,
       partnerId: partnerId,
       passengerName: customerName.isNotEmpty ? customerName : 'Passenger',
-      passengerPhone:
-          customerPhone.isNotEmpty ? customerPhone : '+91 98765 43210',
+      passengerPhone: customerPhone.trim(),
       passengerRating: customerRating,
       otp: '4821',
       pickup: pickup,
@@ -139,8 +138,7 @@ class Job {
         };
 
     String recName = customerName.isNotEmpty ? customerName : 'Receiver';
-    String recPhone =
-        customerPhone.isNotEmpty ? customerPhone : '+91 98765 43210';
+    String recPhone = customerPhone.trim();
 
     if (instructions != null && instructions!.contains('Receiver:')) {
       final recMatch =
@@ -179,8 +177,7 @@ class Job {
       weightKg: weightKg ?? 25.0,
       packageCount: pkgCount,
       senderName: customerName.isNotEmpty ? customerName : 'Sender',
-      senderPhone:
-          customerPhone.isNotEmpty ? customerPhone : '+91 98765 43210',
+      senderPhone: customerPhone.trim(),
       receiverName: recName,
       receiverPhone: recPhone,
       pickup: pickup,
@@ -238,8 +235,7 @@ class Job {
       estimatedDriverEarnings: netEarnings > 0 ? netEarnings : offeredPrice * 0.85,
       status: mappedStatus,
       shipperName: customerName.isNotEmpty ? customerName : 'Shipper',
-      shipperPhone:
-          customerPhone.isNotEmpty ? customerPhone : '+91 98765 43210',
+      shipperPhone: customerPhone.trim(),
       shipperRating: customerRating,
       notes: instructions,
       createdAt: createdAt,

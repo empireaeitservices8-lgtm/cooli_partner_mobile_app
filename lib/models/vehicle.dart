@@ -30,8 +30,8 @@ class Vehicle {
   final VehicleVerificationState verificationState;
   final bool isActive;
   final String rcNumber;
-  final DateTime insuranceExpiry;
-  final DateTime fitnessExpiry;
+  final DateTime? insuranceExpiry;
+  final DateTime? fitnessExpiry;
   final String? imageUrl;
   final String? depotImageUrl;
   final List<int>? depotImageBytes;
@@ -60,8 +60,8 @@ class Vehicle {
     required this.verificationState,
     this.isActive = false,
     required this.rcNumber,
-    required this.insuranceExpiry,
-    required this.fitnessExpiry,
+    this.insuranceExpiry,
+    this.fitnessExpiry,
     this.imageUrl,
     this.depotImageUrl,
     this.depotImageBytes,

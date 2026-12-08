@@ -50,10 +50,11 @@ class _PartnerRegistrationScreenState
   final _pincodeController = TextEditingController();
 
   // Step 4: Vehicle
-  String _vehicleType = 'Car';
-  List<RideVehicleType> _rideVehicleTypes = RideVehicleType.dummyVehicleTypes;
+  String _vehicleType = '';
+  List<RideVehicleType> _rideVehicleTypes = [];
   bool _isLoadingVehicleTypes = false;
   bool _hasLoadedVehicleTypes = false;
+  String? _vehicleTypesError;
   final _vehicleRegController = TextEditingController();
   final _vehicleModelController = TextEditingController();
 
@@ -106,20 +107,33 @@ class _PartnerRegistrationScreenState
     try {
       final types =
           await ref.read(driverApiRepositoryProvider).getRideVehicleTypes();
-      if (mounted && types.isNotEmpty) {
+      if (mounted) {
+        final activeTypes =
+            types.where((type) => type.isActive).toList(growable: false);
         setState(() {
-          _rideVehicleTypes = types;
+          _rideVehicleTypes = activeTypes;
           _hasLoadedVehicleTypes = true;
-          if (_selectedRole == PartnerRole.rider) {
+          _vehicleTypesError = activeTypes.isEmpty
+              ? 'The backend did not return any active vehicle types.'
+              : null;
+          if (_selectedRole == PartnerRole.rider &&
+              !_rideVehicleTypes.any(
+                  (t) => t.name.toLowerCase() == _vehicleType.toLowerCase())) {
             _vehicleType =
-                types.any((t) => t.name == 'Car') ? 'Car' : types.first.name;
+                _rideVehicleTypes.any((t) => t.name == 'Car')
+                    ? 'Car'
+                    : (_rideVehicleTypes.isEmpty
+                        ? ''
+                        : _rideVehicleTypes.first.name);
           }
         });
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          _rideVehicleTypes = RideVehicleType.dummyVehicleTypes;
+          _rideVehicleTypes = [];
+          _hasLoadedVehicleTypes = true;
+          _vehicleTypesError = error.toString();
         });
       }
     } finally {
@@ -278,7 +292,8 @@ class _PartnerRegistrationScreenState
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('✓ Real camera selfie captured and verified for KYC!'),
+              content:
+                  Text('✓ Real camera selfie captured and verified for KYC!'),
               backgroundColor: AppColors.success,
               duration: Duration(seconds: 3),
             ),
@@ -286,15 +301,13 @@ class _PartnerRegistrationScreenState
         }
       }
     } catch (e) {
-      debugPrint('Real camera capture notice: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Device camera note: ${e.toString().split("\n").first}. Opening selfie viewfinder...'),
-            backgroundColor: const Color(0xFFD97706),
+            content: Text('Could not open the camera: $e'),
+            backgroundColor: AppColors.error,
           ),
         );
-        _openLiveSelfieCamera();
       }
     }
   }
@@ -336,6 +349,7 @@ class _PartnerRegistrationScreenState
     }
   }
 
+  // ignore: unused_element
   void _openLiveSelfieCamera() {
     showModalBottomSheet(
       context: context,
@@ -380,11 +394,14 @@ class _PartnerRegistrationScreenState
                                 Container(
                                   padding: const EdgeInsets.all(6),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primaryBlue.withOpacity(0.2),
+                                    color:
+                                        AppColors.primaryBlue.withOpacity(0.2),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
-                                  child: const Icon(Icons.face_retouching_natural_rounded,
-                                      color: AppColors.primaryBlue, size: 20),
+                                  child: const Icon(
+                                      Icons.face_retouching_natural_rounded,
+                                      color: AppColors.primaryBlue,
+                                      size: 20),
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
@@ -411,7 +428,8 @@ class _PartnerRegistrationScreenState
                           isCaptured
                               ? 'Ensure your face is clearly visible without glasses or masks.'
                               : 'Center your face within the oval frame in good lighting.',
-                          style: const TextStyle(color: Colors.white60, fontSize: 12),
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 12),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -481,8 +499,7 @@ class _PartnerRegistrationScreenState
                                 ),
 
                               // Shutter flash effect
-                              if (isFlashing)
-                                Container(color: Colors.white),
+                              if (isFlashing) Container(color: Colors.white),
 
                               // Face Oval Guide Frame
                               if (!isCaptured)
@@ -577,24 +594,8 @@ class _PartnerRegistrationScreenState
                                   icon: Icons.check_rounded,
                                   backgroundColor: const Color(0xFF10B981),
                                   onPressed: () {
-                                    final safeName =
-                                        'selfie_${_nameController.text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_front.jpg';
-                                    setState(() {
-                                      _selfieFileName = safeName.isNotEmpty
-                                          ? safeName
-                                          : 'partner_selfie_front.jpg';
-                                      _selfieBytes = kSampleDocumentJpgBytes;
-                                      _selfieUrl =
-                                          'assets/images/driver_avatar.jpg';
-                                    });
                                     Navigator.pop(ctx);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                            '✓ Live selfie captured and verified for identity!'),
-                                        backgroundColor: AppColors.success,
-                                      ),
-                                    );
+                                    _takeRealCameraSelfie();
                                   },
                                 ),
                               ),
@@ -732,56 +733,12 @@ class _PartnerRegistrationScreenState
               const SizedBox(height: 20),
               _buildSelfiePickerOptionTile(
                 ctx,
-                icon: Icons.camera_front_rounded,
-                title: '📸 Take Real Selfie (Device Camera)',
-                subtitle: 'Opens real front-facing camera to capture live selfie',
-                isHighlighted: true,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _takeRealCameraSelfie();
-                },
-              ),
-              const SizedBox(height: 10),
-              _buildSelfiePickerOptionTile(
-                ctx,
                 icon: Icons.photo_library_rounded,
                 title: 'Choose from Photo Gallery',
                 subtitle: 'Select passport-size or clear front face photo',
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickSelfieFromGallery();
-                },
-              ),
-              const SizedBox(height: 10),
-              _buildSelfiePickerOptionTile(
-                ctx,
-                icon: Icons.crop_free_rounded,
-                title: 'In-App Viewfinder Frame',
-                subtitle: 'Center face in oval frame alignment guide',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _openLiveSelfieCamera();
-                },
-              ),
-              const SizedBox(height: 10),
-              _buildSelfiePickerOptionTile(
-                ctx,
-                icon: Icons.verified_user_rounded,
-                title: 'Use Verified Specimen Selfie (Demo)',
-                subtitle: 'Instantly attach compliant driver KYC selfie',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _selfieFileName = 'verified_driver_selfie.jpg';
-                    _selfieBytes = kSampleDocumentJpgBytes;
-                    _selfieUrl = 'assets/images/driver_avatar.jpg';
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('✓ Verified partner selfie attached!'),
-                      backgroundColor: AppColors.primaryBlue,
-                    ),
-                  );
                 },
               ),
             ],
@@ -870,9 +827,9 @@ class _PartnerRegistrationScreenState
             style: AppTextStyles.titleMedium
                 .copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text(
-            '4 user categories can use the COOLI PARTNER app. Select your category:',
-            style: AppTextStyles.bodySmall),
+        // Text(
+        //     '4 user categories can use the COOLI PARTNER app. Select your category:',
+        //     style: AppTextStyles.bodySmall),
         const SizedBox(height: 14),
 
         // 4 Role Cards
@@ -909,7 +866,7 @@ class _PartnerRegistrationScreenState
                         ? 'Car'
                         : (_rideVehicleTypes.isNotEmpty
                             ? _rideVehicleTypes.first.name
-                            : 'Car');
+                            : '');
                     break;
                   case PartnerRole.porter:
                     _vehicleType = 'Mini Truck (Tata Ace)';
@@ -918,7 +875,8 @@ class _PartnerRegistrationScreenState
                     _vehicleType = 'Heavy Truck (Ashok Leyland 16T)';
                     break;
                   case PartnerRole.fleetOwner:
-                    _vehicleType = 'Commercial Truck Fleet (Heavy Freight & Containers)';
+                    _vehicleType =
+                        'Commercial Truck Fleet (Heavy Freight & Containers)';
                     break;
                 }
               });
@@ -1027,7 +985,8 @@ class _PartnerRegistrationScreenState
                           ),
                           child: ClipOval(
                             child: _selfieFileName != null
-                                ? (_selfieBytes != null && _selfieBytes!.length > 200
+                                ? (_selfieBytes != null &&
+                                        _selfieBytes!.length > 200
                                     ? Image.memory(
                                         Uint8List.fromList(_selfieBytes!),
                                         fit: BoxFit.cover,
@@ -1035,14 +994,15 @@ class _PartnerRegistrationScreenState
                                         height: 80,
                                       )
                                     : Image.asset(
-                                        _selfieUrl ?? 'assets/images/driver_avatar.jpg',
+                                        _selfieUrl ??
+                                            'assets/images/driver_avatar.jpg',
                                         fit: BoxFit.cover,
                                         width: 80,
                                         height: 80,
                                       ))
                                 : Container(
-                                    color: AppColors.primaryBlue
-                                        .withOpacity(0.08),
+                                    color:
+                                        AppColors.primaryBlue.withOpacity(0.08),
                                     child: const Center(
                                       child: Icon(Icons.camera_front_rounded,
                                           size: 36,
@@ -1125,8 +1085,7 @@ class _PartnerRegistrationScreenState
                           Text(
                             'Clear front-camera selfie required for ${_selectedRole.title}.',
                             style: AppTextStyles.caption.copyWith(
-                                color: AppColors.textSecondary,
-                                fontSize: 11.5),
+                                color: AppColors.textSecondary, fontSize: 11.5),
                           ),
                         ],
                       ],
@@ -1231,36 +1190,15 @@ class _PartnerRegistrationScreenState
             style: AppTextStyles.titleMedium
                 .copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        Text(
-            'Add your mobile number and email for verification and payout updates.',
+        Text('Add your email for verification ',
             style: AppTextStyles.bodySmall),
         const SizedBox(height: 20),
         CooliTextField(
           controller: _emailController,
           label: 'Email Address',
-          hintText: 'e.g. rahul@domain.com',
+          hintText: 'e.g. rahul@gmail.com',
           keyboardType: TextInputType.emailAddress,
           prefixIcon: const Icon(Icons.email_outlined),
-        ),
-        const SizedBox(height: 16),
-        CooliTextField(
-          controller: _phoneController,
-          label: 'Mobile Number',
-          hintText: '10-digit mobile number',
-          keyboardType: TextInputType.phone,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(10),
-          ],
-          prefixIcon: const Icon(Icons.phone_android_rounded),
-        ),
-        const SizedBox(height: 16),
-        CooliTextField(
-          controller: _altPhoneController,
-          label: 'Alternative Contact Number',
-          hintText: 'e.g. 94471 20984',
-          keyboardType: TextInputType.phone,
-          prefixIcon: const Icon(Icons.phone_outlined),
         ),
       ],
     );
@@ -1274,7 +1212,7 @@ class _PartnerRegistrationScreenState
             style: AppTextStyles.titleMedium
                 .copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        Text('Select your primary operating city in Kerala / South India.',
+        Text('Select your primary operating city in Kerala',
             style: AppTextStyles.bodySmall),
         const SizedBox(height: 20),
         CooliTextField(
@@ -1282,14 +1220,6 @@ class _PartnerRegistrationScreenState
           label: 'Primary Operating City',
           hintText: 'e.g. Kochi, Thrissur, Kozhikode',
           prefixIcon: const Icon(Icons.location_city_rounded),
-        ),
-        const SizedBox(height: 16),
-        CooliTextField(
-          controller: _pincodeController,
-          label: 'Residential PIN Code',
-          hintText: 'e.g. 682016',
-          keyboardType: TextInputType.number,
-          prefixIcon: const Icon(Icons.pin_drop_outlined),
         ),
       ],
     );
@@ -1302,143 +1232,126 @@ class _PartnerRegistrationScreenState
   }
 
   Future<void> _showVehicleTypeBottomSheet() async {
-    // Call the ride vehicle-types API if not loaded yet
-    if (!_hasLoadedVehicleTypes) {
-      await _loadRideVehicleTypes();
-    }
-
     if (!mounted) return;
+
+    bool triggeredFetch = false;
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            if (!triggeredFetch &&
+                !_hasLoadedVehicleTypes &&
+                !_isLoadingVehicleTypes) {
+              triggeredFetch = true;
+              _loadRideVehicleTypes().then((_) {
+                if (ctx.mounted) setModalState(() {});
+              });
+            }
+            return Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Select Vehicle Type',
-                        style: AppTextStyles.titleMedium.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 18,
-                        ),
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      const SizedBox(height: 2),
-                      Row(
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryBlue.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'GET api/ride/vehicle-types/',
-                              style: AppTextStyles.caption.copyWith(
-                                color: AppColors.primaryBlue,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 10.5,
-                              ),
+                          Text(
+                            'Select Vehicle Type',
+                            style: AppTextStyles.titleMedium.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
                             ),
                           ),
                         ],
                       ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded,
+                            color: AppColors.primaryBlue),
+                        tooltip: 'Refresh from API',
+                        onPressed: () async {
+                          await _loadRideVehicleTypes(force: true);
+                          if (ctx.mounted) setModalState(() {});
+                        },
+                      ),
                     ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh_rounded,
-                        color: AppColors.primaryBlue),
-                    tooltip: 'Refresh from API',
-                    onPressed: () async {
-                      await _loadRideVehicleTypes(force: true);
-                      (ctx as Element).markNeedsBuild();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              ..._rideVehicleTypes.map((type) {
-                final isSelected = _vehicleType
-                        .toLowerCase()
-                        .contains(type.name.toLowerCase()) ||
-                    _vehicleType == type.name;
+                  const SizedBox(height: 16),
+                  ..._rideVehicleTypes.map((type) {
+                    final isSelected = _vehicleType.trim().toLowerCase() ==
+                        type.name.trim().toLowerCase();
 
-                IconData iconData;
-                final lower = type.name.toLowerCase();
-                if (lower.contains('bike')) {
-                  iconData = Icons.two_wheeler_rounded;
-                } else if (lower.contains('auto')) {
-                  iconData = Icons.electric_rickshaw_rounded;
-                } else if (lower.contains('bmw')) {
-                  iconData = Icons.auto_awesome_rounded;
-                } else if (lower.contains('premium')) {
-                  iconData = Icons.car_rental_rounded;
-                } else {
-                  iconData = Icons.directions_car_rounded;
-                }
+                    IconData iconData;
+                    final lower = type.name.toLowerCase();
+                    if (lower.contains('bike')) {
+                      iconData = Icons.two_wheeler_rounded;
+                    } else if (lower.contains('auto')) {
+                      iconData = Icons.electric_rickshaw_rounded;
+                    } else if (lower.contains('bmw')) {
+                      iconData = Icons.auto_awesome_rounded;
+                    } else if (lower.contains('premium')) {
+                      iconData = Icons.car_rental_rounded;
+                    } else {
+                      iconData = Icons.directions_car_rounded;
+                    }
 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primaryBlue.withOpacity(0.08)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected
-                          ? AppColors.primaryBlue
-                          : AppColors.cardBorder,
-                      width: isSelected ? 2 : 1,
-                    ),
-                  ),
-                  child: ListTile(
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                    leading: Container(
-                      width: 44,
-                      height: 44,
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.primaryBlue
-                            : const Color(0xFFE2E8F0),
-                        borderRadius: BorderRadius.circular(12),
+                            ? AppColors.primaryBlue.withOpacity(0.08)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primaryBlue
+                              : AppColors.cardBorder,
+                          width: isSelected ? 2 : 1,
+                        ),
                       ),
-                      child: Icon(
-                        iconData,
-                        color:
-                            isSelected ? Colors.white : AppColors.textPrimary,
-                        size: 22,
-                      ),
-                    ),
-                    title: Row(
-                      children: [
-                        Text(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 4),
+                        leading: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.primaryBlue
+                                : const Color(0xFFE2E8F0),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            iconData,
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.textPrimary,
+                            size: 22,
+                          ),
+                        ),
+                        title: Text(
                           type.name,
                           style: AppTextStyles.body.copyWith(
                             fontWeight: FontWeight.w700,
@@ -1447,46 +1360,38 @@ class _PartnerRegistrationScreenState
                                 : AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade200,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            'ID ${type.id}',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.black54,
-                            ),
+                        subtitle: Text(
+                          type.description,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 12,
                           ),
                         ),
-                      ],
-                    ),
-                    subtitle: Text(
-                      type.description,
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
+                        trailing: isSelected
+                            ? const Icon(Icons.check_circle_rounded,
+                                color: AppColors.primaryBlue)
+                            : const Icon(Icons.arrow_forward_ios_rounded,
+                                size: 14, color: AppColors.textTertiary),
+                        onTap: () {
+                          _onSelectVehicleType(type);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                    );
+                  }),
+                  if (_rideVehicleTypes.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        _vehicleTypesError ?? 'No vehicle types are available.',
+                        style: AppTextStyles.bodySmall
+                            .copyWith(color: AppColors.error),
                       ),
                     ),
-                    trailing: isSelected
-                        ? const Icon(Icons.check_circle_rounded,
-                            color: AppColors.primaryBlue)
-                        : const Icon(Icons.arrow_forward_ios_rounded,
-                            size: 14, color: AppColors.textTertiary),
-                    onTap: () {
-                      _onSelectVehicleType(type);
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                );
-              }),
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -1514,18 +1419,15 @@ class _PartnerRegistrationScreenState
                 ? 'Commercial Truck Fleet (Heavy Freight)'
                 : 'Heavy Commercial Truck (16T - 28T)'))
         : (_vehicleType.isNotEmpty
-            ? (_vehicleType.toLowerCase().contains('cab') ||
-                    _vehicleType.toLowerCase().contains('taxi')
-                ? _vehicleType
-                : 'Cab / Taxi ($_vehicleType)')
-            : 'Cab / Taxi (Dzire)');
+            ? _vehicleType
+            : '');
 
     final matchedType = !isTruckOnly
         ? _rideVehicleTypes.cast<RideVehicleType?>().firstWhere(
             (vt) =>
                 vt != null &&
-                (_vehicleType.toLowerCase().contains(vt.name.toLowerCase()) ||
-                    _vehicleType == vt.name),
+                _vehicleType.trim().toLowerCase() ==
+                    vt.name.trim().toLowerCase(),
             orElse: () => null)
         : null;
 
@@ -1575,224 +1477,182 @@ class _PartnerRegistrationScreenState
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                isTruckOnly ? 'Truck Category' : 'Vehicle Category',
-                style: AppTextStyles.bodyMedium
-                    .copyWith(fontWeight: FontWeight.w600),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isTruckOnly ? 'Truck Category' : 'Vehicle Category',
+              style: AppTextStyles.bodyMedium
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+            if (_isLoadingVehicleTypes && !isTruckOnly)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              if (_isLoadingVehicleTypes && !isTruckOnly)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          ],
+        ),
+        const SizedBox(height: 8),
 
-          // ── Clickable Box that calls API & opens vehicle types picker ──
-          InkWell(
-            onTap: isTruckOnly ? null : _showVehicleTypeBottomSheet,
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.cardBorder, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
+        // ── Clickable Box that calls API & opens vehicle types picker ──
+        InkWell(
+          onTap: isTruckOnly ? null : _showVehicleTypeBottomSheet,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.cardBorder, width: 1.2),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.02),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: (isTruckOnly
+                            ? AppColors.secondaryPurple
+                            : AppColors.primaryBlue)
+                        .withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: (isTruckOnly
-                              ? AppColors.secondaryPurple
-                              : AppColors.primaryBlue)
-                          .withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      displayIcon,
-                      size: 20,
-                      color: isTruckOnly
-                          ? AppColors.secondaryPurple
-                          : AppColors.primaryBlue,
-                    ),
+                  child: Icon(
+                    displayIcon,
+                    size: 20,
+                    color: isTruckOnly
+                        ? AppColors.secondaryPurple
+                        : AppColors.primaryBlue,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayCategory,
-                          style: AppTextStyles.body.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayCategory,
+                        style: AppTextStyles.body.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                         ),
-                        Text(
-                          isTruckOnly
-                              ? (isFleetOwner
-                                  ? 'Heavy freight & multi-axle carrier fleet'
-                                  : 'Heavy multi-axle freight truck for interstate loads')
-                              : (matchedType?.description ??
-                                  'Tap to choose vehicle category'),
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textTertiary,
-                            fontSize: 11.5,
-                          ),
+                      ),
+                      Text(
+                        isTruckOnly
+                            ? (isFleetOwner
+                                ? 'Heavy freight & multi-axle carrier fleet'
+                                : 'Heavy multi-axle freight truck for interstate loads')
+                            : (matchedType?.description ??
+                                'Tap to choose vehicle category'),
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textTertiary,
+                          fontSize: 11.5,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  if (!isTruckOnly)
-                    const Icon(
-                      Icons.arrow_drop_down_rounded,
-                      color: AppColors.textSecondary,
-                      size: 28,
-                    ),
-                ],
-              ),
+                ),
+                if (!isTruckOnly)
+                  const Icon(
+                    Icons.arrow_drop_down_rounded,
+                    color: AppColors.textSecondary,
+                    size: 28,
+                  ),
+              ],
             ),
           ),
+        ),
+        if (!isTruckOnly && _vehicleTypesError != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _vehicleTypesError!,
+                  style: AppTextStyles.caption.copyWith(color: AppColors.error),
+                ),
+              ),
+              TextButton(
+                onPressed: _isLoadingVehicleTypes
+                    ? null
+                    : () => _loadRideVehicleTypes(force: true),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ],
 
+        if (isTruckOnly) ...[
           const SizedBox(height: 14),
 
-          // ── Direct Quick-Select Chips (Commercial Trucks / Ride Types) ──
+          // ── Direct Quick-Select Chips (Commercial Trucks) ──
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                isTruckOnly ? 'Select Commercial Truck Type' : 'Select Ride Type (from API)',
+                'Select Commercial Truck Type',
                 style: AppTextStyles.caption.copyWith(
                   fontWeight: FontWeight.w700,
                   color: AppColors.textSecondary,
                 ),
               ),
-              if (!isTruckOnly)
-                InkWell(
-                  onTap: _showVehicleTypeBottomSheet,
-                  child: Text(
-                    'View All (${_rideVehicleTypes.length})',
-                    style: AppTextStyles.caption.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryBlue,
-                    ),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: isTruckOnly
-                  ? truckTypesList.map((tt) {
-                      final isSelected = _vehicleType.contains(tt) ||
-                          tt.contains(_vehicleType) ||
-                          (_vehicleType.isEmpty && tt == truckTypesList.first);
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                          avatar: Icon(
-                            tt.contains('Container')
-                                ? Icons.airport_shuttle_rounded
-                                : Icons.local_shipping_rounded,
-                            size: 16,
-                            color: isSelected
-                                ? Colors.white
-                                : AppColors.secondaryPurple,
-                          ),
-                          label: Text(tt),
-                          backgroundColor: isSelected
-                              ? AppColors.secondaryPurple
-                              : Colors.white,
-                          labelStyle: TextStyle(
-                            color: isSelected ? Colors.white : AppColors.textPrimary,
-                            fontWeight:
-                                isSelected ? FontWeight.w800 : FontWeight.w600,
-                            fontSize: 12.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
-                              color: isSelected
-                                  ? AppColors.secondaryPurple
-                                  : AppColors.cardBorder,
-                              width: 1.2,
-                            ),
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _vehicleType = tt;
-                            });
-                          },
-                        ),
-                      );
-                    }).toList()
-                  : _rideVehicleTypes.map((vt) {
-                      final isSelected =
-                          _vehicleType.toLowerCase().contains(vt.name.toLowerCase()) ||
-                              _vehicleType == vt.name;
-
-                      IconData chipIcon;
-                      final l = vt.name.toLowerCase();
-                      if (l.contains('bike')) {
-                        chipIcon = Icons.two_wheeler_rounded;
-                      } else if (l.contains('auto')) {
-                        chipIcon = Icons.electric_rickshaw_rounded;
-                      } else if (l.contains('bmw')) {
-                        chipIcon = Icons.auto_awesome_rounded;
-                      } else if (l.contains('premium')) {
-                        chipIcon = Icons.car_rental_rounded;
-                      } else {
-                        chipIcon = Icons.directions_car_rounded;
-                      }
-
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                          avatar: Icon(
-                            chipIcon,
-                            size: 16,
-                            color: isSelected ? Colors.white : AppColors.primaryBlue,
-                          ),
-                          label: Text(vt.name),
-                          backgroundColor:
-                              isSelected ? AppColors.primaryBlue : Colors.white,
-                          labelStyle: TextStyle(
-                            color: isSelected ? Colors.white : AppColors.textPrimary,
-                            fontWeight:
-                                isSelected ? FontWeight.w800 : FontWeight.w600,
-                            fontSize: 12.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
-                              color: isSelected
-                                  ? AppColors.primaryBlue
-                                  : AppColors.cardBorder,
-                              width: 1.2,
-                            ),
-                          ),
-                          onPressed: () => _onSelectVehicleType(vt),
-                        ),
-                      );
-                    }).toList(),
+              children: truckTypesList.map((tt) {
+                final isSelected = _vehicleType.contains(tt) ||
+                    tt.contains(_vehicleType) ||
+                    (_vehicleType.isEmpty && tt == truckTypesList.first);
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ActionChip(
+                    avatar: Icon(
+                      tt.contains('Container')
+                          ? Icons.airport_shuttle_rounded
+                          : Icons.local_shipping_rounded,
+                      size: 16,
+                      color:
+                          isSelected ? Colors.white : AppColors.secondaryPurple,
+                    ),
+                    label: Text(tt),
+                    backgroundColor:
+                        isSelected ? AppColors.secondaryPurple : Colors.white,
+                    labelStyle: TextStyle(
+                      color: isSelected ? Colors.white : AppColors.textPrimary,
+                      fontWeight:
+                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isSelected
+                            ? AppColors.secondaryPurple
+                            : AppColors.cardBorder,
+                        width: 1.2,
+                      ),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _vehicleType = tt;
+                      });
+                    },
+                  ),
+                );
+              }).toList(),
             ),
           ),
+        ],
 
         const SizedBox(height: 16),
         CooliTextField(
@@ -1819,19 +1679,20 @@ class _PartnerRegistrationScreenState
         Row(
           children: [
             const Icon(Icons.folder_shared_rounded,
-                color: AppColors.primaryBlue,
-                size: 20),
+                color: AppColors.primaryBlue, size: 20),
             const SizedBox(width: 8),
             Text(
               'Vehicle Supporting Documents',
-              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
+              style: AppTextStyles.titleMedium
+                  .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
             ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
           'Upload RC Book, Pollution Certificate, and Insurance policy for fast RTO verification.',
-          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+          style:
+              AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 14),
 
@@ -1843,6 +1704,8 @@ class _PartnerRegistrationScreenState
           fileName: _rcDocFileName,
           documentBytes: _rcDocBytes,
           isUploaded: _rcDocFileName != null,
+          isRequired: false,
+          showRequirementBadge: false,
           onDocumentPicked: (name, bytes) {
             setState(() {
               _rcDocFileName = name;
@@ -1865,6 +1728,8 @@ class _PartnerRegistrationScreenState
           fileName: _pollutionDocFileName,
           documentBytes: _pollutionDocBytes,
           isUploaded: _pollutionDocFileName != null,
+          isRequired: false,
+          showRequirementBadge: false,
           onDocumentPicked: (name, bytes) {
             setState(() {
               _pollutionDocFileName = name;
@@ -1887,6 +1752,8 @@ class _PartnerRegistrationScreenState
           fileName: _insuranceDocFileName,
           documentBytes: _insuranceDocBytes,
           isUploaded: _insuranceDocFileName != null,
+          isRequired: false,
+          showRequirementBadge: false,
           onDocumentPicked: (name, bytes) {
             setState(() {
               _insuranceDocFileName = name;
@@ -1922,32 +1789,6 @@ class _PartnerRegistrationScreenState
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
-
-        // Verification Selfie Upload Card (Driver, Porter, Fleet Owner)
-        VehicleDocumentUploadCard(
-          title: 'Identity Verification Selfie',
-          subtitle: 'Live facial photo for identity matching',
-          icon: Icons.face_retouching_natural_rounded,
-          fileName: _selfieFileName,
-          documentBytes: _selfieBytes,
-          isUploaded: _selfieFileName != null,
-          isRequired: true,
-          onDocumentPicked: (name, bytes) {
-            setState(() {
-              _selfieFileName = name;
-              _selfieBytes = bytes;
-              _selfieUrl = 'captured_selfie.jpg';
-            });
-          },
-          onRemove: () {
-            setState(() {
-              _selfieFileName = null;
-              _selfieBytes = null;
-              _selfieUrl = null;
-            });
-          },
-        ),
-        const SizedBox(height: 16),
 
         if (!isFleetOwner) ...[
           CooliTextField(
@@ -2231,9 +2072,13 @@ class _PartnerRegistrationScreenState
     }
 
     setState(() => _isSubmitting = true);
+    final rawPhoneInput = _phoneController.text.trim();
+    final effectivePhone = rawPhoneInput.isNotEmpty
+        ? '+91 $rawPhoneInput'
+        : (ref.read(authNotifierProvider).pendingPhone ?? '');
     final success = await ref.read(authNotifierProvider.notifier).register(
           name: _nameController.text.trim(),
-          phone: '+91 ${_phoneController.text.trim()}',
+          phone: effectivePhone,
           email: _emailController.text.trim(),
           city: _cityController.text.trim(),
           role: _selectedRole,
@@ -2253,10 +2098,7 @@ class _PartnerRegistrationScreenState
 
     if (!success) {
       final error = ref.read(authNotifierProvider).errorMessage;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(error ?? 'Registration failed. Please try again.')),
-      );
+      _showErrorSnackBar(error ?? 'Registration failed. Please try again.');
       return;
     }
 
@@ -2269,8 +2111,7 @@ class _PartnerRegistrationScreenState
       );
       return;
     }
-    final activePartner =
-        registeredPartner.copyWith(status: PartnerStatus.active);
+    final activePartner = registeredPartner;
     await ref
         .read(partnerNotifierProvider.notifier)
         .switchPartner(activePartner);
@@ -2297,7 +2138,8 @@ class _PartnerRegistrationScreenState
       final regVehicle = Vehicle(
         id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
         partnerId: activePartner.id,
-        fleetOwnerId: _selectedRole == PartnerRole.fleetOwner ? activePartner.id : null,
+        fleetOwnerId:
+            _selectedRole == PartnerRole.fleetOwner ? activePartner.id : null,
         type: vehType,
         makeModel: _vehicleModelController.text.trim().isNotEmpty
             ? _vehicleModelController.text.trim()
@@ -2311,8 +2153,6 @@ class _PartnerRegistrationScreenState
         rcNumber: _rcNumberController.text.trim().isNotEmpty
             ? _rcNumberController.text.trim()
             : _vehicleRegController.text.trim().toUpperCase(),
-        insuranceExpiry: DateTime.now().add(const Duration(days: 365)),
-        fitnessExpiry: DateTime.now().add(const Duration(days: 730)),
         rcDocument: _rcDocFileName,
         rcDocumentBytes: _rcDocBytes,
         pollutionCertificate: _pollutionDocFileName,
@@ -2323,12 +2163,22 @@ class _PartnerRegistrationScreenState
 
       try {
         await ref.read(vehicleNotifierProvider.notifier).addVehicle(regVehicle);
-      } catch (_) {}
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Partner registered, but vehicle save failed: $error'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+      }
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('🎉 Registration & vehicle setup successful! Welcome to COOLI Partner.'),
+        content: Text(
+            '🎉 Registration & vehicle setup successful! Welcome to COOLI Partner.'),
         backgroundColor: AppColors.success,
         duration: Duration(seconds: 2),
       ),
@@ -2351,37 +2201,24 @@ class _PartnerRegistrationScreenState
         break;
 
       case 1: // Contact Information
-        final phone = _phoneController.text.trim();
         final email = _emailController.text.trim();
-        final altPhone = _altPhoneController.text.trim();
 
-        if (phone.isEmpty) {
-          message = 'Please enter your 10-digit mobile number.';
-        } else if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
-          message = 'Please enter a valid 10-digit Indian mobile number.';
-        } else if (email.isEmpty) {
+        if (email.isEmpty) {
           message = 'Please enter your email address.';
-        } else if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email)) {
-          message = 'Please enter a valid email address (e.g. rahul@domain.com).';
-        } else if (altPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(altPhone)) {
-          message = 'Alternative contact number must be a valid 10-digit mobile number.';
-        } else if (altPhone.isNotEmpty && altPhone == phone) {
-          message = 'Alternative contact number cannot be identical to primary mobile number.';
+        } else if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+            .hasMatch(email)) {
+          message =
+              'Please enter a valid email address (e.g. rahul@gmail.com).';
         }
         break;
 
       case 2: // Address
         final city = _cityController.text.trim();
-        final pincode = _pincodeController.text.trim();
 
         if (city.isEmpty) {
           message = 'Please enter your primary operating city.';
         } else if (city.length < 2) {
           message = 'City name must be at least 2 characters.';
-        } else if (pincode.isEmpty) {
-          message = 'Please enter your 6-digit residential PIN code.';
-        } else if (!RegExp(r'^[1-9]\d{5}$').hasMatch(pincode)) {
-          message = 'Please enter a valid 6-digit PIN code (e.g. 682016).';
         }
         break;
 
@@ -2405,56 +2242,28 @@ class _PartnerRegistrationScreenState
             .hasMatch(reg)) {
           message =
               'Please enter a valid vehicle registration number (e.g. KL 07 AB 1234).';
+        } else if (!isTruckOnly &&
+            !_rideVehicleTypes.any((type) =>
+                type.name.trim().toLowerCase() ==
+                _vehicleType.trim().toLowerCase())) {
+          message = _vehicleTypesError ??
+              'Select a vehicle category returned by the backend.';
         }
         break;
 
-      case 4: // Documents & Identity Selfie
-        final isFleetOwnerRole = _selectedRole == PartnerRole.fleetOwner;
-        final needsDl = !isFleetOwnerRole;
-        final dl = _dlNumberController.text.trim();
-        final rc = _rcNumberController.text.trim();
-
-        if (_selfieFileName == null && _selfieBytes == null) {
-          message =
-              'Please capture or upload your identity verification selfie photo.';
-        } else if (needsDl && dl.isEmpty) {
-          message = 'Please enter your Driving License (DL) number.';
-        } else if (needsDl &&
-            (dl.length < 8 ||
-                !RegExp(r'^[A-Z0-9\s-]{8,20}$', caseSensitive: false)
-                    .hasMatch(dl))) {
-          message =
-              'Please enter a valid Driving License number (e.g. KL-07-2015-0049210).';
-        } else if (rc.isEmpty) {
-          message = 'Please enter your RC Book registration number.';
-        } else if (rc.length < 6) {
-          message = 'Please enter a valid RC Book number (at least 6 characters).';
-        }
+      case 4: // Official Documents
         break;
 
       case 5: // Bank Details
-        final bankName = _bankNameController.text.trim();
-        final accNo = _accountNumberController.text.trim();
-        final ifsc = _ifscController.text.trim().toUpperCase();
-
-        if (bankName.isEmpty) {
-          message = 'Please enter your settlement bank name.';
-        } else if (bankName.length < 3) {
-          message = 'Bank name must be at least 3 characters.';
-        } else if (accNo.isEmpty) {
-          message = 'Please enter your bank account number.';
-        } else if (!RegExp(r'^\d{9,18}$').hasMatch(accNo)) {
-          message = 'Please enter a valid bank account number (9 to 18 digits).';
-        } else if (ifsc.isEmpty) {
-          message = 'Please enter your branch IFSC code.';
-        } else if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifsc)) {
-          message =
-              'Please enter a valid 11-character IFSC code (e.g. HDFC0001234).';
-        }
         break;
     }
 
     if (message == null) return true;
+    _showErrorSnackBar(message);
+    return false;
+  }
+
+  void _showErrorSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -2471,6 +2280,5 @@ class _PartnerRegistrationScreenState
         duration: const Duration(seconds: 3),
       ),
     );
-    return false;
   }
 }

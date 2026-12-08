@@ -46,8 +46,11 @@ class UserPreferencesService {
 
       // 2. User Info from Backend
       final user = tokenResponse.user;
+      final resolvedUserId = user?.id ?? tokenResponse.userId;
+      if (resolvedUserId != null) {
+        await prefs.setInt(keyUserId, resolvedUserId);
+      }
       if (user != null) {
-        if (user.id != null) await prefs.setInt(keyUserId, user.id!);
         if (user.username.isNotEmpty) {
           await prefs.setString(keyUsername, user.username);
         }

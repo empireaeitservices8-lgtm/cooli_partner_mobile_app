@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:cooli_partner/core/widgets/cooli_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,19 +10,79 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/online_status_toggle.dart';
 import '../../../core/widgets/cooli_card.dart';
-import '../../../core/widgets/cooli_cards_specialized.dart';
+import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/partner_map.dart';
-import '../../../core/widgets/state_views.dart';
-import '../../../core/widgets/partner_switcher_modal.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
-class DriverHomeScreen extends ConsumerWidget {
-  const DriverHomeScreen({super.key});
+class DriverHomeScreen extends ConsumerStatefulWidget {
+  final bool isActive;
+
+  const DriverHomeScreen({
+    super.key,
+    this.isActive = true,
+  });
+
+  @override
+  ConsumerState<DriverHomeScreen> createState() => _DriverHomeScreenState();
+}
+
+class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
+  final Set<String> _dismissedRequestIds = {};
+  bool _isRequestSheetOpen = false;
+  BuildContext? _sheetContext;
+  Timer? _pollingTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncPolling(ref.read(partnerNotifierProvider).partner.isOnline);
+      _maybeShowPendingRequestSheet();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant DriverHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeShowPendingRequestSheet();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncPolling(bool isOnline) {
+    if (isOnline) {
+      _pollingTimer ??= Timer.periodic(const Duration(seconds: 10), (_) {
+        if (!mounted || !widget.isActive) return;
+        final partner = ref.read(partnerNotifierProvider).partner;
+        if (partner.isOnline && partner.status == PartnerStatus.active) {
+          ref.read(jobsNotifierProvider.notifier).loadJobs();
+        }
+      });
+    } else {
+      _pollingTimer?.cancel();
+      _pollingTimer = null;
+    }
+  }
+
+  void _closeRequestSheetIfOpen() {
+    if (_isRequestSheetOpen && _sheetContext != null && _sheetContext!.mounted) {
+      Navigator.of(_sheetContext!).pop();
+    }
+  }
 
   void _openJobInsidePage(
     BuildContext context,
-    WidgetRef ref,
     Job job, {
     bool isAccepted = false,
   }) {
@@ -53,14 +115,363 @@ class DriverHomeScreen extends ConsumerWidget {
     }
   }
 
+  void _maybeShowPendingRequestSheet() {
+    if (!mounted || !widget.isActive || _isRequestSheetOpen) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (!partner.isOnline || partner.status != PartnerStatus.active) return;
+
+    final jobsState = ref.read(jobsNotifierProvider);
+    final roleJobType = partner.role.associatedJobType;
+    final pendingJob = jobsState.availableJobs.where((j) {
+      final matchesRole = roleJobType == null || j.type == roleJobType;
+      return matchesRole && !_dismissedRequestIds.contains(j.id);
+    }).firstOrNull;
+
+    if (pendingJob != null) {
+      _showRideRequestBottomSheet(pendingJob);
+    }
+  }
+
+  Future<void> _showRideRequestBottomSheet(Job job) async {
+    if (_isRequestSheetOpen || !mounted) return;
+    _isRequestSheetOpen = true;
+    bool handledAction = false;
+    bool declinedAction = false;
+    int secondsRemaining = 20;
+    Timer? autoCloseTimer;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        _sheetContext = sheetCtx;
+        bool isSubmitting = false;
+
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            autoCloseTimer ??=
+                Timer.periodic(const Duration(seconds: 1), (timer) {
+              if (!ctx.mounted || isSubmitting) {
+                if (isSubmitting) timer.cancel();
+                return;
+              }
+              if (secondsRemaining > 1) {
+                setSheetState(() {
+                  secondsRemaining--;
+                });
+              } else {
+                timer.cancel();
+                if (ctx.mounted && Navigator.of(ctx).canPop()) {
+                  Navigator.of(ctx).pop();
+                }
+              }
+            });
+
+            return SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardBorder,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            StatusBadge(
+                              label: job.typeLabel,
+                              type: BadgeType.info,
+                              icon: job.type == JobType.porter
+                                  ? Icons.inventory_2_rounded
+                                  : (job.type == JobType.truck
+                                      ? Icons.local_shipping_rounded
+                                      : Icons.local_taxi_rounded),
+                            ),
+                            const SizedBox(width: 10),
+                            RatingWidget(rating: job.customerRating),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlue.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${secondsRemaining}s',
+                                style: AppTextStyles.captionBold.copyWith(
+                                  color: AppColors.primaryBlue,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Text(
+                              '₹${job.displayPrice.toStringAsFixed(0)}',
+                              style: AppTextStyles.priceLarge.copyWith(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Earn',
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.success,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor:
+                              AppColors.primaryBlue.withOpacity(0.12),
+                          child: Text(
+                            job.customerName.isNotEmpty
+                                ? job.customerName[0].toUpperCase()
+                                : 'U',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryBlue,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                job.customerName,
+                                style: AppTextStyles.bodyMedium.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                job.vehicleRequired,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    RouteRow(
+                      pickup: job.pickup.title.split(',').first,
+                      destination: job.destination.title.split(',').first,
+                      distanceText: '${job.distanceKm.toStringAsFixed(1)} km',
+                      etaText: '${job.estimatedMinutes} min',
+                    ),
+                    if (job.packageDetails != null &&
+                        job.packageDetails!.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          job.packageDetails!,
+                          style: AppTextStyles.caption
+                              .copyWith(color: AppColors.textPrimary),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CooliSecondaryButton(
+                            label: 'DECLINE',
+                            height: 46,
+                            textColor: AppColors.textSecondary,
+                            isLoading: isSubmitting,
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    autoCloseTimer?.cancel();
+                                    handledAction = true;
+                                    declinedAction = true;
+                                    _dismissedRequestIds.add(job.id);
+                                    setSheetState(() => isSubmitting = true);
+                                    await ref
+                                        .read(jobsNotifierProvider.notifier)
+                                        .declineJob(job.id);
+                                    if (ctx.mounted) {
+                                      Navigator.of(ctx).pop();
+                                    }
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              'Declined ${job.typeLabel} assignment'),
+                                          duration: const Duration(seconds: 2),
+                                          backgroundColor: AppColors.textPrimary,
+                                        ),
+                                      );
+                                    }
+                                  },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: CooliPrimaryButton(
+                            label: 'ACCEPT',
+                            height: 46,
+                            icon: Icons.check_circle_outline_rounded,
+                            isLoading: isSubmitting,
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    autoCloseTimer?.cancel();
+                                    handledAction = true;
+                                    _dismissedRequestIds.add(job.id);
+                                    setSheetState(() => isSubmitting = true);
+                                    final acceptedJob = job.copyWith(
+                                      status: JobStatus.accepted,
+                                      acceptedAt: DateTime.now(),
+                                    );
+                                    if (job.type == JobType.ride) {
+                                      ref
+                                          .read(rideNotifierProvider.notifier)
+                                          .setRideFromJob(
+                                            acceptedJob,
+                                            overrideState: RideState.accepted,
+                                          );
+                                    } else if (job.type == JobType.porter) {
+                                      ref
+                                          .read(porterNotifierProvider.notifier)
+                                          .setPorterFromJob(
+                                            acceptedJob,
+                                            overrideState: PorterState.accepted,
+                                          );
+                                    }
+                                    await ref
+                                        .read(jobsNotifierProvider.notifier)
+                                        .acceptJob(job.id, fallbackJob: job);
+                                    final acceptRes = ref
+                                        .read(jobsNotifierProvider)
+                                        .lastAcceptResponse;
+                                    if (ctx.mounted) {
+                                      Navigator.of(ctx).pop();
+                                    }
+                                    if (mounted) {
+                                      final msg = acceptRes != null &&
+                                              acceptRes.message.isNotEmpty
+                                          ? acceptRes.message
+                                          : 'Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!';
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(msg),
+                                          backgroundColor: AppColors.success,
+                                        ),
+                                      );
+                                      _openJobInsidePage(
+                                        context,
+                                        acceptedJob,
+                                        isAccepted: true,
+                                      );
+                                    }
+                                  },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    autoCloseTimer?.cancel();
+    if (!handledAction) {
+      _dismissedRequestIds.add(job.id);
+    }
+    _sheetContext = null;
+    _isRequestSheetOpen = false;
+
+    if (declinedAction && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeShowPendingRequestSheet();
+      });
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
+      final wasOnline = prev?.partner.isOnline ?? false;
+      final nowOnline = next.partner.isOnline;
+      if (wasOnline != nowOnline) {
+        _syncPolling(nowOnline);
+        if (!nowOnline) {
+          _dismissedRequestIds.clear();
+          _closeRequestSheetIfOpen();
+        } else {
+          _dismissedRequestIds.clear();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _maybeShowPendingRequestSheet();
+          });
+        }
+      }
+    });
+
+    ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeShowPendingRequestSheet();
+      });
+    });
+
     final partnerState = ref.watch(partnerNotifierProvider);
     final partner = partnerState.partner;
     final isOnline = partner.isOnline;
-    final jobsState = ref.watch(jobsNotifierProvider);
     final notificationState = ref.watch(notificationNotifierProvider);
     final earningsState = ref.watch(earningsNotifierProvider);
+    final locationState = ref.watch(locationNotifierProvider);
 
     return AppScaffold(
       header: AppHeader(
@@ -70,99 +481,26 @@ class DriverHomeScreen extends ConsumerWidget {
         onNotificationTap: () => context.push('/notifications'),
         onProfileTap: () => context.push('/profile'),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await ref.read(jobsNotifierProvider.notifier).loadJobs();
-          await ref.read(earningsNotifierProvider.notifier).loadEarnings();
-        },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding:
-              const EdgeInsets.only(bottom: 96), // room for floating bottom nav
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Multi-User Persona Switcher Banner (4 Users in 1 App)
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                child: GestureDetector(
-                  onTap: () => showPartnerSwitcherModal(context, ref),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                          color: _getRoleColor(partner.role).withOpacity(0.3),
-                          width: 1.2),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _getRoleColor(partner.role).withOpacity(0.06),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color:
-                                _getRoleColor(partner.role).withOpacity(0.12),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(_getRoleIcon(partner.role),
-                              color: _getRoleColor(partner.role), size: 18),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    'REGISTERED: ${partner.role.title.toUpperCase()}',
-                                    style: AppTextStyles.captionBold.copyWith(
-                                        color: _getRoleColor(partner.role),
-                                        fontSize: 13),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 1.5),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceMuted,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Text('5 ROLES IN 1 APP',
-                                        style: TextStyle(
-                                            fontSize: 8.5,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppColors.textSecondary)),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                'Logged in as ${partner.name} • Tap to switch persona',
-                                style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.swap_horiz_rounded,
-                            color: AppColors.textTertiary, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final minBodyHeight = math.max(constraints.maxHeight, 560.0);
+          return RefreshIndicator(
+            onRefresh: () async {
+              _dismissedRequestIds.clear();
+              await ref.read(jobsNotifierProvider.notifier).loadJobs();
+              await ref.read(earningsNotifierProvider.notifier).loadEarnings();
+              await ref
+                  .read(locationNotifierProvider.notifier)
+                  .refreshLocation();
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 16),
+              child: SizedBox(
+                height: minBodyHeight - 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               // Pending Verification Warning Alert Banner (if applicable)
               if (partner.status == PartnerStatus.pendingVerification)
                 Padding(
@@ -254,116 +592,17 @@ class DriverHomeScreen extends ConsumerWidget {
                 ),
               ),
 
-              // Role Authorization Card (Tailored to registered partner type)
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _getRoleColor(partner.role).withOpacity(0.06),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color:
-                          _getRoleColor(partner.role).withOpacity(0.25),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: _getRoleColor(partner.role)
-                                  .withOpacity(0.2)),
-                        ),
-                        child: Icon(_getRoleIcon(partner.role),
-                            color: _getRoleColor(partner.role), size: 22),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  partner.role.defaultVehicle,
-                                  style: AppTextStyles.bodyMedium
-                                      .copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 13),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: (partner.role == PartnerRole.fleetOwner
-                                            ? const Color(0xFF059669)
-                                            : AppColors.success)
-                                        .withOpacity(0.12),
-                                    borderRadius:
-                                        BorderRadius.circular(6),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                          partner.role == PartnerRole.fleetOwner
-                                              ? Icons.domain_rounded
-                                              : Icons.check_circle_rounded,
-                                          size: 10,
-                                          color: partner.role == PartnerRole.fleetOwner
-                                              ? const Color(0xFF059669)
-                                              : AppColors.success),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                          partner.role == PartnerRole.fleetOwner
-                                              ? 'TRUCK FLEET'
-                                              : 'ACTIVE',
-                                          style: TextStyle(
-                                              fontSize: 8.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: partner.role == PartnerRole.fleetOwner
-                                                  ? const Color(0xFF059669)
-                                                  : AppColors.success)),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              partner.role.description,
-                              style: AppTextStyles.caption.copyWith(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Today's Performance Stat Row
+              // Today's Performance Stat Row (Today's Earnings & Trips Done)
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                 child: Row(
                   children: [
                     Expanded(
-                      flex: 4,
                       child: StatCard(
                         title: "Today's Earnings",
                         value:
                             '₹${earningsState.summary.todayEarnings.toStringAsFixed(0)}',
-                        subtitle: '+12%',
                         icon: Icons.currency_rupee_rounded,
                         iconColor: AppColors.primaryBlue,
                         iconBackgroundColor: AppColors.infoLight,
@@ -372,7 +611,6 @@ class DriverHomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      flex: 3,
                       child: StatCard(
                         title: 'Trips Done',
                         value: '${earningsState.summary.completedTrips}',
@@ -381,520 +619,46 @@ class DriverHomeScreen extends ConsumerWidget {
                         iconBackgroundColor: const Color(0xFFDCFCE7),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: StatCard(
-                        title: 'Online Time',
-                        value: '7h 20m',
-                        icon: Icons.timer_outlined,
-                        iconColor: AppColors.accentOrangeDark,
-                        iconBackgroundColor: const Color(0xFFFEF3C7),
+                  ],
+                ),
+              ),
+
+              // Interactive Route & Live Driver Location Map Section
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 0.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SectionHeader(
+                        title: 'Live Location',
+                        actionLabel: '',
+                        onAction: () => ref
+                            .read(locationNotifierProvider.notifier)
+                            .refreshLocation(),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Interactive Route & Logistics Partner Map Section
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16.0, vertical: 10.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SectionHeader(
-                      title: 'Live Logistics Map',
-                      actionLabel: 'Center',
-                      onAction: () {},
-                    ),
-                    PartnerMap(
-                      height: 200,
-                      pickup: jobsState.availableJobs.isNotEmpty
-                          ? jobsState.availableJobs.first.pickup
-                          : null,
-                      destination: jobsState.availableJobs.isNotEmpty
-                          ? jobsState.availableJobs.first.destination
-                          : null,
-                      distanceKm: jobsState.availableJobs.isNotEmpty
-                          ? jobsState.availableJobs.first.distanceKm
-                          : null,
-                      etaMinutes: jobsState.availableJobs.isNotEmpty
-                          ? jobsState.availableJobs.first.estimatedMinutes
-                          : null,
-                    ),
-                  ],
-                ),
-              ),
-
-              // Quick Operations Grid (Strictly tailored to registered partner type)
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SectionHeader(title: '${partner.role.title} Operations'),
-                    _buildQuickOperations(context, partner.role),
-                  ],
-                ),
-              ),
-
-              // Available Jobs Section
-              () {
-                final filteredJobs = jobsState.availableJobs.where((j) {
-                  return j.type == partner.role.associatedJobType;
-                }).toList();
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Available ${partner.role.title} Jobs (${filteredJobs.length})',
-                                style: AppTextStyles.titleMedium.copyWith(
-                                    fontWeight: FontWeight.w800, fontSize: 16),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.refresh_rounded,
-                                    size: 20, color: AppColors.primaryBlue),
-                                tooltip: 'Refresh Live API',
-                                onPressed: () => ref
-                                    .read(jobsNotifierProvider.notifier)
-                                    .loadJobs(),
-                              ),
-                              if (filteredJobs.isNotEmpty ||
-                                  jobsState.availableJobs.isNotEmpty)
-                                ActionChip(
-                                  avatar: const Icon(Icons.ring_volume_rounded,
-                                      size: 14, color: Colors.white),
-                                  label: const Text('Incoming'),
-                                  backgroundColor: _getRoleColor(partner.role),
-                                  labelStyle: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold),
-                                  onPressed: () {
-                                    if (filteredJobs.isNotEmpty) {
-                                      ref
-                                          .read(jobsNotifierProvider.notifier)
-                                          .triggerIncomingJob(
-                                              filteredJobs.first);
-                                      context.push('/jobs/request');
-                                    } else if (jobsState
-                                        .availableJobs.isNotEmpty) {
-                                      ref
-                                          .read(jobsNotifierProvider.notifier)
-                                          .triggerIncomingJob(
-                                              jobsState.availableJobs.first);
-                                      context.push('/jobs/request');
-                                    }
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!isOnline)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16.0, vertical: 12.0),
-                        child: CooliCard(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            children: [
-                              const Icon(Icons.power_settings_new_rounded,
-                                  size: 40, color: AppColors.textTertiary),
-                              const SizedBox(height: 10),
-                              Text(
-                                "You're Currently Offline",
-                                style: AppTextStyles.titleMedium
-                                    .copyWith(fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                "Turn on your online status to receive instant ${partner.role.title.toLowerCase()} assignments.",
-                                style: AppTextStyles.bodyMedium.copyWith(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 13),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 16),
-                              CooliPrimaryButton(
-                                label: 'GO ONLINE NOW',
-                                icon: Icons.play_arrow_rounded,
-                                height: 46,
-                                onPressed: () {
-                                  ref
-                                      .read(partnerNotifierProvider.notifier)
-                                      .toggleOnlineStatus();
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else if (jobsState.isLoading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 40),
-                        child: LoadingState(
-                            message:
-                                'Scanning available assignments around you...'),
-                      )
-                    else if (filteredJobs.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16.0, vertical: 16.0),
-                        child: EmptyState(
-                          icon: Icons.search_off_rounded,
-                          title: 'No Available ${partner.role.title} Jobs',
-                          message:
-                              'Currently 0 pending requests matching your ${partner.role.title} role from COOLI API.',
-                          actionLabel: 'Refresh Live API',
-                          onAction: () => ref
-                              .read(jobsNotifierProvider.notifier)
-                              .loadJobs(),
-                        ),
-                      )
-                    else
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: filteredJobs.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final job = filteredJobs[index];
-                            return CooliJobCard(
-                              job: job,
-                              onTap: () => _openJobInsidePage(
-                                context,
-                                ref,
-                                job,
-                                isAccepted: false,
-                              ),
-                              onAccept: () async {
-                                final acceptedJob = job.copyWith(
-                                  status: JobStatus.accepted,
-                                  acceptedAt: DateTime.now(),
-                                );
-                                if (job.type == JobType.ride) {
-                                  ref
-                                      .read(rideNotifierProvider.notifier)
-                                      .setRideFromJob(
-                                        acceptedJob,
-                                        overrideState: RideState.accepted,
-                                      );
-                                } else if (job.type == JobType.porter) {
-                                  ref
-                                      .read(porterNotifierProvider.notifier)
-                                      .setPorterFromJob(
-                                        acceptedJob,
-                                        overrideState: PorterState.accepted,
-                                      );
-                                }
-
-                                await ref
-                                    .read(jobsNotifierProvider.notifier)
-                                    .acceptJob(job.id, fallbackJob: job);
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          'Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!'),
-                                      backgroundColor: AppColors.success,
-                                    ),
-                                  );
-                                  _openJobInsidePage(
-                                    context,
-                                    ref,
-                                    acceptedJob,
-                                    isAccepted: true,
-                                  );
-                                }
-                              },
-                              onDecline: () async {
-                                await ref
-                                    .read(jobsNotifierProvider.notifier)
-                                    .declineJob(job.id);
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          'Declined ${job.typeLabel} assignment'),
-                                      duration: const Duration(seconds: 2),
-                                      backgroundColor: AppColors.textPrimary,
-                                    ),
-                                  );
-                                }
-                              },
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, mapConstraints) {
+                            return PartnerMap(
+                              height: math.max(mapConstraints.maxHeight, 0.0),
+                              driverLocation: locationState.currentLocation,
+                              controlsBottomPadding: 84,
                             );
                           },
                         ),
                       ),
-                  ],
-                );
-              }(),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ),
+          );
+        },
+      ),
     );
-  }
-
-  Widget _buildQuickOperations(BuildContext context, PartnerRole role) {
-    switch (role) {
-      case PartnerRole.rider:
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Active Ride Trip',
-                    subtitle: 'Customer meter & ETA',
-                    icon: Icons.local_taxi_rounded,
-                    color: AppColors.primaryBlue,
-                    onTap: () => context.push('/ride/active'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Ride Bookings',
-                    subtitle: 'City passenger requests',
-                    icon: Icons.hail_rounded,
-                    color: const Color(0xFF0284C7),
-                    onTap: () => context.push('/jobs'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Trip Fares & UPI',
-                    subtitle: 'Daily collections',
-                    icon: Icons.payments_outlined,
-                    color: AppColors.success,
-                    onTap: () => context.push('/earnings'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Ride Safety & SOS',
-                    subtitle: '24/7 emergency assist',
-                    icon: Icons.shield_outlined,
-                    color: AppColors.error,
-                    onTap: () => context.push('/safety'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-
-      case PartnerRole.porter:
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Porter Cargo',
-                    subtitle: 'Active shifting order',
-                    icon: Icons.inventory_2_rounded,
-                    color: const Color(0xFFD97706),
-                    onTap: () => context.push('/porter'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Goods Shifting',
-                    subtitle: 'Cartons & parcels feed',
-                    icon: Icons.assignment_rounded,
-                    color: const Color(0xFFB45309),
-                    onTap: () => context.push('/jobs'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Receiver PIN',
-                    subtitle: 'Secure delivery OTP',
-                    icon: Icons.pin_rounded,
-                    color: AppColors.primaryBlue,
-                    onTap: () => context.push('/porter'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Tata Ace Specs',
-                    subtitle: 'Payload & permits',
-                    icon: Icons.local_shipping_outlined,
-                    color: AppColors.success,
-                    onTap: () => context.push('/vehicles'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-
-      case PartnerRole.truckDriver:
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Truck Freight',
-                    subtitle: 'Interstate load board',
-                    icon: Icons.local_shipping_rounded,
-                    color: AppColors.secondaryPurple,
-                    onTap: () => context.push('/truck'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Truck Bids',
-                    subtitle: 'Counter offers & status',
-                    icon: Icons.gavel_rounded,
-                    color: const Color(0xFF7C3AED),
-                    onTap: () => context.push('/truck/bids'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: '16T Heavy Carrier',
-                    subtitle: 'Commercial specs & FC',
-                    icon: Icons.fire_truck_outlined,
-                    color: AppColors.primaryBlue,
-                    onTap: () => context.push('/vehicles'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Diesel & Tolls',
-                    subtitle: 'Trip advances & claims',
-                    icon: Icons.account_balance_wallet_outlined,
-                    color: AppColors.success,
-                    onTap: () => context.push('/earnings'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-
-      case PartnerRole.fleetOwner:
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Commercial Fleet',
-                    subtitle: 'Trucks & container fleet',
-                    icon: Icons.domain_rounded,
-                    color: const Color(0xFF059669),
-                    onTap: () => context.push('/vehicles'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Heavy Freight',
-                    subtitle: 'Commercial truck loads board',
-                    icon: Icons.local_shipping_rounded,
-                    color: AppColors.secondaryPurple,
-                    onTap: () => context.push('/truck'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Fleet Bids',
-                    subtitle: 'Manage contracts & approvals',
-                    icon: Icons.gavel_rounded,
-                    color: const Color(0xFF7C3AED),
-                    onTap: () => context.push('/truck/bids'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: QuickActionCard(
-                    label: 'Driver Payouts',
-                    subtitle: 'Settlements & ledger',
-                    icon: Icons.payments_rounded,
-                    color: AppColors.primaryBlue,
-                    onTap: () => context.push('/earnings'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-    }
-  }
-
-  Color _getRoleColor(PartnerRole role) {
-    switch (role) {
-      case PartnerRole.rider:
-        return AppColors.primaryBlue;
-      case PartnerRole.porter:
-        return const Color(0xFFD97706);
-      case PartnerRole.truckDriver:
-        return AppColors.secondaryPurple;
-      case PartnerRole.fleetOwner:
-        return const Color(0xFF059669);
-    }
-  }
-
-  IconData _getRoleIcon(PartnerRole role) {
-    switch (role) {
-      case PartnerRole.rider:
-        return Icons.local_taxi_rounded;
-      case PartnerRole.porter:
-        return Icons.inventory_2_rounded;
-      case PartnerRole.truckDriver:
-        return Icons.local_shipping_rounded;
-      case PartnerRole.fleetOwner:
-        return Icons.domain_rounded;
-    }
   }
 }

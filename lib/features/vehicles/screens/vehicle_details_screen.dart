@@ -109,13 +109,17 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
                   InfoRow(label: 'RC Book Reference', value: vehicle.rcNumber),
                   InfoRow(
                     label: 'Insurance Validity',
-                    value: DateFormat('dd MMM yyyy')
-                        .format(vehicle.insuranceExpiry),
+                    value: vehicle.insuranceExpiry == null
+                        ? 'Not provided'
+                        : DateFormat('dd MMM yyyy')
+                            .format(vehicle.insuranceExpiry!),
                   ),
                   InfoRow(
                     label: 'Fitness Certificate (FC)',
-                    value:
-                        DateFormat('dd MMM yyyy').format(vehicle.fitnessExpiry),
+                    value: vehicle.fitnessExpiry == null
+                        ? 'Not provided'
+                        : DateFormat('dd MMM yyyy')
+                            .format(vehicle.fitnessExpiry!),
                   ),
                 ],
               ),

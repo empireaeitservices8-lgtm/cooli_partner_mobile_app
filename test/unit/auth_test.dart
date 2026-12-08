@@ -1,7 +1,8 @@
 import 'package:cooli_partner/models/models.dart';
 import 'package:cooli_partner/repositories/auth_repository.dart';
-import 'package:cooli_partner/services/mock_data.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/mock_repositories.dart';
+import '../support/mock_data.dart';
 
 void main() {
   group('COOLI PARTNER - Authentication Logic Tests', () {

@@ -37,10 +37,14 @@ class ApiEndpoints {
   static const String parcelBookings = '/api/parcel-bookings/';
   static const String truckBookings = '/api/truck-bookings/';
   static String bookingById(dynamic id) => '/api/bookings/$id/';
+  static const String driverAcceptRequest = '/api/driver/request/accept/';
   static String acceptBooking(dynamic id) => '/api/bookings/$id/accept/';
   static String rejectBooking(dynamic id) => '/api/bookings/$id/reject/';
   static String updateBookingStatus(dynamic id) =>
       '/api/bookings/$id/update_status/';
+  static String verifyBookingOtp(dynamic id) =>
+      '/api/bookings/$id/verify-otp/';
+  static String cancelBooking(dynamic id) => '/api/bookings/$id/cancel/';
 
   // Trip Management
   static const String trips = '/api/trips/';

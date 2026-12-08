@@ -1,9 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
-import '../services/mock_data.dart';
 import 'app_providers.dart';
 import 'vehicle_provider.dart';
 import 'job_provider.dart';
+import 'location_provider.dart';
+
+Partner _emptyPartner() => Partner(
+      id: '',
+      name: '',
+      phone: '',
+      email: '',
+      avatarUrl: '',
+      rating: 0.0,
+      totalRatings: 0,
+      completedJobs: 0,
+      isOnline: false,
+      status: PartnerStatus.pendingVerification,
+      workPreference: WorkPreference.rides,
+      role: PartnerRole.rider,
+      city: '',
+      joinedAt: DateTime.now(),
+    );
 
 class PartnerState {
   final Partner partner;
@@ -31,38 +48,72 @@ class PartnerState {
 
 class PartnerNotifier extends StateNotifier<PartnerState> {
   final Ref ref;
+  bool _hasUserToggledOnline = false;
 
-  PartnerNotifier(this.ref) : super(PartnerState(partner: MockData.currentPartner)) {
+  PartnerNotifier(this.ref)
+      : super(PartnerState(partner: _emptyPartner(), isLoading: true)) {
     loadProfile();
   }
 
   Future<void> loadProfile() async {
     try {
       final profile = await ref.read(profileRepositoryProvider).getProfile();
-      state = state.copyWith(partner: profile);
-    } catch (_) {}
+      final effectiveProfile =
+          _hasUserToggledOnline ? profile : profile.copyWith(isOnline: false);
+      state = state.copyWith(
+          partner: effectiveProfile, isLoading: false, error: null);
+      if (!_hasUserToggledOnline && profile.isOnline) {
+        try {
+          await ref.read(profileRepositoryProvider).setOnlineStatus(false);
+        } catch (_) {}
+      }
+    } catch (error) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Could not load partner profile: $error',
+      );
+    }
   }
 
   Future<void> toggleOnlineStatus() async {
+    _hasUserToggledOnline = true;
     final nextStatus = !state.partner.isOnline;
-    // Optimistic update
     state = state.copyWith(partner: state.partner.copyWith(isOnline: nextStatus));
     try {
-      await ref.read(driverApiRepositoryProvider).toggleOnline(nextStatus);
       await ref.read(profileRepositoryProvider).setOnlineStatus(nextStatus);
+      if (nextStatus) {
+        final loc = ref.read(locationNotifierProvider).currentLocation;
+        if (loc != null) {
+          try {
+            await ref
+                .read(driverApiRepositoryProvider)
+                .updateLocation(lat: loc.latitude, lng: loc.longitude);
+          } catch (_) {}
+        }
+      }
       ref.read(jobsNotifierProvider.notifier).loadJobs();
     } catch (_) {
-      // Revert if error
       state = state.copyWith(partner: state.partner.copyWith(isOnline: !nextStatus));
     }
   }
 
+  void resetToOfflineDefault() {
+    _hasUserToggledOnline = false;
+    state = state.copyWith(partner: state.partner.copyWith(isOnline: false));
+  }
+
   Future<void> switchPartner(Partner partner) async {
-    MockData.currentPartner = partner;
-    state = state.copyWith(partner: partner);
-    await ref.read(vehicleNotifierProvider.notifier).loadVehicles(partner);
-    if (partner.activeVehicleId != null) {
-      ref.read(vehicleNotifierProvider.notifier).setActiveVehicle(partner.activeVehicleId!);
+    final effectivePartner =
+        _hasUserToggledOnline ? partner : partner.copyWith(isOnline: false);
+    state = state.copyWith(partner: effectivePartner);
+    if (!_hasUserToggledOnline && partner.isOnline) {
+      try {
+        await ref.read(profileRepositoryProvider).setOnlineStatus(false);
+      } catch (_) {}
+    }
+    await ref.read(vehicleNotifierProvider.notifier).loadVehicles(effectivePartner);
+    if (effectivePartner.activeVehicleId != null) {
+      ref.read(vehicleNotifierProvider.notifier).setActiveVehicle(effectivePartner.activeVehicleId!);
     }
   }
 
@@ -95,4 +146,17 @@ final partnerNotifierProvider = StateNotifierProvider<PartnerNotifier, PartnerSt
 // Shortcut provider for online status
 final isOnlineProvider = Provider<bool>((ref) {
   return ref.watch(partnerNotifierProvider).partner.isOnline;
+});
+
+// Backend-driven profile data providers
+final bankAccountProvider = FutureProvider<BankAccount>((ref) async {
+  return ref.watch(profileRepositoryProvider).getBankAccount();
+});
+
+final ratingSummaryProvider = FutureProvider<RatingSummary>((ref) async {
+  return ref.watch(profileRepositoryProvider).getRatingSummary();
+});
+
+final partnerReviewsProvider = FutureProvider<List<PartnerReview>>((ref) async {
+  return ref.watch(profileRepositoryProvider).getReviews();
 });

@@ -29,15 +29,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _onContinue() async {
-    final rawPhone = _phoneController.text.trim();
-    // Avoid validation: allow any phone number or fallback to default if blank
-    final phone = rawPhone.isEmpty ? '9847012345' : rawPhone;
+    final phone = _phoneController.text.trim();
+    if (phone.length != 10) {
+      setState(() {
+        _errorText = 'Please enter a valid 10-digit mobile number';
+      });
+      return;
+    }
 
     setState(() {
       _errorText = null;
     });
 
-    final formatted = phone.startsWith('+91') ? phone : '+91 $phone';
+    final formatted = '+91 $phone';
     final success = await ref.read(authNotifierProvider.notifier).sendOtp(formatted);
     if (success && mounted) {
       context.push('/otp', extra: formatted);
@@ -62,44 +66,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             right: 0,
             child: CityIllustrationBackground(height: 90),
           ),
-          Positioned(
-            top: 12,
-            right: 16,
-            child: InkWell(
-              onTap: () => context.push('/api-hub'),
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.primaryYellow.withOpacity(0.5)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.terminal_rounded, size: 14, color: AppColors.primaryYellow),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'API Hub & Logs',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+         
           SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
             child: Column(
@@ -182,8 +149,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
                         ],
                         errorText: _errorText,
+                        onChanged: (_) {
+                          if (_errorText != null) {
+                            setState(() => _errorText = null);
+                          }
+                        },
                         onSubmitted: (_) => _onContinue(),
                       ),
                     ),

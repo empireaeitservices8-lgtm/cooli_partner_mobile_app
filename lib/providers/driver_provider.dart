@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart';
 enum DriverDutyStatus { offline, goingOnline, online }
 
 class DriverProvider extends ChangeNotifier {
-  DriverDutyStatus _status = DriverDutyStatus.online;
-  int _todayEarnings = 2480;
-  int _completedTrips = 12;
-  String _onlineHours = '7h 20m';
+  DriverDutyStatus _status = DriverDutyStatus.offline;
+  int _todayEarnings = 0;
+  int _completedTrips = 0;
+  String _onlineHours = '0h 0m';
   bool _rideEnabled = true;
   bool _porterEnabled = true;
   bool _truckEnabled = false;

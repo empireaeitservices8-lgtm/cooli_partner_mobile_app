@@ -1,5 +1,6 @@
 import '../models/models.dart';
-import '../services/mock_data.dart';
+import '../models/api/vehicle_api_models.dart';
+import 'api/driver_api_repository.dart';
 
 abstract class VehicleRepository {
   Future<List<Vehicle>> getVehicles({Partner? partner});
@@ -16,77 +17,54 @@ abstract class VehicleRepository {
   Future<bool> updateVehicle(Vehicle vehicle);
 }
 
-class MockVehicleRepository implements VehicleRepository {
-  final List<Vehicle> _vehicles = List.from(MockData.vehicles);
+class ApiVehicleRepository implements VehicleRepository {
+  final DriverApiRepository _api;
+  String? _activeVehicleId;
+
+  ApiVehicleRepository(this._api);
 
   @override
   Future<List<Vehicle>> getVehicles({Partner? partner}) async {
-    await Future.delayed(const Duration(milliseconds: 200));
-    if (partner == null) return List.from(_vehicles);
-
-    switch (partner.role) {
-      case PartnerRole.rider:
-        return _vehicles
-            .where((v) =>
-                v.type == VehicleType.auto ||
-                v.type == VehicleType.bike ||
-                v.makeModel.toLowerCase().contains('dzire') ||
-                v.partnerId == partner.id)
-            .toList();
-      case PartnerRole.porter:
-        return _vehicles
-            .where((v) =>
-                v.type == VehicleType.miniTruck ||
-                v.type == VehicleType.pickupTruck ||
-                v.partnerId == partner.id)
-            .toList();
-      case PartnerRole.truckDriver:
-        return _vehicles
-            .where((v) =>
-                v.assignedDriverId == partner.id ||
-                v.partnerId == partner.id ||
-                (v.assignedDriverName != null &&
-                    v.assignedDriverName!
-                        .toLowerCase()
-                        .contains(partner.name.toLowerCase())) ||
-                v.id == partner.activeVehicleId ||
-                v.id == 'veh-003')
-            .toList();
-      case PartnerRole.fleetOwner:
-        return _vehicles
-            .where((v) =>
-                (v.fleetOwnerId == partner.id ||
-                    v.fleetOwnerId == 'CP50901' ||
-                    v.partnerId == partner.id) &&
-                (v.type == VehicleType.heavyTruck ||
-                    v.type == VehicleType.container))
-            .toList();
+    try {
+      final apiList = await _api.getVehicles();
+      return apiList.asMap().entries.map((entry) {
+        final v = entry.value;
+        final idStr = v.id?.toString() ?? '';
+        final isActive = _activeVehicleId != null
+            ? idStr == _activeVehicleId
+            : entry.key == 0;
+        return v.toVehicle(isActive: isActive);
+      }).toList();
+    } catch (_) {
+      return [];
     }
   }
 
   @override
   Future<Vehicle?> getActiveVehicle({Partner? partner}) async {
     final list = await getVehicles(partner: partner);
-    try {
-      return list.firstWhere((v) => v.isActive);
-    } catch (_) {
-      return list.isNotEmpty ? list.first : null;
-    }
+    if (list.isEmpty) return null;
+    return list.firstWhere((v) => v.isActive, orElse: () => list.first);
   }
 
   @override
   Future<Vehicle> addVehicle(Vehicle vehicle) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    _vehicles.add(vehicle);
-    return vehicle;
+    final driverId = int.tryParse(vehicle.partnerId);
+    final apiModel = VehicleApiModel.fromVehicle(vehicle, driverId: driverId);
+    final created = await _api.addVehicle(apiModel);
+    return created.toVehicle(isActive: vehicle.isActive);
   }
 
   @override
   Future<bool> setActiveVehicle(String vehicleId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    for (int i = 0; i < _vehicles.length; i++) {
-      _vehicles[i] =
-          _vehicles[i].copyWith(isActive: _vehicles[i].id == vehicleId);
+    _activeVehicleId = vehicleId;
+    final numId = int.tryParse(vehicleId);
+    if (numId != null) {
+      try {
+        return await _api.updateVehicleStatus(numId, 'available');
+      } catch (_) {
+        return false;
+      }
     }
     return true;
   }
@@ -98,36 +76,40 @@ class MockVehicleRepository implements VehicleRepository {
     required String driverPhone,
     String? driverId,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final index = _vehicles.indexWhere((v) => v.id == vehicleId);
-    if (index != -1) {
-      _vehicles[index] = _vehicles[index].copyWith(
-        assignedDriverName: driverName,
-        assignedDriverPhone: driverPhone,
-        assignedDriverId: driverId,
-        driverStatus: 'Assigned & Active',
-      );
-      return true;
+    final id = int.tryParse(vehicleId) ?? vehicleId;
+    try {
+      return await _api.assignDriverToVehicle(id, {
+        'driver_name': driverName,
+        'driver_phone': driverPhone,
+        if (driverId != null) 'driver_id': int.tryParse(driverId) ?? driverId,
+      });
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 
   @override
   Future<bool> deleteVehicle(String vehicleId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final initialLength = _vehicles.length;
-    _vehicles.removeWhere((v) => v.id == vehicleId);
-    return _vehicles.length < initialLength;
+    final id = int.tryParse(vehicleId) ?? vehicleId;
+    try {
+      return await _api.deleteVehicle(id);
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
   Future<bool> updateVehicle(Vehicle vehicle) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final index = _vehicles.indexWhere((v) => v.id == vehicle.id);
-    if (index != -1) {
-      _vehicles[index] = vehicle;
+    final id = int.tryParse(vehicle.id) ?? vehicle.id;
+    try {
+      final apiModel = VehicleApiModel.fromVehicle(
+        vehicle,
+        driverId: int.tryParse(vehicle.partnerId),
+      );
+      await _api.updateVehicle(id, apiModel.toJson());
       return true;
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 }

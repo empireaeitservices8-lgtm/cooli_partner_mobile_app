@@ -51,7 +51,31 @@ void main() {
     expect(res.userId, 101);
   });
 
-  test('AuthTokenResponse accurately routes New User vs Existing Approved vs Pending', () {
+  test('Login and registration requests include the FCM token when available',
+      () {
+    final loginRequest = VerifyOtpRequest(
+      mobile: '9876543210',
+      otp: '123456',
+      fcmToken: 'fcm-token',
+    );
+    final registrationRequest = DriverRegisterRequest(
+      username: 'driver',
+      email: 'driver@example.com',
+      mobile: '9876543210',
+    );
+
+    expect(loginRequest.toJson()['fcm_token'], 'fcm-token');
+    expect(
+      registrationRequest.toJson(fcmToken: 'fcm-token')['fcm_token'],
+      'fcm-token',
+    );
+    expect(loginRequest.toJson()['mobile'], '9876543210');
+    expect(registrationRequest.toJson().containsKey('fcm_token'), isFalse);
+  });
+
+  test(
+      'AuthTokenResponse accurately routes New User vs Existing Approved vs Pending',
+      () {
     // 1. New user -> Must route to registration
     final newUserRes = AuthTokenResponse.fromJson({
       'message': 'New user detected',
@@ -134,13 +158,18 @@ void main() {
     final checkStatusRes = CheckApprovalStatusResponse.fromJson({
       'approval_status': 'approved',
       'redirect_to': 'home',
-      'user': {'id': 1, 'username': 'john', 'email': 'john@example.com', 'mobile': '9876543154'},
+      'user': {
+        'id': 1,
+        'username': 'john',
+        'email': 'john@example.com',
+        'mobile': '9876543154'
+      },
     });
     expect(checkStatusRes.isApproved, isTrue);
     expect(checkStatusRes.redirectTo, 'home');
   });
 
-  test('RideVehicleType parses JSON accurately and has valid dummy fallback data', () {
+  test('RideVehicleType parses backend JSON accurately', () {
     final jsonList = [
       {
         "id": 10,
@@ -193,12 +222,5 @@ void main() {
     expect(parsed[3].name, 'Premium car');
     expect(parsed[4].name, 'BMW');
     expect(parsed[4].description, 'VIP RIDE');
-
-    // Test fallback dummy types
-    expect(RideVehicleType.dummyVehicleTypes.length, 5);
-    expect(RideVehicleType.dummyVehicleTypes.map((e) => e.name),
-        containsAll(['Bike', 'Auto', 'Car', 'Premium car', 'BMW']));
   });
 }
-
-

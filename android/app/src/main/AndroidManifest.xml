@@ -21,7 +21,7 @@
         <!-- Google Maps API Key metadata required by google_maps_flutter plugin -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyDummyKeyForCooliPartnerDevelopment" />
+            android:value="AIzaSyD29p1a11QGiUsbYCTM1sPBkWpkLAHITqo" />
 
         <activity
             android:name=".MainActivity"
@@ -60,6 +60,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
         </intent>
     </queries>
 </manifest>

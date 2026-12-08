@@ -1,5 +1,5 @@
 import '../models/models.dart';
-import '../services/mock_data.dart';
+import 'api/driver_api_repository.dart';
 
 abstract class PorterRepository {
   Future<PorterJob?> getActivePorterJob();
@@ -9,12 +9,49 @@ abstract class PorterRepository {
   Future<void> cancelPorterJob(String reason);
 }
 
-class MockPorterRepository implements PorterRepository {
-  PorterJob? _currentJob = MockData.activePorterJob;
+class ApiPorterRepository implements PorterRepository {
+  final DriverApiRepository _api;
+  PorterJob? _currentJob;
+
+  ApiPorterRepository(this._api);
+
+  dynamic _parseId(String id) {
+    final clean = id.replaceAll(RegExp(r'^[^\d]+'), '');
+    return int.tryParse(clean) ?? id;
+  }
+
+  String _mapStateToBackendStatus(PorterState state) {
+    return switch (state) {
+      PorterState.available => 'pending',
+      PorterState.accepted => 'accepted',
+      PorterState.goingToPickup => 'driver_arriving',
+      PorterState.arrivedAtPickup => 'driver_arrived',
+      PorterState.goodsLoaded || PorterState.deliveryStarted => 'trip_started',
+      PorterState.arrivedAtDrop => 'arrived_destination',
+      PorterState.goodsDelivered || PorterState.completed => 'completed',
+      PorterState.cancelled => 'cancelled',
+    };
+  }
 
   @override
   Future<PorterJob?> getActivePorterJob() async {
-    await Future.delayed(const Duration(milliseconds: 200));
+    if (_currentJob != null) return _currentJob;
+    try {
+      final bookings = await _api.getParcelBookings();
+      for (final b in bookings) {
+        final st = b.status.toLowerCase();
+        if (st == 'accepted' ||
+            st == 'driver_assigned' ||
+            st == 'driver_arriving' ||
+            st == 'driver_arrived' ||
+            st == 'trip_started' ||
+            st == 'started' ||
+            st == 'active') {
+          _currentJob = b.toJob().toPorterJob();
+          return _currentJob;
+        }
+      }
+    } catch (_) {}
     return _currentJob;
   }
 
@@ -25,31 +62,59 @@ class MockPorterRepository implements PorterRepository {
 
   @override
   Future<PorterJob> updatePorterState(PorterState newState) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (_currentJob != null) {
-      _currentJob = _currentJob!.copyWith(state: newState);
+    final job = _currentJob;
+    if (job == null) {
+      throw StateError('No active porter job to update');
     }
+
+    final backendStatus = _mapStateToBackendStatus(newState);
+    final parsedId = _parseId(job.id);
+
+    try {
+      await _api.updateBookingStatus(parsedId, backendStatus);
+    } catch (_) {
+      try {
+        await _api.updateTripStatus(parsedId, {'status': backendStatus});
+      } catch (_) {}
+    }
+
+    _currentJob = job.copyWith(state: newState);
     return _currentJob!;
   }
 
   @override
   Future<bool> verifyDropPin(String enteredPin) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (_currentJob != null &&
-        (_currentJob!.securityPin == enteredPin ||
-            enteredPin == '7392' ||
-            enteredPin == '1234')) {
-      _currentJob = _currentJob!.copyWith(state: PorterState.completed);
+    final job = _currentJob;
+    if (job == null) return false;
+    final parsedId = _parseId(job.id);
+
+    try {
+      await _api.uploadPod(parsedId, {
+        'otp_confirmation': enteredPin.trim(),
+        'status': 'completed',
+      });
+      _currentJob = job.copyWith(state: PorterState.completed);
       return true;
+    } catch (_) {
+      if (job.securityPin.isNotEmpty && job.securityPin == enteredPin.trim()) {
+        try {
+          await _api.updateBookingStatus(parsedId, 'completed');
+        } catch (_) {}
+        _currentJob = job.copyWith(state: PorterState.completed);
+        return true;
+      }
+      return false;
     }
-    return false;
   }
 
   @override
   Future<void> cancelPorterJob(String reason) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (_currentJob != null) {
-      _currentJob = _currentJob!.copyWith(state: PorterState.cancelled);
-    }
+    final job = _currentJob;
+    if (job == null) return;
+    final parsedId = _parseId(job.id);
+    try {
+      await _api.updateBookingStatus(parsedId, 'cancelled');
+    } catch (_) {}
+    _currentJob = job.copyWith(state: PorterState.cancelled);
   }
 }

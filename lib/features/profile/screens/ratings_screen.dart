@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
@@ -7,22 +8,38 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/status_badge.dart';
-import '../../../services/mock_data.dart';
+import '../../../providers/providers.dart';
 
-class RatingsScreen extends StatelessWidget {
+class RatingsScreen extends ConsumerWidget {
   const RatingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final summary = MockData.ratingSummary;
-    final reviews = MockData.recentReviews;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final summaryAsync = ref.watch(ratingSummaryProvider);
+    final reviewsAsync = ref.watch(partnerReviewsProvider);
 
     return AppScaffold(
       header: BackHeader(
         title: 'Ratings & Reviews',
         onBack: () => context.pop(),
       ),
-      body: SingleChildScrollView(
+      body: summaryAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('Could not load ratings: $error'),
+          ),
+        ),
+        data: (summary) => reviewsAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('Could not load customer reviews: $error'),
+            ),
+          ),
+          data: (reviews) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,7 +76,9 @@ class RatingsScreen extends StatelessWidget {
                     child: Column(
                       children: [5, 4, 3, 2, 1].map((star) {
                         final count = summary.starCounts[star] ?? 0;
-                        final percent = count / summary.totalReviews;
+                        final percent = summary.totalReviews == 0
+                            ? 0.0
+                            : count / summary.totalReviews;
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2.0),
                           child: Row(
@@ -129,7 +148,9 @@ class RatingsScreen extends StatelessWidget {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    rev.customerName[0],
+                                    rev.customerName.isEmpty
+                                        ? '?'
+                                        : rev.customerName[0],
                                     style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primaryBlue),
                                   ),
                                 ),
@@ -161,6 +182,8 @@ class RatingsScreen extends StatelessWidget {
               },
             ),
           ],
+        ),
+      ),
         ),
       ),
     );

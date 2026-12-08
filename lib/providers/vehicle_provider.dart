@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
-import '../models/api/vehicle_api_models.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 
@@ -43,27 +42,8 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final partner = partnerOverride ?? ref.read(partnerNotifierProvider).partner;
-
-      // 1. Fetch live vehicles from real backend API (/api/vehicles/)
-      bool apiSucceeded = false;
-      List<Vehicle> apiVehicles = [];
-      try {
-        final apiList =
-            await ref.read(driverApiRepositoryProvider).getVehicles();
-        apiSucceeded = true;
-        apiVehicles = apiList.asMap().entries.map((entry) {
-          final isFirst = entry.key == 0;
-          return entry.value.toVehicle(isActive: isFirst);
-        }).toList();
-      } catch (_) {}
-
-      final List<Vehicle> vehicles;
-      if (apiSucceeded && apiVehicles.isNotEmpty) {
-        vehicles = apiVehicles;
-      } else {
-        final repo = ref.read(vehicleRepositoryProvider);
-        vehicles = await repo.getVehicles(partner: partner);
-      }
+      final vehicles =
+          await ref.read(vehicleRepositoryProvider).getVehicles(partner: partner);
 
       final active = vehicles.isNotEmpty
           ? vehicles.firstWhere((v) => v.isActive, orElse: () => vehicles.first)
@@ -105,14 +85,6 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
   Future<bool> addVehicle(Vehicle vehicle) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final partner = ref.read(partnerNotifierProvider).partner;
-      final driverId = int.tryParse(partner.id);
-      final apiModel = VehicleApiModel.fromVehicle(vehicle, driverId: driverId);
-
-      try {
-        await ref.read(driverApiRepositoryProvider).addVehicle(apiModel);
-      } catch (_) {}
-
       await ref.read(vehicleRepositoryProvider).addVehicle(vehicle);
       await loadVehicles();
       return true;
@@ -124,14 +96,6 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
 
   Future<void> setActiveVehicle(String vehicleId) async {
     state = state.copyWith(isLoading: true);
-    final numId = int.tryParse(vehicleId);
-    if (numId != null) {
-      try {
-        await ref
-            .read(driverApiRepositoryProvider)
-            .updateVehicleStatus(numId, 'available');
-      } catch (_) {}
-    }
     await ref.read(vehicleRepositoryProvider).setActiveVehicle(vehicleId);
     await loadVehicles();
   }

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
+import '../repositories/auth_repository.dart';
 import '../services/user_preferences_service.dart';
 import '../core/network/api_exceptions.dart';
 import 'app_providers.dart';
@@ -23,7 +24,7 @@ class AuthState {
     this.isLoading = false,
     this.errorMessage,
     this.pendingPhone,
-    this.isAuthenticated = true,
+    this.isAuthenticated = false,
     this.lastAuthResponse,
     this.approvalStatus,
     this.isNewUser,
@@ -65,60 +66,38 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> _init() async {
     final savedPrefs = await UserPreferencesService.getSavedAuthDetails();
     final accessToken = savedPrefs['access_token'] as String?;
-    final savedApprovalStatus = savedPrefs['approval_status'] as String?;
     final savedPhone = savedPrefs['mobile'] as String?;
-    final savedUsername = savedPrefs['username'] as String?;
-    final savedEmail = savedPrefs['email'] as String?;
-    final savedUserId = savedPrefs['user_id']?.toString();
-    final savedRoleStr = savedPrefs['partner_role'] as String?;
-    final savedCity = savedPrefs['partner_city'] as String?;
-    final savedPhoto = savedPrefs['profile_photo'] as String?;
 
     if (accessToken != null && accessToken.isNotEmpty) {
       await ref.read(dioClientProvider).setTokens(
             accessToken: accessToken,
             refreshToken: savedPrefs['refresh_token'] as String?,
           );
-
-      final role = switch (savedRoleStr?.toLowerCase()) {
-        'porter' || 'parcel_transportation' => PartnerRole.porter,
-        'truckdriver' || 'truck_driver' => PartnerRole.truckDriver,
-        'fleetowner' || 'fleet_owner' => PartnerRole.fleetOwner,
-        _ => PartnerRole.rider,
-      };
-
-      final restoredPartner = Partner(
-        id: savedUserId ?? 'driver',
-        name: (savedUsername != null && savedUsername.isNotEmpty)
-            ? savedUsername
-            : 'Partner',
-        phone: savedPhone != null
-            ? (savedPhone.startsWith('+') ? savedPhone : '+91 $savedPhone')
-            : '',
-        email: savedEmail ?? '',
-        avatarUrl: savedPhoto ?? 'assets/images/driver_avatar.jpg',
-        rating: 5.0,
-        totalRatings: 0,
-        completedJobs: 0,
-        isOnline: true,
-        status: PartnerStatus.active,
-        role: role,
-        city: savedCity ?? '',
-        joinedAt: DateTime.now(),
-      );
-
-      state = state.copyWith(
-        partner: restoredPartner,
-        isAuthenticated: true,
-        approvalStatus: savedApprovalStatus ?? 'approved',
-        pendingPhone: savedPhone,
-      );
-
-      ref.read(partnerNotifierProvider.notifier).switchPartner(restoredPartner);
+      try {
+        final partner = await ref.read(profileRepositoryProvider).getProfile();
+        final approvalStatus = partner.status == PartnerStatus.active
+            ? 'approved'
+            : partner.status.name;
+        await ref.read(partnerNotifierProvider.notifier).switchPartner(partner);
+        ref
+            .read(jobsNotifierProvider.notifier)
+            .setFilter(partner.role.associatedJobType);
+        state = state.copyWith(
+          partner: partner,
+          isAuthenticated: true,
+          approvalStatus: approvalStatus,
+          pendingPhone: savedPhone,
+        );
+      } catch (error) {
+        state = state.copyWith(
+          isAuthenticated: false,
+          errorMessage: 'Could not load your profile from the backend: $error',
+          pendingPhone: savedPhone,
+        );
+      }
     } else if (savedPhone != null && savedPhone.isNotEmpty) {
       state = state.copyWith(
         pendingPhone: savedPhone,
-        approvalStatus: savedApprovalStatus,
       );
     }
   }
@@ -182,7 +161,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final resolvedPhone = phone ?? state.pendingPhone ?? '+91 98470 12345';
+      final resolvedPhone = phone ?? state.pendingPhone;
+      if (resolvedPhone == null || resolvedPhone.trim().isEmpty) {
+        throw StateError('A phone number is required to verify the OTP.');
+      }
       final cleanDigits = _cleanDigits(resolvedPhone);
 
       AuthTokenResponse? apiTokenRes;
@@ -239,80 +221,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return apiTokenRes;
       }
 
-      // 4. Registered user -> build Partner from API data & avoid approval_status check
-      const approvalStatus = 'approved';
-      const partnerStatus = PartnerStatus.active;
-
-      // Fetch driver profile from real API using the authenticated token
-      DriverProfileModel? driverProfile;
-      try {
-        driverProfile =
-            await ref.read(driverApiRepositoryProvider).getDriverProfile();
-      } catch (_) {
-        // If driver profile endpoint is unavailable, use data directly from verify-otp
-      }
-
-      final u = apiTokenRes.user;
-      final rawRole =
-          driverProfile?.partnerType ?? u?.userType ?? 'rider';
-      final role = switch (rawRole.toLowerCase()) {
-        'parcel_transportation' || 'porter' => PartnerRole.porter,
-        'truck_driver' || 'truck' => PartnerRole.truckDriver,
-        'fleet_owner' || 'fleet' => PartnerRole.fleetOwner,
-        _ => PartnerRole.rider,
-      };
-
-      final resolvedName = (u != null && u.username.isNotEmpty)
-          ? u.username
-          : ((driverProfile != null && driverProfile.username.isNotEmpty)
-              ? driverProfile.username
-              : 'Driver $cleanDigits');
-
-      final rawMobile = (u != null && u.mobile.isNotEmpty)
-          ? u.mobile
-          : ((driverProfile != null && driverProfile.mobile.isNotEmpty)
-              ? driverProfile.mobile
-              : cleanDigits);
-      final formattedPhone =
-          rawMobile.startsWith('+') ? rawMobile : '+91 $rawMobile';
-
-      final email = (u != null && u.email.isNotEmpty)
-          ? u.email
-          : (driverProfile?.email ?? '');
-
-      final city = (u?.address != null && u!.address!.isNotEmpty)
-          ? u.address!
-          : '';
-
-      final driverId = driverProfile?.id?.toString() ??
-          u?.id?.toString() ??
-          apiTokenRes.userId?.toString() ??
-          cleanDigits;
-
-      final rating = (driverProfile != null && driverProfile.rating > 0)
-          ? driverProfile.rating
-          : 5.0;
-
-      final completedJobs = driverProfile?.totalTrips ?? 0;
-
-      final updatedPartner = Partner(
-        id: driverId,
-        name: resolvedName,
-        phone: formattedPhone,
-        email: email,
-        avatarUrl: u?.profilePhoto ?? 'assets/images/driver_avatar.jpg',
-        rating: rating,
-        totalRatings: 0,
-        completedJobs: completedJobs,
-        isOnline: true,
-        status: partnerStatus,
-        role: role,
-        city: city,
-        joinedAt: DateTime.now(),
-      );
+      // Registered-user details must come from the authenticated profile API.
+      final updatedPartner =
+          await ref.read(profileRepositoryProvider).getProfile();
+      final approvalStatus = updatedPartner.status == PartnerStatus.active
+          ? 'approved'
+          : updatedPartner.status.name;
 
       // Sync partner provider and jobs filter
-      ref.read(partnerNotifierProvider.notifier).switchPartner(updatedPartner);
+      await ref
+          .read(partnerNotifierProvider.notifier)
+          .switchPartner(updatedPartner);
       ref
           .read(jobsNotifierProvider.notifier)
           .setFilter(updatedPartner.role.associatedJobType);
@@ -321,7 +240,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await UserPreferencesService.saveAuthDetails(
         tokenResponse: apiTokenRes,
         partner: updatedPartner,
-        phone: formattedPhone,
+        phone: updatedPartner.phone,
         approvalStatus: approvalStatus,
       );
 
@@ -382,7 +301,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final cleanDigits = _cleanDigits(phone);
+      final rawPhone = _cleanDigits(phone).isNotEmpty
+          ? phone
+          : (state.pendingPhone ?? '');
+      final cleanDigits = _cleanDigits(rawPhone);
       final partnerTypeStr = switch (role) {
         PartnerRole.rider => 'rider',
         PartnerRole.porter => 'parcel_transportation',
@@ -390,67 +312,77 @@ class AuthNotifier extends StateNotifier<AuthState> {
         PartnerRole.fleetOwner => 'fleet_owner',
       };
 
-      // Call real backend API
-      DriverProfileModel? apiProfile;
-      try {
-        apiProfile = await ref.read(driverApiRepositoryProvider).registerDriver(
-              DriverRegisterRequest(
-                username: name.replaceAll(' ', '_').toLowerCase(),
-                email: email,
-                mobile: cleanDigits,
-                partnerType: partnerTypeStr,
-                drivingLicence: drivingLicence ?? 'driving_licence_doc',
-                idProof: idProof ?? 'id_proof_doc',
-                bankAccountNumber: bankAccountNumber ?? '',
-                bankName: bankName ?? '',
-                ifscCode: ifscCode ?? '',
-              ),
-            );
-      } catch (_) {
-        // Fallback gracefully if duplicate or network issue
-      }
-
-      final activePartner = Partner(
-        id: apiProfile?.id?.toString() ?? cleanDigits,
-        name: name,
-        phone: phone,
-        email: email,
-        avatarUrl: avatarUrl ?? 'assets/images/driver_avatar.jpg',
-        rating: 5.0,
-        totalRatings: 0,
-        completedJobs: 0,
-        isOnline: true,
-        status: PartnerStatus.active,
-        role: role,
+      // Call real backend API (/api/register/driver/) and use returned profile
+      final registeredProfile =
+          await ref.read(driverApiRepositoryProvider).registerDriver(
+                DriverRegisterRequest(
+                  username: name.replaceAll(' ', '_').toLowerCase(),
+                  email: email,
+                  mobile: cleanDigits,
+                  partnerType: partnerTypeStr,
+                  drivingLicence: drivingLicence ?? '',
+                  idProof: idProof ?? '',
+                  bankAccountNumber: bankAccountNumber ?? '',
+                  bankName: bankName ?? '',
+                  ifscCode: ifscCode ?? '',
+                ),
+              );
+      final activePartner = ApiAuthRepository.mapProfileToPartner(
+        registeredProfile,
+      ).copyWith(
         city: city,
-        joinedAt: DateTime.now(),
+        avatarUrl: avatarUrl ?? '',
       );
+      final approvalStatus = registeredProfile.verificationStatus ??
+          (activePartner.status == PartnerStatus.active
+              ? 'approved'
+              : activePartner.status.name);
 
       // Save partner profile details to SharedPreferences
       await UserPreferencesService.savePartnerDetails(
         activePartner,
-        approvalStatus: 'approved',
+        approvalStatus: approvalStatus,
       );
 
-      ref.read(partnerNotifierProvider.notifier).switchPartner(activePartner);
-      ref.read(jobsNotifierProvider.notifier).setFilter(role.associatedJobType);
+      await ref
+          .read(partnerNotifierProvider.notifier)
+          .switchPartner(activePartner);
+      ref
+          .read(jobsNotifierProvider.notifier)
+          .setFilter(activePartner.role.associatedJobType);
 
       state = state.copyWith(
         isLoading: false,
         partner: activePartner,
         isAuthenticated: true,
-        approvalStatus: 'approved',
+        approvalStatus: approvalStatus,
         redirectTo: 'home',
       );
       return true;
     } catch (e) {
-      state = state.copyWith(
-          isLoading: false, errorMessage: 'Registration failed.');
+      String msg = 'Registration failed.';
+      if (e is ApiException) {
+        final lower = e.message.toLowerCase();
+        final isDuplicatePhone = (lower.contains('mobile') ||
+                lower.contains('phone') ||
+                lower.contains('number') ||
+                lower.contains('user')) &&
+            (lower.contains('already') ||
+                lower.contains('exists') ||
+                lower.contains('registered') ||
+                lower.contains('taken') ||
+                lower.contains('unique'));
+        msg = isDuplicatePhone
+            ? 'This phone number is already registered.'
+            : (e.message.trim().isNotEmpty ? e.message : msg);
+      }
+      state = state.copyWith(isLoading: false, errorMessage: msg);
       return false;
     }
   }
 
   Future<void> logout() async {
+    ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
     await ref.read(driverApiRepositoryProvider).logout();
     await ref.read(authRepositoryProvider).logout();
     await UserPreferencesService.clearAuthDetails();
