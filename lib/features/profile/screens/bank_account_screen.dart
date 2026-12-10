@@ -7,6 +7,8 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
+import '../../../core/widgets/cooli_text_fields.dart';
+import '../../../core/widgets/dialogs_and_sheets.dart';
 import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../models/models.dart';
@@ -15,10 +17,146 @@ import '../../../providers/providers.dart';
 class BankAccountScreen extends ConsumerWidget {
   const BankAccountScreen({super.key});
 
+  Future<void> _showEditRiderBankSheet(
+    BuildContext context,
+    WidgetRef ref,
+    Partner partner,
+    BankAccount current,
+  ) async {
+    final bankNameController = TextEditingController(
+      text: current.bankName == 'Not added' ? '' : current.bankName,
+    );
+    final accountNumberController = TextEditingController(
+      text: current.fullAccountNumber,
+    );
+    final ifscController = TextEditingController(
+      text: current.ifscCode == 'Not added' ? '' : current.ifscCode,
+    );
+    bool isSaving = false;
+    String? formError;
+
+    try {
+      await CooliBottomSheet.show<void>(
+        context,
+        title: 'Edit Bank Settlement Account',
+        child: StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CooliTextField(
+                  controller: bankNameController,
+                  label: 'Bank Entity',
+                  hintText: 'e.g. HDFC Bank',
+                  prefixIcon: const Icon(Icons.account_balance_outlined),
+                ),
+                const SizedBox(height: 12),
+                CooliTextField(
+                  controller: accountNumberController,
+                  label: 'Account Number',
+                  hintText: 'Enter bank account number',
+                  keyboardType: TextInputType.number,
+                  prefixIcon: const Icon(Icons.numbers_rounded),
+                ),
+                const SizedBox(height: 12),
+                CooliTextField(
+                  controller: ifscController,
+                  label: 'NEFT / RTGS IFSC',
+                  hintText: 'e.g. HDFC0001234',
+                  prefixIcon: const Icon(Icons.code_rounded),
+                ),
+                if (formError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    formError!,
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                CooliPrimaryButton(
+                  label: 'SAVE BANK ACCOUNT',
+                  icon: Icons.check_circle_outline_rounded,
+                  isLoading: isSaving,
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final bankName = bankNameController.text.trim();
+                          final accNum = accountNumberController.text.trim();
+                          final ifsc = ifscController.text.trim().toUpperCase();
+
+                          if (bankName.isEmpty || accNum.isEmpty || ifsc.isEmpty) {
+                            setSheetState(() {
+                              formError =
+                                  'Please enter bank name, account number, and IFSC code.';
+                            });
+                            return;
+                          }
+
+                          setSheetState(() {
+                            isSaving = true;
+                            formError = null;
+                          });
+
+                          try {
+                            await ref.read(profileRepositoryProvider).updateBankAccount(
+                                  BankAccount(
+                                    id: partner.id,
+                                    accountHolderName: current.accountHolderName,
+                                    bankName: bankName,
+                                    accountNumber: accNum,
+                                    fullAccountNumber: accNum,
+                                    ifscCode: ifsc,
+                                    isVerified: true,
+                                    isPrimary: true,
+                                  ),
+                                  driverId: partner.id,
+                                  isRider: true,
+                                );
+                            if (sheetCtx.mounted) {
+                              Navigator.of(sheetCtx).pop();
+                            }
+                            ref.invalidate(bankAccountProvider);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Bank settlement account updated successfully.',
+                                  ),
+                                  backgroundColor: AppColors.success,
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setSheetState(() {
+                              isSaving = false;
+                              formError = e.toString().replaceFirst('Exception: ', '');
+                            });
+                          }
+                        },
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } finally {
+      bankNameController.dispose();
+      accountNumberController.dispose();
+      ifscController.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bankAccountAsync = ref.watch(bankAccountProvider);
-    final isPorter = ref.watch(partnerNotifierProvider).partner.role == PartnerRole.porter;
+    final partner = ref.watch(partnerNotifierProvider).partner;
+    final role = partner.role;
+    final isCompactSettlementView =
+        role == PartnerRole.porter || role == PartnerRole.rider;
 
     return AppScaffold(
       header: BackHeader(
@@ -38,7 +176,7 @@ class BankAccountScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!isPorter) ...[
+            if (!isCompactSettlementView) ...[
               // Bank Card Visual Display
               Container(
                 padding: const EdgeInsets.all(22),
@@ -107,7 +245,7 @@ class BankAccountScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!isPorter) ...[
+                  if (!isCompactSettlementView) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -123,7 +261,7 @@ class BankAccountScreen extends ConsumerWidget {
                   InfoRow(label: 'Account Holder', value: bankAccount.accountHolderName),
                   InfoRow(label: 'Account Number', value: bankAccount.accountNumber),
                   InfoRow(label: 'NEFT / RTGS IFSC', value: bankAccount.ifscCode),
-                  if (!isPorter) ...[
+                  if (!isCompactSettlementView) ...[
                     InfoRow(label: 'Auto Payout Cycle', value: 'Daily 11:30 PM (T+0)'),
                   ],
                 ],
@@ -131,7 +269,7 @@ class BankAccountScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 28),
 
-            if (!isPorter) ...[
+            if (!isCompactSettlementView) ...[
               CooliPrimaryButton(
                 label: 'TEST PENNY DROP VERIFICATION',
                 icon: Icons.check_circle_outline_rounded,
@@ -153,6 +291,10 @@ class BankAccountScreen extends ConsumerWidget {
               label: 'EDIT OR CHANGE BANK ACCOUNT',
               icon: Icons.edit_outlined,
               onPressed: () {
+                if (role == PartnerRole.rider) {
+                  _showEditRiderBankSheet(context, ref, partner, bankAccount);
+                  return;
+                }
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Please contact support desk for changing primary settlement account.')),
                 );

@@ -24,6 +24,13 @@ class VehicleApiModel {
   final List<int>? pollutionCertificateBytes;
   final String status;
   final bool isVerified;
+  final String? driverName;
+  final String? driverMobile;
+  final String? partnerType;
+  final String? partnerLabel;
+  final String? vehicleTypeDisplay;
+  final String? displayName;
+  final String? statusDisplay;
   final Map<String, dynamic>? raw;
 
   VehicleApiModel({
@@ -48,6 +55,13 @@ class VehicleApiModel {
     this.pollutionCertificateBytes,
     this.status = 'available',
     this.isVerified = false,
+    this.driverName,
+    this.driverMobile,
+    this.partnerType,
+    this.partnerLabel,
+    this.vehicleTypeDisplay,
+    this.displayName,
+    this.statusDisplay,
     this.raw,
   });
 
@@ -56,22 +70,35 @@ class VehicleApiModel {
     final data = json.containsKey('vehicle') && json['vehicle'] is Map<String, dynamic>
         ? json['vehicle'] as Map<String, dynamic>
         : json;
+    final docsMap = data['documents'] is Map
+        ? Map<String, dynamic>.from(data['documents'] as Map)
+        : null;
+    final rawRcDoc = (data['rc_document'] ?? docsMap?['rc_document'])?.toString();
+    final rawInsDoc =
+        (data['insurance_document'] ?? docsMap?['insurance_document'])?.toString();
+    final rawFitDoc =
+        (data['fitness_certificate'] ?? docsMap?['fitness_certificate'])?.toString();
+    final rawPermitDoc =
+        (data['permit_document'] ?? docsMap?['permit_document'])?.toString();
+    final rawPollDoc =
+        (data['pollution_certificate'] ?? docsMap?['pollution_certificate'])
+            ?.toString();
 
     return VehicleApiModel(
-      id: data['id'],
-      driver: data['driver'],
+      id: data['id'] ?? data['vehicle_id'],
+      driver: data['driver'] ?? data['driver_id'] ?? data['porter_id'],
       vehicleNumber: data['vehicle_number']?.toString() ?? '',
       vehicleType: data['vehicle_type']?.toString() ?? '',
       brand: data['brand']?.toString() ?? '',
       model: data['model']?.toString() ?? '',
       capacity: data['capacity']?.toString() ?? '',
       fuelType: data['fuel_type']?.toString() ?? '',
-      rcBookNumber: data['rc_book_number']?.toString() ?? data['rc_document']?.toString(),
-      rcDocument: data['rc_document']?.toString(),
-      insuranceDocument: data['insurance_document']?.toString(),
-      fitnessCertificate: data['fitness_certificate']?.toString(),
-      permitDocument: data['permit_document']?.toString(),
-      pollutionCertificate: data['pollution_certificate']?.toString(),
+      rcBookNumber: data['rc_book_number']?.toString() ?? rawRcDoc,
+      rcDocument: rawRcDoc,
+      insuranceDocument: rawInsDoc,
+      fitnessCertificate: rawFitDoc,
+      permitDocument: rawPermitDoc,
+      pollutionCertificate: rawPollDoc,
       insuranceExpiry: DateTime.tryParse(
         (data['insurance_expiry'] ?? data['insurance_expiry_date'])
                 ?.toString() ??
@@ -81,8 +108,15 @@ class VehicleApiModel {
         (data['fitness_expiry'] ?? data['fitness_expiry_date'])?.toString() ??
             '',
       ),
-      status: data['status']?.toString() ?? 'available',
+      status: data['status']?.toString() ?? '',
       isVerified: data['is_verified'] == true,
+      driverName: data['driver_name']?.toString(),
+      driverMobile: data['driver_mobile']?.toString(),
+      partnerType: data['partner_type']?.toString(),
+      partnerLabel: data['partner_label']?.toString(),
+      vehicleTypeDisplay: data['vehicle_type_display']?.toString(),
+      displayName: data['display_name']?.toString(),
+      statusDisplay: data['status_display']?.toString(),
       raw: data,
     );
   }
@@ -126,16 +160,38 @@ class VehicleApiModel {
   }
 
   Vehicle toVehicle({bool isActive = true}) {
-    final vTypeStr = vehicleType.toLowerCase();
+    final vTypeStr = vehicleType.toLowerCase().trim();
     final vType = switch (vTypeStr) {
-      'bike' || 'motorcycle' || 'scooter' => VehicleType.bike,
+      'bike' || 'motorcycle' || 'scooter' || 'bike_delivery' || 'bike delivery' =>
+        VehicleType.bike,
       'auto' || 'rickshaw' || '3wheeler' => VehicleType.auto,
-      'minitruck' || 'mini_truck' || 'tata_ace' || 'ace' =>
+      'minitruck' ||
+      'mini_truck' ||
+      'mini truck' ||
+      'small_truck' ||
+      'small truck' ||
+      'tata_ace' ||
+      'ace' =>
         VehicleType.miniTruck,
-      'pickuptruck' || 'pickup' || 'bolero' => VehicleType.pickupTruck,
-      'heavytruck' || 'truck' || 'heavy' => VehicleType.heavyTruck,
+      'pickuptruck' ||
+      'pickup_truck' ||
+      'pickup truck' ||
+      'pickup' ||
+      'medium_truck' ||
+      'medium truck' ||
+      'bolero' =>
+        VehicleType.pickupTruck,
+      'heavytruck' ||
+      'heavy_truck' ||
+      'heavy truck' ||
+      'large_truck' ||
+      'large truck' ||
+      'trailer' ||
+      'truck' ||
+      'heavy' =>
+        VehicleType.heavyTruck,
       'container' => VehicleType.container,
-      _ => throw FormatException('Unsupported backend vehicle type: $vehicleType'),
+      _ => VehicleType.miniTruck,
     };
 
     final vState = switch (status.toLowerCase()) {
@@ -160,7 +216,11 @@ class VehicleApiModel {
       fuelType: fuelType,
       verificationState: vState,
       isActive: isActive,
-      rcNumber: rcBookNumber ?? rcDocument ?? vehicleNumber,
+      rcNumber: (rcBookNumber != null && rcBookNumber!.trim().isNotEmpty)
+          ? rcBookNumber!
+          : ((rcDocument != null && rcDocument!.trim().isNotEmpty)
+              ? rcDocument!
+              : vehicleNumber),
       insuranceExpiry: insuranceExpiry,
       fitnessExpiry: fitnessExpiry,
       imageUrl: null,

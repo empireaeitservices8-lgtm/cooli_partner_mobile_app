@@ -1,3 +1,4 @@
+import 'package:cooli_partner/models/api/vehicle_api_models.dart';
 import 'package:cooli_partner/models/partner.dart';
 import 'package:cooli_partner/models/vehicle.dart';
 import 'package:flutter/material.dart';
@@ -7,10 +8,14 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/cooli_buttons.dart';
+import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/cooli_cards_specialized.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
+import '../../../core/widgets/illustrations.dart';
+import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/selection_widgets.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../providers/providers.dart';
 
 class VehiclesListScreen extends ConsumerStatefulWidget {
@@ -330,6 +335,229 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
     );
   }
 
+  Widget _buildPorterVehicleScreen(
+    BuildContext context,
+    VehicleApiModel apiVehicle,
+    Vehicle vehicle,
+  ) {
+    final combinedBrandModel =
+        '${apiVehicle.brand.trim()} ${apiVehicle.model.trim()}'.trim();
+    final titleText = (apiVehicle.displayName != null &&
+            apiVehicle.displayName!.trim().isNotEmpty)
+        ? apiVehicle.displayName!.trim()
+        : (combinedBrandModel.isNotEmpty
+            ? combinedBrandModel
+            : ((apiVehicle.vehicleTypeDisplay != null &&
+                    apiVehicle.vehicleTypeDisplay!.trim().isNotEmpty)
+                ? apiVehicle.vehicleTypeDisplay!.trim()
+                : apiVehicle.vehicleType.trim()));
+    final vehicleTypeLabel = (apiVehicle.vehicleTypeDisplay != null &&
+            apiVehicle.vehicleTypeDisplay!.trim().isNotEmpty)
+        ? apiVehicle.vehicleTypeDisplay!.trim()
+        : apiVehicle.vehicleType.trim();
+    final statusLabel = (apiVehicle.statusDisplay != null &&
+            apiVehicle.statusDisplay!.trim().isNotEmpty)
+        ? apiVehicle.statusDisplay!.trim()
+        : apiVehicle.status.trim();
+    final rcNum = apiVehicle.rcBookNumber?.trim() ?? '';
+    final partnerRoleValue = (apiVehicle.partnerLabel != null &&
+            apiVehicle.partnerLabel!.trim().isNotEmpty)
+        ? apiVehicle.partnerLabel!.trim()
+        : (apiVehicle.partnerType?.trim() ?? '');
+
+    String valueOrDash(String? val) {
+      final clean = val?.trim() ?? '';
+      if (clean.isEmpty || clean.toLowerCase() == 'null') {
+        return '-';
+      }
+      return clean;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Vehicle Summary Hero Card
+        CooliCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            children: [
+              VehicleIllustration(type: vehicle.type, size: 80),
+              if (titleText.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  titleText,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.titleMedium.copyWith(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
+                  ),
+                ),
+              ],
+              if (apiVehicle.vehicleNumber.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  apiVehicle.vehicleNumber.trim(),
+                  style: AppTextStyles.captionBold.copyWith(
+                    color: AppColors.primaryBlue,
+                    fontSize: 14,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (statusLabel.isNotEmpty)
+                    StatusBadge(
+                      label: statusLabel,
+                      type: apiVehicle.status.toLowerCase() == 'available' ||
+                              apiVehicle.status.toLowerCase() == 'active'
+                          ? BadgeType.success
+                          : BadgeType.neutral,
+                      icon: Icons.circle,
+                      isCompact: true,
+                    ),
+                  apiVehicle.isVerified
+                      ? StatusBadge.verified('Verified', true)
+                      : StatusBadge.pending('Pending Verification', true),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Vehicle Specifications Card
+        CooliCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Vehicle Details',
+                style: AppTextStyles.titleMedium.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              InfoRow(
+                label: 'Vehicle Type',
+                value: valueOrDash(vehicleTypeLabel),
+              ),
+              InfoRow(label: 'Brand', value: valueOrDash(apiVehicle.brand)),
+              InfoRow(label: 'Model', value: valueOrDash(apiVehicle.model)),
+              InfoRow(
+                label: 'Registration Number',
+                value: valueOrDash(apiVehicle.vehicleNumber),
+              ),
+              InfoRow(
+                label: 'Capacity',
+                value: valueOrDash(apiVehicle.capacity),
+              ),
+              InfoRow(
+                label: 'Fuel Type',
+                value: valueOrDash(apiVehicle.fuelType),
+              ),
+              InfoRow(
+                label: 'Status',
+                value: valueOrDash(statusLabel),
+              ),
+              InfoRow(
+                label: 'RC Book Number',
+                value: valueOrDash(rcNum),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Registered Driver / Partner Card
+        if ((apiVehicle.driverName != null &&
+                apiVehicle.driverName!.trim().isNotEmpty) ||
+            (apiVehicle.driverMobile != null &&
+                apiVehicle.driverMobile!.trim().isNotEmpty) ||
+            partnerRoleValue.isNotEmpty) ...[
+          CooliCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Registered Partner',
+                  style: AppTextStyles.titleMedium.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (apiVehicle.driverName != null &&
+                    apiVehicle.driverName!.trim().isNotEmpty)
+                  InfoRow(
+                    label: 'Driver Name',
+                    value: apiVehicle.driverName!.trim(),
+                  ),
+                if (apiVehicle.driverMobile != null &&
+                    apiVehicle.driverMobile!.trim().isNotEmpty)
+                  InfoRow(
+                    label: 'Mobile Number',
+                    value: apiVehicle.driverMobile!.trim(),
+                  ),
+                if (partnerRoleValue.isNotEmpty)
+                  InfoRow(
+                    label: 'Partner Role',
+                    value: partnerRoleValue,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        // Vehicle Documents Summary Card
+        CooliCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Vehicle Documents',
+                style: AppTextStyles.titleMedium.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              InfoRow(
+                label: 'RC Document',
+                value: valueOrDash(apiVehicle.rcDocument),
+              ),
+              InfoRow(
+                label: 'Insurance Document',
+                value: valueOrDash(apiVehicle.insuranceDocument),
+              ),
+              InfoRow(
+                label: 'Fitness Certificate',
+                value: valueOrDash(apiVehicle.fitnessCertificate),
+              ),
+              InfoRow(
+                label: 'Permit Document',
+                value: valueOrDash(apiVehicle.permitDocument),
+              ),
+              InfoRow(
+                label: 'Pollution Certificate',
+                value: valueOrDash(apiVehicle.pollutionCertificate),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vehicleState = ref.watch(vehicleNotifierProvider);
@@ -338,6 +566,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
 
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
     final isTruckDriver = partner.role == PartnerRole.truckDriver;
+    final isPorter = partner.role == PartnerRole.porter;
 
     // Filter vehicles for fleet owner tabs (strictly commercial trucks and containers)
     final filteredVehicles = isFleetOwner
@@ -377,9 +606,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
         roleColor = AppColors.primaryBlue;
         break;
       case PartnerRole.porter:
-        screenTitle = 'My Mini-Trucks';
-        screenSubtitle =
-            'Registered Tata Ace and cargo carriers linked to your Porter profile.';
+        screenTitle = 'My Vehicle';
+        screenSubtitle = 'Vehicle details linked to your profile.';
         roleColor = const Color(0xFFD97706);
         break;
       case PartnerRole.truckDriver:
@@ -427,7 +655,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          'REGISTERED: ${partner.role.title.toUpperCase()}',
+                          'REGISTERED: ${(isPorter && vehicleState.porterVehicleDetails?.partnerLabel?.trim().isNotEmpty == true ? vehicleState.porterVehicleDetails!.partnerLabel!.trim() : partner.role.title).toUpperCase()}',
                           style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.bold,
@@ -436,14 +664,15 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                       ),
                     ],
                   ),
-                  IconButton(
-                    icon: Icon(
-                        Icons.add_circle_outline_rounded,
-                        color: roleColor,
-                        size: 28),
-                    tooltip: isFleetOwner ? 'Add Fleet Truck' : 'Add Vehicle',
-                    onPressed: () => context.push('/vehicles/add'),
-                  ),
+                  if (!isPorter)
+                    IconButton(
+                      icon: Icon(
+                          Icons.add_circle_outline_rounded,
+                          color: roleColor,
+                          size: 28),
+                      tooltip: isFleetOwner ? 'Add Fleet Truck' : 'Add Vehicle',
+                      onPressed: () => context.push('/vehicles/add'),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -684,9 +913,19 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 EmptyState(
                   icon: Icons.directions_car_rounded,
                   title: 'No Vehicles Added Yet',
-                  message: 'Add a vehicle to start receiving job requests and managing dispatch.',
-                  actionLabel: 'ADD VEHICLE',
-                  onAction: () => context.push('/vehicles/add'),
+                  message: isPorter
+                      ? 'No vehicle details added in registration.'
+                      : 'Add a vehicle to start receiving job requests and managing dispatch.',
+                  actionLabel: isPorter ? null : 'ADD VEHICLE',
+                  onAction: isPorter ? null : () => context.push('/vehicles/add'),
+                )
+              else if (isPorter &&
+                  vehicleState.porterVehicleDetails != null &&
+                  filteredVehicles.isNotEmpty)
+                _buildPorterVehicleScreen(
+                  context,
+                  vehicleState.porterVehicleDetails!,
+                  filteredVehicles.first,
                 )
               else
                 ListView.separated(
@@ -722,14 +961,16 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                     );
                   },
                 ),
-              const SizedBox(height: 24),
-              CooliSecondaryButton(
-                label: isFleetOwner
-                    ? '+ REGISTER NEW FLEET TRUCK'
-                    : '+ REGISTER NEW VEHICLE',
-                icon: Icons.add_rounded,
-                onPressed: () => context.push('/vehicles/add'),
-              ),
+              if (!isPorter) ...[
+                const SizedBox(height: 24),
+                CooliSecondaryButton(
+                  label: isFleetOwner
+                      ? '+ REGISTER NEW FLEET TRUCK'
+                      : '+ REGISTER NEW VEHICLE',
+                  icon: Icons.add_rounded,
+                  onPressed: () => context.push('/vehicles/add'),
+                ),
+              ],
             ],
           ),
         ),

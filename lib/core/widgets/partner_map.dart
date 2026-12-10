@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_constants.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -25,6 +26,8 @@ class PartnerMap extends ConsumerStatefulWidget {
   final EdgeInsets mapPadding;
   final bool showDriverBlueCircle;
   final bool routeFromPickupToDestination;
+  final bool enableNavigationMode;
+  final double navigationBannerTop;
   final VoidCallback? onRecenter;
 
   const PartnerMap({
@@ -40,6 +43,8 @@ class PartnerMap extends ConsumerStatefulWidget {
     this.mapPadding = EdgeInsets.zero,
     this.showDriverBlueCircle = false,
     this.routeFromPickupToDestination = false,
+    this.enableNavigationMode = false,
+    this.navigationBannerTop = 12,
     this.onRecenter,
   });
 
@@ -61,6 +66,12 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
   String? _inFlightRouteKey;
   bool _isFetchingRoute = false;
   BitmapDescriptor? _blueCircleIcon;
+  bool _followNavigationCamera = true;
+  String? _navInstruction;
+  String? _navStepDistance;
+  String? _navManeuver;
+  double? _liveDistanceKm;
+  int? _liveEtaMinutes;
 
   bool get _isGoogleMapsSupported =>
       kIsWeb ||
@@ -144,22 +155,62 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
                 widget.driverLocation?.longitude;
     final routeModeChanged = oldWidget.routeFromPickupToDestination !=
         widget.routeFromPickupToDestination;
+    final blueCircleChanged =
+        oldWidget.showDriverBlueCircle != widget.showDriverBlueCircle;
+    final navModeChanged =
+        oldWidget.enableNavigationMode != widget.enableNavigationMode;
+    final sizeChanged = (oldWidget.height - widget.height).abs() > 1.0;
+
+    if (navModeChanged && widget.enableNavigationMode) {
+      _followNavigationCamera = true;
+    }
 
     if (pickupChanged) {
       _resolvedPickupLatLng = null;
       _routePoints = const [];
       _lastRouteKey = null;
+      _navInstruction = null;
+      _navStepDistance = null;
+      _navManeuver = null;
     } else if (destChanged || routeModeChanged) {
       _routePoints = const [];
       _lastRouteKey = null;
+      _navInstruction = null;
+      _navStepDistance = null;
+      _navManeuver = null;
     }
 
-    if (pickupChanged || destChanged || driverChanged || routeModeChanged) {
+    if (pickupChanged ||
+        destChanged ||
+        driverChanged ||
+        routeModeChanged ||
+        blueCircleChanged ||
+        navModeChanged ||
+        sizeChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _fetchDirectionsRoute();
+        if (widget.enableNavigationMode &&
+            driverChanged &&
+            !pickupChanged &&
+            !destChanged &&
+            !routeModeChanged &&
+            !sizeChanged &&
+            _followNavigationCamera) {
+          final locState = ref.read(locationNotifierProvider);
+          final driver = _effectiveDriverLocation(locState);
+          if (driver != null) {
+            _followDriverCamera(driver, locState.heading);
+            return;
+          }
+        }
         _fitCameraToMarkers();
       });
+      if (sizeChanged) {
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (mounted) _fitCameraToMarkers();
+        });
+      }
     }
   }
 
@@ -217,6 +268,26 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
       ];
     }
     return _allPoints(driver);
+  }
+
+  Future<void> _followDriverCamera(
+    LocationPoint driver,
+    double heading,
+  ) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    try {
+      await controller.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(
+            target: LatLng(driver.latitude, driver.longitude),
+            zoom: 16.8,
+            tilt: 35.0,
+            bearing: heading,
+          ),
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<void> _fitCameraToMarkers({bool allowRetry = true}) async {
@@ -367,7 +438,30 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
         .join('->');
   }
 
-  Future<({List<LatLng> points, LatLng? geocodedPickup})?> _tryGoogleRoutesV2(
+  String _stripHtmlTags(String raw) {
+    return raw
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  String _formatMeters(num meters) {
+    if (meters >= 1000) {
+      return '${(meters / 1000).toStringAsFixed(1)} km';
+    }
+    return '${meters.round()} m';
+  }
+
+  Future<({
+    List<LatLng> points,
+    LatLng? geocodedPickup,
+    String? instruction,
+    String? stepDistance,
+    String? maneuver,
+    double? totalDistanceKm,
+    int? totalEtaMinutes,
+  })?> _tryGoogleRoutesV2(
     List<LatLng> pts, {
     String? pickupAddressFallback,
   }) async {
@@ -417,7 +511,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
           headers: {
             'X-Goog-Api-Key': AppConstants.googleMapsApiKey,
             'X-Goog-FieldMask':
-                'routes.polyline.encodedPolyline,routes.legs.endLocation',
+                'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.endLocation,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction',
           },
           receiveTimeout: const Duration(seconds: 5),
           sendTimeout: const Duration(seconds: 5),
@@ -428,18 +522,43 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
       if (routes == null || routes.isEmpty) return null;
 
       final firstRoute = routes.first as Map<String, dynamic>;
+      final routeDistM = (firstRoute['distanceMeters'] as num?)?.toDouble();
+      final totalDistanceKm = routeDistM != null ? routeDistM / 1000.0 : null;
+      final durStr = firstRoute['duration']?.toString() ?? '';
+      final durSecs = int.tryParse(durStr.replaceAll('s', ''));
+      final totalEtaMinutes =
+          durSecs != null ? math.max(1, (durSecs / 60).round()) : null;
+
+      final legs = firstRoute['legs'] as List<dynamic>?;
       LatLng? geocodedPickup;
-      if (pickupAddressFallback != null) {
-        final legs = firstRoute['legs'] as List<dynamic>?;
-        final endLoc = legs != null && legs.isNotEmpty
-            ? ((legs.first as Map<String, dynamic>)['endLocation']
-                as Map<String, dynamic>?)
-            : null;
-        final latLng = endLoc?['latLng'] as Map<String, dynamic>?;
-        final eLat = (latLng?['latitude'] as num?)?.toDouble();
-        final eLng = (latLng?['longitude'] as num?)?.toDouble();
-        if (eLat != null && eLng != null) {
-          geocodedPickup = LatLng(eLat, eLng);
+      String? instruction;
+      String? stepDistance;
+      String? maneuver;
+      if (legs != null && legs.isNotEmpty) {
+        final firstLeg = legs.first as Map<String, dynamic>;
+        if (pickupAddressFallback != null) {
+          final endLoc = firstLeg['endLocation'] as Map<String, dynamic>?;
+          final latLng = endLoc?['latLng'] as Map<String, dynamic>?;
+          final eLat = (latLng?['latitude'] as num?)?.toDouble();
+          final eLng = (latLng?['longitude'] as num?)?.toDouble();
+          if (eLat != null && eLng != null) {
+            geocodedPickup = LatLng(eLat, eLng);
+          }
+        }
+        final steps = firstLeg['steps'] as List<dynamic>?;
+        if (steps != null && steps.isNotEmpty) {
+          final firstStep = steps.first as Map<String, dynamic>;
+          final stepDistM = firstStep['distanceMeters'] as num?;
+          if (stepDistM != null) {
+            stepDistance = _formatMeters(stepDistM);
+          }
+          final navInstr =
+              firstStep['navigationInstruction'] as Map<String, dynamic>?;
+          final rawInstr = navInstr?['instructions']?.toString().trim();
+          if (rawInstr != null && rawInstr.isNotEmpty) {
+            instruction = _stripHtmlTags(rawInstr);
+          }
+          maneuver = navInstr?['maneuver']?.toString().trim();
         }
       }
 
@@ -448,7 +567,15 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
       if (encoded != null && encoded.isNotEmpty) {
         final decoded = _decodePolyline(encoded);
         if (decoded.length >= 2) {
-          return (points: decoded, geocodedPickup: geocodedPickup);
+          return (
+            points: decoded,
+            geocodedPickup: geocodedPickup,
+            instruction: instruction,
+            stepDistance: stepDistance,
+            maneuver: maneuver,
+            totalDistanceKm: totalDistanceKm,
+            totalEtaMinutes: totalEtaMinutes,
+          );
         }
       }
     } on DioException catch (e) {
@@ -459,8 +586,15 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     return null;
   }
 
-  Future<({List<LatLng> points, LatLng? geocodedPickup})?>
-      _tryLegacyGoogleDirections(
+  Future<({
+    List<LatLng> points,
+    LatLng? geocodedPickup,
+    String? instruction,
+    String? stepDistance,
+    String? maneuver,
+    double? totalDistanceKm,
+    int? totalEtaMinutes,
+  })?> _tryLegacyGoogleDirections(
     List<LatLng> pts, {
     String? pickupAddressFallback,
   }) async {
@@ -501,16 +635,39 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
 
       final firstRoute = routes.first as Map<String, dynamic>;
       LatLng? geocodedPickup;
-      if (pickupAddressFallback != null) {
-        final legs = firstRoute['legs'] as List<dynamic>?;
-        if (legs != null && legs.isNotEmpty) {
-          final endLoc = (legs.first as Map<String, dynamic>)['end_location']
-              as Map<String, dynamic>?;
+      String? instruction;
+      String? stepDistance;
+      String? maneuver;
+      double? totalDistanceKm;
+      int? totalEtaMinutes;
+      final legs = firstRoute['legs'] as List<dynamic>?;
+      if (legs != null && legs.isNotEmpty) {
+        final firstLeg = legs.first as Map<String, dynamic>;
+        final legDistVal = (firstLeg['distance'] as Map<String, dynamic>?)?['value'] as num?;
+        if (legDistVal != null) {
+          totalDistanceKm = legDistVal.toDouble() / 1000.0;
+        }
+        final legDurVal = (firstLeg['duration'] as Map<String, dynamic>?)?['value'] as num?;
+        if (legDurVal != null) {
+          totalEtaMinutes = math.max(1, (legDurVal.toDouble() / 60.0).round());
+        }
+        if (pickupAddressFallback != null) {
+          final endLoc = firstLeg['end_location'] as Map<String, dynamic>?;
           final eLat = (endLoc?['lat'] as num?)?.toDouble();
           final eLng = (endLoc?['lng'] as num?)?.toDouble();
           if (eLat != null && eLng != null) {
             geocodedPickup = LatLng(eLat, eLng);
           }
+        }
+        final steps = firstLeg['steps'] as List<dynamic>?;
+        if (steps != null && steps.isNotEmpty) {
+          final firstStep = steps.first as Map<String, dynamic>;
+          final rawHtml = firstStep['html_instructions']?.toString();
+          if (rawHtml != null && rawHtml.trim().isNotEmpty) {
+            instruction = _stripHtmlTags(rawHtml);
+          }
+          stepDistance = (firstStep['distance'] as Map<String, dynamic>?)?['text']?.toString();
+          maneuver = firstStep['maneuver']?.toString();
         }
       }
 
@@ -519,7 +676,15 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
       if (encoded != null && encoded.isNotEmpty) {
         final decoded = _decodePolyline(encoded);
         if (decoded.length >= 2) {
-          return (points: decoded, geocodedPickup: geocodedPickup);
+          return (
+            points: decoded,
+            geocodedPickup: geocodedPickup,
+            instruction: instruction,
+            stepDistance: stepDistance,
+            maneuver: maneuver,
+            totalDistanceKm: totalDistanceKm,
+            totalEtaMinutes: totalEtaMinutes,
+          );
         }
       }
     } catch (_) {}
@@ -543,7 +708,33 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     return points;
   }
 
-  Future<({List<LatLng> points, LatLng? geocodedPickup})?> _tryOsrmRoute(
+  String _formatOsrmStep(Map<String, dynamic> step) {
+    final maneuver = step['maneuver'] as Map<String, dynamic>?;
+    final type = maneuver?['type']?.toString() ?? '';
+    final modifier = maneuver?['modifier']?.toString() ?? '';
+    final roadName = step['name']?.toString().trim() ?? '';
+    final action = switch (type) {
+      'depart' => 'Head ${modifier.isNotEmpty ? modifier : 'forward'}',
+      'arrive' => 'Arrive at destination',
+      'roundabout' || 'rotary' => 'Take roundabout',
+      'turn' || 'end of road' || 'fork' =>
+        'Turn ${modifier.isNotEmpty ? modifier : 'ahead'}',
+      _ => modifier.isNotEmpty ? 'Continue $modifier' : 'Continue straight',
+    };
+    return roadName.isNotEmpty && type != 'arrive'
+        ? '$action onto $roadName'
+        : action;
+  }
+
+  Future<({
+    List<LatLng> points,
+    LatLng? geocodedPickup,
+    String? instruction,
+    String? stepDistance,
+    String? maneuver,
+    double? totalDistanceKm,
+    int? totalEtaMinutes,
+  })?> _tryOsrmRoute(
     List<LatLng> pts, {
     String? pickupAddressFallback,
   }) async {
@@ -594,6 +785,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
           queryParameters: const {
             'overview': 'full',
             'geometries': 'geojson',
+            'steps': 'true',
           },
           options: Options(
             headers: headers,
@@ -609,8 +801,36 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
 
         final firstRoute = routes.first as Map<String, dynamic>;
         final geoPoints = _parseGeoJsonLineString(firstRoute['geometry']);
+        final routeDistM = (firstRoute['distance'] as num?)?.toDouble();
+        final routeDurS = (firstRoute['duration'] as num?)?.toDouble();
+        String? instruction;
+        String? stepDistance;
+        String? maneuver;
+        final legs = firstRoute['legs'] as List<dynamic>?;
+        if (legs != null && legs.isNotEmpty) {
+          final steps = (legs.first as Map<String, dynamic>)['steps'] as List<dynamic>?;
+          if (steps != null && steps.isNotEmpty) {
+            final stepMap = steps.first as Map<String, dynamic>;
+            instruction = _formatOsrmStep(stepMap);
+            final stepDistM = stepMap['distance'] as num?;
+            if (stepDistM != null) {
+              stepDistance = _formatMeters(stepDistM);
+            }
+            final mMap = stepMap['maneuver'] as Map<String, dynamic>?;
+            maneuver = mMap?['modifier']?.toString() ?? mMap?['type']?.toString();
+          }
+        }
         if (geoPoints.length >= 2) {
-          return (points: geoPoints, geocodedPickup: geocodedPickup);
+          return (
+            points: geoPoints,
+            geocodedPickup: geocodedPickup,
+            instruction: instruction,
+            stepDistance: stepDistance,
+            maneuver: maneuver,
+            totalDistanceKm: routeDistM != null ? routeDistM / 1000.0 : null,
+            totalEtaMinutes:
+                routeDurS != null ? math.max(1, (routeDurS / 60.0).round()) : null,
+          );
         }
       } catch (e) {
         if (kDebugMode) {
@@ -677,12 +897,24 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
         if (result.geocodedPickup != null) {
           _resolvedPickupLatLng = result.geocodedPickup;
         }
+        _navInstruction = result.instruction ?? _navInstruction;
+        _navStepDistance = result.stepDistance ?? _navStepDistance;
+        _navManeuver = result.maneuver ?? _navManeuver;
+        _liveDistanceKm = result.totalDistanceKm ?? _liveDistanceKm;
+        _liveEtaMinutes = result.totalEtaMinutes ?? _liveEtaMinutes;
         _lastRouteKey = _routeKeyFor(_routeEndpointPoints(driver));
         _inFlightRouteKey = null;
         _isFetchingRoute = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _fitCameraToMarkers();
+        if (!mounted) return;
+        if (widget.enableNavigationMode &&
+            _followNavigationCamera &&
+            driver != null) {
+          _followDriverCamera(driver, ref.read(locationNotifierProvider).heading);
+        } else {
+          _fitCameraToMarkers();
+        }
       });
       return;
     }
@@ -768,9 +1000,88 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
   }
 
   void _handleRecenter() {
+    final locState = ref.read(locationNotifierProvider);
     ref.read(locationNotifierProvider.notifier).refreshLocation();
-    _fitCameraToMarkers();
+    if (widget.enableNavigationMode && _followNavigationCamera) {
+      final driver = _effectiveDriverLocation(locState);
+      if (driver != null) {
+        _followDriverCamera(driver, locState.heading);
+      } else {
+        _fitCameraToMarkers();
+      }
+    } else {
+      _fitCameraToMarkers();
+    }
     widget.onRecenter?.call();
+  }
+
+  LatLng? _navigationTargetLatLng() {
+    if (widget.routeFromPickupToDestination && widget.destination != null) {
+      return LatLng(
+        widget.destination!.latitude,
+        widget.destination!.longitude,
+      );
+    }
+    if (widget.pickup != null) {
+      return _effectivePickupLatLng(widget.pickup!);
+    }
+    if (widget.destination != null) {
+      return LatLng(
+        widget.destination!.latitude,
+        widget.destination!.longitude,
+      );
+    }
+    return null;
+  }
+
+  Future<void> _launchExternalNavigation() async {
+    final target = _navigationTargetLatLng();
+    if (target == null) return;
+    final nativeNavUri = Uri.parse(
+      'google.navigation:q=${target.latitude},${target.longitude}&mode=d',
+    );
+    final webDirUri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=${target.latitude},${target.longitude}&travelmode=driving',
+    );
+    try {
+      final launchedNative = await launchUrl(
+        nativeNavUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launchedNative) {
+        await launchUrl(
+          webDirUri,
+          mode: LaunchMode.externalApplication,
+        );
+      }
+    } catch (_) {
+      try {
+        await launchUrl(
+          webDirUri,
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+    }
+  }
+
+  IconData _maneuverIcon(String? maneuver) {
+    final m = (maneuver ?? '').toLowerCase();
+    if (m.contains('u-turn') || m.contains('uturn')) {
+      return Icons.u_turn_left_rounded;
+    }
+    if (m.contains('roundabout')) {
+      return Icons.roundabout_right_rounded;
+    }
+    if (m.contains('sharp-left') || m.contains('left')) {
+      return Icons.turn_left_rounded;
+    }
+    if (m.contains('sharp-right') || m.contains('right')) {
+      return Icons.turn_right_rounded;
+    }
+    if (m.contains('straight')) {
+      return Icons.straight_rounded;
+    }
+    return Icons.navigation_rounded;
   }
 
   @override
@@ -788,9 +1099,18 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
           if (mounted) _fetchDirectionsRoute();
         });
       }
-      if (gotInitial || recenterRequested || (locationMoved && widget.showDriverBlueCircle)) {
+      if (gotInitial ||
+          recenterRequested ||
+          (locationMoved && widget.showDriverBlueCircle)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _fitCameraToMarkers();
+          if (!mounted) return;
+          if (widget.enableNavigationMode &&
+              _followNavigationCamera &&
+              next.currentLocation != null) {
+            _followDriverCamera(next.currentLocation!, next.heading);
+          } else {
+            _fitCameraToMarkers();
+          }
         });
       }
     });
@@ -828,8 +1148,8 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
                     !widget.showDriverBlueCircle && locationState.hasPermission,
                 myLocationButtonEnabled: false,
                 zoomControlsEnabled: false,
-                mapToolbarEnabled: false,
-                compassEnabled: false,
+                mapToolbarEnabled: widget.enableNavigationMode,
+                compassEnabled: widget.enableNavigationMode,
                 markers: _buildMarkers(driver),
                 circles: _buildCircles(driver),
                 polylines: _buildPolylines(driver),
@@ -924,8 +1244,110 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
               ),
           ],
 
-          // Floating Route Info Pill (ETA & Distance)
-          if (widget.distanceKm != null || widget.etaMinutes != null)
+          // Turn-by-turn Navigation Banner OR Floating Route Info Pill
+          if (widget.enableNavigationMode)
+            Positioned(
+              top: widget.navigationBannerTop,
+              left: 12,
+              right: 12,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A).withOpacity(0.94),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: AppColors.softShadow,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        _maneuverIcon(_navManeuver),
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _navInstruction ??
+                                (widget.routeFromPickupToDestination
+                                    ? 'Navigating to Drop Location'
+                                    : 'Navigating to Pickup Location'),
+                            style: AppTextStyles.captionBold.copyWith(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              if (_navStepDistance != null) _navStepDistance!,
+                              if ((_liveDistanceKm ?? widget.distanceKm) !=
+                                  null)
+                                '${(_liveDistanceKm ?? widget.distanceKm)!.toStringAsFixed(1)} km',
+                              if ((_liveEtaMinutes ?? widget.etaMinutes) !=
+                                  null)
+                                '${_liveEtaMinutes ?? widget.etaMinutes} min',
+                            ].join(' · '),
+                            style: AppTextStyles.caption.copyWith(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: _launchExternalNavigation,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.navigation_rounded,
+                              size: 14,
+                              color: AppColors.primaryBlue,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'GO',
+                              style: AppTextStyles.captionBold.copyWith(
+                                color: AppColors.primaryBlue,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (widget.distanceKm != null || widget.etaMinutes != null)
             Positioned(
               top: 14,
               left: 14,
@@ -963,22 +1385,61 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
               ),
             ),
 
-          // Re-center & GPS Control
+          // Re-center & Navigation Camera Controls
           if (widget.showControls)
             Positioned(
               bottom: widget.controlsBottomPadding,
               right: 12,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: AppColors.softShadow,
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.my_location_rounded,
-                      size: 20, color: AppColors.primaryBlue),
-                  onPressed: _handleRecenter,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.enableNavigationMode) ...[
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: AppColors.softShadow,
+                      ),
+                      child: IconButton(
+                        tooltip: _followNavigationCamera
+                            ? 'Show full route'
+                            : 'Follow navigation',
+                        icon: Icon(
+                          _followNavigationCamera
+                              ? Icons.route_rounded
+                              : Icons.navigation_rounded,
+                          size: 20,
+                          color: AppColors.primaryBlue,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _followNavigationCamera = !_followNavigationCamera;
+                          });
+                          final locState = ref.read(locationNotifierProvider);
+                          final driver = _effectiveDriverLocation(locState);
+                          if (_followNavigationCamera && driver != null) {
+                            _followDriverCamera(driver, locState.heading);
+                          } else {
+                            _fitCameraToMarkers();
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: AppColors.softShadow,
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.my_location_rounded,
+                          size: 20, color: AppColors.primaryBlue),
+                      onPressed: _handleRecenter,
+                    ),
+                  ),
+                ],
               ),
             ),
 

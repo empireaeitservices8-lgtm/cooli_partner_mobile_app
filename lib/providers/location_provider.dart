@@ -7,12 +7,14 @@ import 'partner_provider.dart';
 
 class LocationState {
   final LocationPoint? currentLocation;
+  final double heading;
   final bool hasPermission;
   final bool isLoading;
   final int recenterTick;
 
   const LocationState({
     this.currentLocation,
+    this.heading = 0.0,
     this.hasPermission = false,
     this.isLoading = false,
     this.recenterTick = 0,
@@ -20,12 +22,14 @@ class LocationState {
 
   LocationState copyWith({
     LocationPoint? currentLocation,
+    double? heading,
     bool? hasPermission,
     bool? isLoading,
     int? recenterTick,
   }) {
     return LocationState(
       currentLocation: currentLocation ?? this.currentLocation,
+      heading: heading ?? this.heading,
       hasPermission: hasPermission ?? this.hasPermission,
       isLoading: isLoading ?? this.isLoading,
       recenterTick: recenterTick ?? this.recenterTick,
@@ -60,6 +64,9 @@ class LocationNotifier extends StateNotifier<LocationState> {
     if (!mounted) return;
     state = state.copyWith(
       currentLocation: _toLocationPoint(pos),
+      heading: pos.heading.isFinite && pos.heading >= 0
+          ? pos.heading
+          : state.heading,
       hasPermission: hasPerm,
       isLoading: false,
     );
@@ -77,6 +84,9 @@ class LocationNotifier extends StateNotifier<LocationState> {
       final point = _toLocationPoint(pos);
       state = state.copyWith(
         currentLocation: point,
+        heading: pos.heading.isFinite && pos.heading >= 0
+            ? pos.heading
+            : state.heading,
         hasPermission: true,
       );
       if (ref.read(partnerNotifierProvider).partner.isOnline) {
@@ -95,6 +105,9 @@ class LocationNotifier extends StateNotifier<LocationState> {
     if (!mounted) return;
     state = state.copyWith(
       currentLocation: _toLocationPoint(pos),
+      heading: pos.heading.isFinite && pos.heading >= 0
+          ? pos.heading
+          : state.heading,
       hasPermission: hasPerm,
       recenterTick: state.recenterTick + 1,
     );

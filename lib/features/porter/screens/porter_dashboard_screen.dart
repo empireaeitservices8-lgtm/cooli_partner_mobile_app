@@ -26,6 +26,8 @@ class PorterDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
+  final GlobalKey _mapKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +41,21 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
               .read(porterNotifierProvider.notifier)
               .setPorterFromJob(widget.initialJob!);
         }
+      }
+    });
+  }
+
+  void _scrollToMap() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _mapKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOut,
+          alignment: 0.05,
+        );
       }
     });
   }
@@ -109,9 +126,10 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       case PorterState.available:
       case PorterState.accepted:
         actionLabel = 'NAVIGATE TO PICKUP';
-        onAction = () {
+        onAction = () async {
           ref.read(locationNotifierProvider.notifier).refreshLocation();
-          ref.read(porterNotifierProvider.notifier).navigateToPickup();
+          await ref.read(porterNotifierProvider.notifier).navigateToPickup();
+          _scrollToMap();
         };
         break;
       case PorterState.goingToPickup:
@@ -126,8 +144,10 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
         break;
       case PorterState.goodsLoaded:
         actionLabel = 'START DELIVERY DISPATCH';
-        onAction = () =>
-            ref.read(porterNotifierProvider.notifier).advanceToNextState();
+        onAction = () async {
+          await ref.read(porterNotifierProvider.notifier).advanceToNextState();
+          _scrollToMap();
+        };
         break;
       case PorterState.deliveryStarted:
         actionLabel = 'ARRIVED AT DROP LOCATION';
@@ -286,20 +306,32 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
             const SizedBox(height: 16),
 
             // Live Route Map
-            PartnerMap(
-              height: 180,
-              driverLocation: locationState.currentLocation,
-              pickup: job.pickup,
-              destination: job.state.index >= PorterState.deliveryStarted.index
-                  ? job.dropoff
-                  : null,
-              distanceKm: job.distanceKm,
-              etaMinutes: job.estimatedMinutes,
-              routeFromPickupToDestination:
-                  job.state.index >= PorterState.deliveryStarted.index,
-              showDriverBlueCircle:
-                  job.state.index >= PorterState.goingToPickup.index &&
-                      job.state != PorterState.cancelled,
+            SizedBox(
+              key: _mapKey,
+              child: PartnerMap(
+                height: (job.state.index >= PorterState.goingToPickup.index &&
+                        job.state != PorterState.cancelled &&
+                        job.state != PorterState.completed)
+                    ? MediaQuery.of(context).size.height * 0.70
+                    : 180,
+                driverLocation: locationState.currentLocation,
+                pickup: job.pickup,
+                destination:
+                    job.state.index >= PorterState.deliveryStarted.index
+                        ? job.dropoff
+                        : null,
+                distanceKm: job.distanceKm,
+                etaMinutes: job.estimatedMinutes,
+                routeFromPickupToDestination:
+                    job.state.index >= PorterState.deliveryStarted.index,
+                enableNavigationMode:
+                    job.state.index >= PorterState.goingToPickup.index &&
+                        job.state != PorterState.cancelled &&
+                        job.state != PorterState.completed,
+                showDriverBlueCircle:
+                    job.state.index >= PorterState.goingToPickup.index &&
+                        job.state != PorterState.cancelled,
+              ),
             ),
             const SizedBox(height: 16),
 

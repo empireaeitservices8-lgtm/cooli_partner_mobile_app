@@ -12,11 +12,21 @@ abstract class ProfileRepository {
     WorkPreference? workPreference,
   });
   Future<bool> setOnlineStatus(bool isOnline);
-  Future<BankAccount> getBankAccount({dynamic driverId});
-  Future<BankAccount> updateBankAccount(BankAccount account);
+  Future<BankAccount> getBankAccount({
+    dynamic driverId,
+    bool isRider = false,
+  });
+  Future<BankAccount> updateBankAccount(
+    BankAccount account, {
+    dynamic driverId,
+    bool isRider = false,
+  });
   Future<RatingSummary> getRatingSummary({dynamic driverId});
   Future<List<PartnerReview>> getReviews({dynamic driverId});
-  Future<DriverRatingsResponse> getDriverRatingsData({dynamic driverId});
+  Future<DriverRatingsResponse> getDriverRatingsData({
+    dynamic driverId,
+    bool isRider = false,
+  });
   RatingSummary mapRatingSummary(DriverRatingsResponse response);
   List<PartnerReview> mapPartnerReviews(DriverRatingsResponse response);
 }
@@ -63,6 +73,7 @@ class ApiProfileRepository implements ProfileRepository {
         PartnerRole.fleetOwner => WorkPreference.truck,
       },
       city: '',
+      activeVehicleId: profile.primaryVehicleId,
       joinedAt: DateTime.now(),
     );
   }
@@ -104,9 +115,7 @@ class ApiProfileRepository implements ProfileRepository {
     return _api.toggleOnline(isOnline);
   }
 
-  @override
-  Future<BankAccount> getBankAccount({dynamic driverId}) async {
-    final bank = await _api.getDriverBankAccount(driverId: driverId);
+  BankAccount _mapBankAccountResponse(DriverBankAccountResponse bank) {
     final fullAcc = bank.bankAccountNumber;
     final masked = bank.maskedAccountNumber.isNotEmpty
         ? bank.maskedAccountNumber
@@ -131,7 +140,31 @@ class ApiProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<BankAccount> updateBankAccount(BankAccount account) async {
+  Future<BankAccount> getBankAccount({
+    dynamic driverId,
+    bool isRider = false,
+  }) async {
+    final bank = isRider
+        ? await _api.getRiderBankAccount(driverId: driverId)
+        : await _api.getDriverBankAccount(driverId: driverId);
+    return _mapBankAccountResponse(bank);
+  }
+
+  @override
+  Future<BankAccount> updateBankAccount(
+    BankAccount account, {
+    dynamic driverId,
+    bool isRider = false,
+  }) async {
+    if (isRider) {
+      final updated = await _api.updateRiderBankAccount(
+        driverId: driverId,
+        bankName: account.bankName,
+        bankAccountNumber: account.fullAccountNumber,
+        ifscCode: account.ifscCode,
+      );
+      return _mapBankAccountResponse(updated);
+    }
     final current = _cachedProfile ?? await _api.getDriverProfile();
     if (current.id != null) {
       await _api.updateDriverProfile(current.id, {
@@ -144,8 +177,13 @@ class ApiProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<DriverRatingsResponse> getDriverRatingsData({dynamic driverId}) {
-    return _api.getDriverRatings(driverId: driverId);
+  Future<DriverRatingsResponse> getDriverRatingsData({
+    dynamic driverId,
+    bool isRider = false,
+  }) {
+    return isRider
+        ? _api.getRiderRatings(driverId: driverId)
+        : _api.getDriverRatings(driverId: driverId);
   }
 
   @override

@@ -101,8 +101,9 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isPorter =
-        ref.watch(partnerNotifierProvider).partner.role == PartnerRole.porter;
+    final role = ref.watch(partnerNotifierProvider).partner.role;
+    final isCompactSupportView =
+        role == PartnerRole.porter || role == PartnerRole.rider;
     final supportAsync = ref.watch(driverSupportProvider);
     final supportData = supportAsync.valueOrNull;
     final helpline = (supportData?.supportHelpline.isNotEmpty == true)
@@ -134,7 +135,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!isPorter) ...[
+            if (!isCompactSupportView) ...[
               // Search Input
               SearchField(
                 controller: _searchController,
@@ -172,7 +173,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                     ),
                   ),
                 ),
-                if (!isPorter) ...[
+                if (!isCompactSupportView) ...[
                   const SizedBox(width: 12),
                   Expanded(
                     child: CooliCard(
@@ -205,7 +206,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
             ),
             const SizedBox(height: 24),
 
-            if (!isPorter) ...[
+            if (!isCompactSupportView) ...[
               // Help Topics Category Matrix
               Text(
                 'Browse by Category',
@@ -264,7 +265,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                 );
               },
             ),
-            if (!isPorter) ...[
+            if (!isCompactSupportView) ...[
               const SizedBox(height: 28),
 
               // Submit Ticket Action

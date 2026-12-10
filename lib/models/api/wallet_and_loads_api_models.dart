@@ -83,6 +83,177 @@ class EarningsSummaryModel {
   }
 }
 
+class PorterEarningsFilterModel {
+  final int year;
+  final int month;
+  final String monthName;
+  final String monthKey;
+  final String selectedDate;
+  final String dayLabel;
+  final String shortDay;
+  final String previousDate;
+  final String nextDate;
+  final bool showAllMonth;
+
+  const PorterEarningsFilterModel({
+    this.year = 0,
+    this.month = 0,
+    this.monthName = '',
+    this.monthKey = '',
+    this.selectedDate = '',
+    this.dayLabel = '',
+    this.shortDay = '',
+    this.previousDate = '',
+    this.nextDate = '',
+    this.showAllMonth = true,
+  });
+
+  factory PorterEarningsFilterModel.fromJson(Map<String, dynamic> json) {
+    return PorterEarningsFilterModel(
+      year: int.tryParse(json['year']?.toString() ?? '0') ?? 0,
+      month: int.tryParse(json['month']?.toString() ?? '0') ?? 0,
+      monthName: json['month_name']?.toString() ?? '',
+      monthKey: json['month_key']?.toString() ?? '',
+      selectedDate: json['selected_date']?.toString() ?? '',
+      dayLabel: json['day_label']?.toString() ?? '',
+      shortDay: json['short_day']?.toString() ?? '',
+      previousDate: json['previous_date']?.toString() ?? '',
+      nextDate: json['next_date']?.toString() ?? '',
+      showAllMonth: json['show_all_month'] == true || json['show_all_month'] == 1,
+    );
+  }
+}
+
+class PorterEarningsMonthlySummaryModel {
+  final double totalEarnings;
+  final String totalEarningsDisplay;
+  final int tripsTaken;
+  final int timeSpentMinutes;
+  final String timeSpentDisplay;
+
+  const PorterEarningsMonthlySummaryModel({
+    this.totalEarnings = 0.0,
+    this.totalEarningsDisplay = '₹0.00',
+    this.tripsTaken = 0,
+    this.timeSpentMinutes = 0,
+    this.timeSpentDisplay = '0h 00m',
+  });
+
+  factory PorterEarningsMonthlySummaryModel.fromJson(Map<String, dynamic> json) {
+    return PorterEarningsMonthlySummaryModel(
+      totalEarnings:
+          double.tryParse(json['total_earnings']?.toString() ?? '0.0') ?? 0.0,
+      totalEarningsDisplay: json['total_earnings_display']?.toString() ?? '₹0.00',
+      tripsTaken: int.tryParse(json['trips_taken']?.toString() ?? '0') ?? 0,
+      timeSpentMinutes:
+          int.tryParse(json['time_spent_minutes']?.toString() ?? '0') ?? 0,
+      timeSpentDisplay: json['time_spent_display']?.toString() ?? '0h 00m',
+    );
+  }
+}
+
+class PorterEarningsDailySummaryModel {
+  final String date;
+  final String dayLabel;
+  final String shortDay;
+  final double earnings;
+  final String earningsDisplay;
+  final int timeSpentMinutes;
+  final String timeSpentDisplay;
+  final int tripsTaken;
+
+  const PorterEarningsDailySummaryModel({
+    this.date = '',
+    this.dayLabel = '',
+    this.shortDay = '',
+    this.earnings = 0.0,
+    this.earningsDisplay = '₹0',
+    this.timeSpentMinutes = 0,
+    this.timeSpentDisplay = '0h 00m',
+    this.tripsTaken = 0,
+  });
+
+  factory PorterEarningsDailySummaryModel.fromJson(Map<String, dynamic> json) {
+    return PorterEarningsDailySummaryModel(
+      date: json['date']?.toString() ?? '',
+      dayLabel: json['day_label']?.toString() ?? '',
+      shortDay: json['short_day']?.toString() ?? '',
+      earnings: double.tryParse(json['earnings']?.toString() ?? '0.0') ?? 0.0,
+      earningsDisplay: json['earnings_display']?.toString() ?? '₹0',
+      timeSpentMinutes:
+          int.tryParse(json['time_spent_minutes']?.toString() ?? '0') ?? 0,
+      timeSpentDisplay: json['time_spent_display']?.toString() ?? '0h 00m',
+      tripsTaken: int.tryParse(json['trips_taken']?.toString() ?? '0') ?? 0,
+    );
+  }
+}
+
+class PorterEarningsResponse {
+  final dynamic driverId;
+  final String serviceType;
+  final String currency;
+  final PorterEarningsFilterModel filter;
+  final List<Map<String, dynamic>> availableMonths;
+  final PorterEarningsMonthlySummaryModel monthlySummary;
+  final PorterEarningsDailySummaryModel dailySummary;
+  final int tripsCount;
+  final List<Map<String, dynamic>> trips;
+  final String note;
+
+  const PorterEarningsResponse({
+    this.driverId,
+    this.serviceType = 'goods',
+    this.currency = 'INR',
+    this.filter = const PorterEarningsFilterModel(),
+    this.availableMonths = const [],
+    this.monthlySummary = const PorterEarningsMonthlySummaryModel(),
+    this.dailySummary = const PorterEarningsDailySummaryModel(),
+    this.tripsCount = 0,
+    this.trips = const [],
+    this.note = 'Only completed trips are shown.',
+  });
+
+  factory PorterEarningsResponse.fromJson(Map<String, dynamic> json) {
+    final rawFilter = json['filter'];
+    final rawMonthly = json['monthly_summary'];
+    final rawDaily = json['daily_summary'];
+    final rawMonths = json['available_months'];
+    final rawTrips = json['trips'];
+
+    return PorterEarningsResponse(
+      driverId: json['driver_id'],
+      serviceType: json['service_type']?.toString() ?? 'goods',
+      currency: json['currency']?.toString() ?? 'INR',
+      filter: rawFilter is Map
+          ? PorterEarningsFilterModel.fromJson(
+              Map<String, dynamic>.from(rawFilter))
+          : const PorterEarningsFilterModel(),
+      availableMonths: rawMonths is List
+          ? rawMonths
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const [],
+      monthlySummary: rawMonthly is Map
+          ? PorterEarningsMonthlySummaryModel.fromJson(
+              Map<String, dynamic>.from(rawMonthly))
+          : const PorterEarningsMonthlySummaryModel(),
+      dailySummary: rawDaily is Map
+          ? PorterEarningsDailySummaryModel.fromJson(
+              Map<String, dynamic>.from(rawDaily))
+          : const PorterEarningsDailySummaryModel(),
+      tripsCount: int.tryParse(json['trips_count']?.toString() ?? '0') ?? 0,
+      trips: rawTrips is List
+          ? rawTrips
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const [],
+      note: json['note']?.toString() ?? 'Only completed trips are shown.',
+    );
+  }
+}
+
 class LoadApiModel {
   final dynamic id;
   final String pickupLocation;

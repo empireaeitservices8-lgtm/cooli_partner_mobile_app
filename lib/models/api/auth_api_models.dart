@@ -293,6 +293,7 @@ class DriverProfileModel {
   final String? address;
   final String? partnerLabel;
   final String? bankAccountDisplay;
+  final String? primaryVehicleId;
   final bool isVerified;
   final bool isOnline;
   final double? lat;
@@ -322,6 +323,7 @@ class DriverProfileModel {
     this.address,
     this.partnerLabel,
     this.bankAccountDisplay,
+    this.primaryVehicleId,
     this.isVerified = false,
     this.isOnline = false,
     this.lat,
@@ -393,6 +395,21 @@ class DriverProfileModel {
     final walletMap = profileMap['wallet'] is Map
         ? Map<String, dynamic>.from(profileMap['wallet'] as Map)
         : null;
+    final rawPrimaryVehicle =
+        profileMap['primary_vehicle'] ?? dataMap['primary_vehicle'];
+    String? resolvedPrimaryVehicleId;
+    if (rawPrimaryVehicle is Map) {
+      resolvedPrimaryVehicleId =
+          (rawPrimaryVehicle['id'] ?? rawPrimaryVehicle['vehicle_id'])
+              ?.toString()
+              .trim();
+    } else if (rawPrimaryVehicle != null &&
+        rawPrimaryVehicle.toString().trim() != 'null') {
+      resolvedPrimaryVehicleId = rawPrimaryVehicle.toString().trim();
+    }
+    if (resolvedPrimaryVehicleId != null && resolvedPrimaryVehicleId.isEmpty) {
+      resolvedPrimaryVehicleId = null;
+    }
 
     return DriverProfileModel(
       id: profileMap['id'] ??
@@ -455,6 +472,7 @@ class DriverProfileModel {
       partnerLabel:
           (profileMap['partner_label'] ?? dataMap['partner_label'])?.toString(),
       bankAccountDisplay: bankMap?['display_label']?.toString(),
+      primaryVehicleId: resolvedPrimaryVehicleId,
       isVerified: profileMap['is_verified'] == true ||
           userPart?['is_verified'] == true,
       isOnline:

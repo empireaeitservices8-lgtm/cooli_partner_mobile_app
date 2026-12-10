@@ -11,6 +11,8 @@ abstract class EarningsRepository {
   Future<EarningsDashboardData> getEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isPorter = false,
+    dynamic driverId,
   });
 }
 
@@ -285,6 +287,8 @@ class ApiEarningsRepository implements EarningsRepository {
           'completed_at',
           'delivered_at',
           'ended_at',
+          'trip_date',
+          'date',
           'updated_at',
           'created_at',
         ]) ??
@@ -334,6 +338,8 @@ class ApiEarningsRepository implements EarningsRepository {
       'driver_earnings',
       'partner_payout',
       'net_amount',
+      'earning',
+      'earnings',
       'final_fare',
       'actual_fare',
       'total_amount',
@@ -385,11 +391,127 @@ class ApiEarningsRepository implements EarningsRepository {
     );
   }
 
+  Future<EarningsDashboardData> _getPorterEarningsDashboardData({
+    required DateTime selectedMonth,
+    required DateTime selectedDate,
+    dynamic driverId,
+  }) async {
+    final porterRes = await _api.getPorterEarnings(
+      driverId: driverId,
+      month: selectedMonth.month,
+      year: selectedMonth.year,
+      showAllMonth: true,
+    );
+
+    final Map<String, CompletedTripEarning> deduped = {};
+    for (final rawTrip in porterRes.trips) {
+      final statusVal = (rawTrip['status'] ?? '').toString().toLowerCase();
+      if (statusVal == 'cancelled' ||
+          statusVal == 'failed' ||
+          statusVal == 'rejected') {
+        continue;
+      }
+      final parsedTrip =
+          _tripFromRawMap(rawTrip, requireCompletedStatus: false);
+      if (parsedTrip == null) continue;
+      final existing = deduped[parsedTrip.dedupeKey];
+      deduped[parsedTrip.dedupeKey] = existing != null
+          ? _preferRicherTrip(existing, parsedTrip)
+          : parsedTrip;
+    }
+
+    final monthlyTrips = deduped.values
+        .where((t) =>
+            t.completedAt.year == selectedMonth.year &&
+            t.completedAt.month == selectedMonth.month)
+        .toList()
+      ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
+
+    final dailyTrips = monthlyTrips
+        .where((t) => t.completedAt.day == selectedDate.day)
+        .toList()
+      ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
+
+    final monthlySummary = porterRes.monthlySummary;
+    final monthlyTotalFromTrips =
+        monthlyTrips.fold<double>(0.0, (sum, t) => sum + t.earningAmount);
+    final monthlyMinutesFromTrips =
+        monthlyTrips.fold<int>(0, (sum, t) => sum + t.durationMinutes);
+
+    final monthlyStats = PeriodEarningsStats(
+      totalEarnings: monthlySummary.totalEarnings > 0 || monthlyTrips.isEmpty
+          ? monthlySummary.totalEarnings
+          : monthlyTotalFromTrips,
+      tripsTaken: monthlySummary.tripsTaken > 0 || monthlyTrips.isEmpty
+          ? monthlySummary.tripsTaken
+          : monthlyTrips.length,
+      totalMinutes:
+          monthlySummary.timeSpentMinutes > 0 || monthlyTrips.isEmpty
+              ? monthlySummary.timeSpentMinutes
+              : monthlyMinutesFromTrips,
+    );
+
+    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
+    final dailySummary = porterRes.dailySummary;
+    final matchesSelectedDate = dailySummary.date == dateStr;
+    final dailyTotalFromTrips =
+        dailyTrips.fold<double>(0.0, (sum, t) => sum + t.earningAmount);
+    final dailyMinutesFromTrips =
+        dailyTrips.fold<int>(0, (sum, t) => sum + t.durationMinutes);
+
+    final dailyStats = PeriodEarningsStats(
+      totalEarnings: matchesSelectedDate
+          ? (dailySummary.earnings > 0 || dailyTrips.isEmpty
+              ? dailySummary.earnings
+              : dailyTotalFromTrips)
+          : dailyTotalFromTrips,
+      tripsTaken: matchesSelectedDate
+          ? (dailySummary.tripsTaken > 0 || dailyTrips.isEmpty
+              ? dailySummary.tripsTaken
+              : dailyTrips.length)
+          : dailyTrips.length,
+      totalMinutes: matchesSelectedDate
+          ? (dailySummary.timeSpentMinutes > 0 || dailyTrips.isEmpty
+              ? dailySummary.timeSpentMinutes
+              : dailyMinutesFromTrips)
+          : dailyMinutesFromTrips,
+    );
+
+    final summary = EarningsSummary(
+      totalGross: monthlyStats.totalEarnings,
+      netEarnings: monthlyStats.totalEarnings,
+      commissionDeducted: 0.0,
+      bonuses: 0.0,
+      completedTrips: monthlyStats.tripsTaken,
+      onlineHours: monthlyStats.totalMinutes / 60.0,
+      todayEarnings: dailyStats.totalEarnings,
+      weekEarnings: 0.0,
+      monthEarnings: monthlyStats.totalEarnings,
+    );
+
+    return EarningsDashboardData(
+      summary: summary,
+      monthlyStats: monthlyStats,
+      dailyStats: dailyStats,
+      monthlyTrips: monthlyTrips,
+      dailyTrips: dailyTrips,
+    );
+  }
+
   @override
   Future<EarningsDashboardData> getEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isPorter = false,
+    dynamic driverId,
   }) async {
+    if (isPorter) {
+      return _getPorterEarningsDashboardData(
+        selectedMonth: selectedMonth,
+        selectedDate: selectedDate,
+        driverId: driverId,
+      );
+    }
     final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
     int primaryFailures = 0;
 

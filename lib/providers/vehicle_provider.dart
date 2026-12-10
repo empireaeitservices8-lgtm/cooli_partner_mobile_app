@@ -1,17 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
+import '../models/api/vehicle_api_models.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 
 class VehicleState {
   final List<Vehicle> vehicles;
   final Vehicle? activeVehicle;
+  final VehicleApiModel? porterVehicleDetails;
   final bool isLoading;
   final String? error;
 
   const VehicleState({
     this.vehicles = const [],
     this.activeVehicle,
+    this.porterVehicleDetails,
     this.isLoading = false,
     this.error,
   });
@@ -19,12 +22,17 @@ class VehicleState {
   VehicleState copyWith({
     List<Vehicle>? vehicles,
     Vehicle? activeVehicle,
+    VehicleApiModel? porterVehicleDetails,
+    bool clearPorterDetails = false,
     bool? isLoading,
     String? error,
   }) {
     return VehicleState(
       vehicles: vehicles ?? this.vehicles,
       activeVehicle: activeVehicle ?? this.activeVehicle,
+      porterVehicleDetails: clearPorterDetails
+          ? null
+          : (porterVehicleDetails ?? this.porterVehicleDetails),
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -42,8 +50,8 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final partner = partnerOverride ?? ref.read(partnerNotifierProvider).partner;
-      final vehicles =
-          await ref.read(vehicleRepositoryProvider).getVehicles(partner: partner);
+      final repo = ref.read(vehicleRepositoryProvider);
+      final vehicles = await repo.getVehicles(partner: partner);
 
       final active = vehicles.isNotEmpty
           ? vehicles.firstWhere((v) => v.isActive, orElse: () => vehicles.first)
@@ -52,6 +60,10 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
       state = state.copyWith(
         vehicles: vehicles,
         activeVehicle: active,
+        porterVehicleDetails: partner.role == PartnerRole.porter
+            ? repo.lastPorterVehicleDetails
+            : null,
+        clearPorterDetails: partner.role != PartnerRole.porter,
         isLoading: false,
       );
     } catch (e) {

@@ -392,6 +392,9 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
     final isCompact = MediaQuery.of(context).size.width < 390;
     final canCancel = ride.state.index >= RideState.accepted.index &&
         ride.state.index < RideState.tripStarted.index;
+    final isNavigating = ride.state.index >= RideState.navigatingToPickup.index &&
+        ride.state != RideState.cancelled &&
+        ride.state.index < RideState.completed.index;
 
     return AppScaffold(
       body: LayoutBuilder(
@@ -410,12 +413,22 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                       : null,
                   distanceKm: ride.distanceKm,
                   etaMinutes: ride.durationMinutes,
-                  showControls: false,
+                  showControls: isNavigating,
+                  controlsBottomPadding:
+                      MediaQuery.of(context).padding.bottom +
+                          (isCompact ? 305 : 315) +
+                          (canCancel ? 54 : 0),
+                  routeFromPickupToDestination:
+                      ride.state.index >= RideState.tripStarted.index,
+                  enableNavigationMode: isNavigating,
+                  navigationBannerTop:
+                      MediaQuery.of(context).padding.top + 68,
                   showDriverBlueCircle:
                       ride.state.index >= RideState.navigatingToPickup.index &&
                           ride.state != RideState.cancelled,
                   mapPadding: EdgeInsets.only(
-                    top: MediaQuery.of(context).padding.top + 72,
+                    top: MediaQuery.of(context).padding.top +
+                        (isNavigating ? 140 : 72),
                     bottom: MediaQuery.of(context).padding.bottom +
                         (isCompact ? 290 : 300) +
                         (canCancel ? 54 : 0),

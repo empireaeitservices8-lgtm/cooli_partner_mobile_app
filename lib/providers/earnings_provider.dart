@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
+import 'partner_provider.dart';
 
 enum EarningsTimePeriod {
   today,
@@ -85,6 +86,12 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
 
   EarningsNotifier(this.ref)
       : super(_initialState()) {
+    ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
+      if (prev?.partner.id != next.partner.id ||
+          prev?.partner.role != next.partner.role) {
+        loadEarnings();
+      }
+    });
     loadEarnings();
   }
 
@@ -108,10 +115,13 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
     final targetDate = state.selectedDate;
     state = state.copyWith(isLoading: true, error: null);
     try {
+      final partner = ref.read(partnerNotifierProvider).partner;
       final repo = ref.read(earningsRepositoryProvider);
       final dashboard = await repo.getEarningsDashboardData(
         selectedMonth: targetMonth,
         selectedDate: targetDate,
+        isPorter: partner.role == PartnerRole.porter,
+        driverId: partner.id,
       );
       if (!mounted ||
           state.selectedMonth != targetMonth ||

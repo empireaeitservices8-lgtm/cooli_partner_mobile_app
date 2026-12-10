@@ -52,6 +52,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           });
           if (index == 2) {
             ref.read(earningsNotifierProvider.notifier).loadEarnings();
+          } else if (index == 3) {
+            ref.read(vehicleNotifierProvider.notifier).loadVehicles();
           }
         },
       ),

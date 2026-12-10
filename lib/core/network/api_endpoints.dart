@@ -24,19 +24,32 @@ class ApiEndpoints {
 
   static String driverProfile({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/profile/', driverId: driverId);
+  static String riderProfile({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/profile/', driverId: driverId);
   static String driverDocuments({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/documents/', driverId: driverId);
+  static String riderDocuments({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/documents/', driverId: driverId);
   static String driverBankAccount({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/bank-account/', driverId: driverId);
+  static String riderBankAccount({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/bank-account/', driverId: driverId);
+  static const String updateRiderBankAccount = '/api/rider/bank-account/';
   static String driverRatings({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/ratings/', driverId: driverId);
+  static String riderRatings({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/ratings/', driverId: driverId);
   static String driverSafetySos({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/safety-sos/', driverId: driverId);
   static String driverSupport({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/support/', driverId: driverId);
+  static String riderSupport({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/support/', driverId: driverId);
   static const String createDriverSupportTicket = '/api/driver/support/';
   static const String driverPrivacyPolicy = '/api/driver/privacy-policy/';
+  static const String riderPrivacyPolicy = '/api/rider/privacy-policy/';
   static const String driverLogout = '/api/driver/logout/';
+  static const String riderLogout = '/api/rider/logout/';
   static String driverById(dynamic id) => '/api/drivers/$id/';
   static const String updateLocation = '/api/drivers/update_location/';
   static const String toggleOnline = '/api/drivers/toggle_online/';
@@ -49,6 +62,7 @@ class ApiEndpoints {
   static const String rideVehicleTypes = '/api/ride/vehicle-types/';
   static const String transportVehicleTypes = '/api/transport/vehicle-types/';
   static String vehicleById(dynamic id) => '/api/vehicles/$id/';
+  static String porterVehicleById(dynamic id) => '/api/porter/vehicles/$id/';
   static String updateVehicleStatus(dynamic id) =>
       '/api/vehicles/$id/update_status/';
 
@@ -92,6 +106,7 @@ class ApiEndpoints {
   // Earnings & Wallet
   static const String earnings = '/api/earnings/';
   static const String earningsSummary = '/api/earnings/summary/';
+  static const String porterEarnings = '/api/porter/earnings/';
   static const String myWallet = '/api/wallets/my_wallet/';
   static const String withdrawWallet = '/api/wallets/withdraw/';
   static const String walletTransactions = '/api/wallet-transactions/';

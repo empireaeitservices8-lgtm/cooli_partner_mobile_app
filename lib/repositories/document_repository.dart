@@ -2,7 +2,10 @@ import '../models/models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class DocumentRepository {
-  Future<List<PartnerDocument>> getDocuments({dynamic driverId});
+  Future<List<PartnerDocument>> getDocuments({
+    dynamic driverId,
+    bool isRider = false,
+  });
   Future<PartnerDocument> uploadDocument({
     required DocumentType type,
     required String title,
@@ -27,12 +30,17 @@ class ApiDocumentRepository implements DocumentRepository {
   }
 
   @override
-  Future<List<PartnerDocument>> getDocuments({dynamic driverId}) async {
+  Future<List<PartnerDocument>> getDocuments({
+    dynamic driverId,
+    bool isRider = false,
+  }) async {
     final List<PartnerDocument> docs = [];
     String partnerId = driverId?.toString() ?? '';
 
     try {
-      final response = await _api.getDriverDocuments(driverId: driverId);
+      final response = isRider
+          ? await _api.getRiderDocuments(driverId: driverId)
+          : await _api.getDriverDocuments(driverId: driverId);
       partnerId = response.driverId?.toString() ?? partnerId;
       final docStatus = _mapStatus(response.verificationStatus);
 

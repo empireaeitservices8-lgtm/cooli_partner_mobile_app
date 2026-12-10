@@ -37,10 +37,13 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
   Future<void> loadDocuments({dynamic driverId}) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final resolvedDriverId =
-          driverId ?? ref.read(partnerNotifierProvider).partner.id;
+      final partner = ref.read(partnerNotifierProvider).partner;
+      final resolvedDriverId = driverId ?? partner.id;
       final repo = ref.read(documentRepositoryProvider);
-      final docs = await repo.getDocuments(driverId: resolvedDriverId);
+      final docs = await repo.getDocuments(
+        driverId: resolvedDriverId,
+        isRider: partner.role == PartnerRole.rider,
+      );
       state = state.copyWith(documents: docs, isLoading: false);
     } catch (e) {
       state = state.copyWith(isLoading: false, error: 'Could not load documents.');
