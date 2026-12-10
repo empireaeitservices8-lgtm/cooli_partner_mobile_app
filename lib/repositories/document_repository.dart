@@ -2,7 +2,7 @@ import '../models/models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class DocumentRepository {
-  Future<List<PartnerDocument>> getDocuments();
+  Future<List<PartnerDocument>> getDocuments({dynamic driverId});
   Future<PartnerDocument> uploadDocument({
     required DocumentType type,
     required String title,
@@ -27,82 +27,83 @@ class ApiDocumentRepository implements DocumentRepository {
   }
 
   @override
-  Future<List<PartnerDocument>> getDocuments() async {
+  Future<List<PartnerDocument>> getDocuments({dynamic driverId}) async {
     final List<PartnerDocument> docs = [];
-    String partnerId = '';
-    DocumentStatus profileStatus = DocumentStatus.pending;
+    String partnerId = driverId?.toString() ?? '';
 
     try {
-      final profile = await _api.getDriverProfile();
-      partnerId = profile.id?.toString() ?? '';
-      profileStatus = _mapStatus(profile.verificationStatus);
+      final response = await _api.getDriverDocuments(driverId: driverId);
+      partnerId = response.driverId?.toString() ?? partnerId;
+      final docStatus = _mapStatus(response.verificationStatus);
 
-      if (profile.drivingLicence != null && profile.drivingLicence!.isNotEmpty) {
+      if (response.drivingLicence.isNotEmpty) {
         docs.add(PartnerDocument(
           id: 'dl-$partnerId',
           partnerId: partnerId,
           type: DocumentType.drivingLicense,
           title: 'Driving License',
-          documentNumber: profile.drivingLicence!,
-          status: profileStatus,
+          documentNumber: response.drivingLicence,
+          status: docStatus,
           updatedAt: DateTime.now(),
         ));
       }
 
-      if (profile.idProof != null && profile.idProof!.isNotEmpty) {
+      if (response.idProof.isNotEmpty) {
         docs.add(PartnerDocument(
           id: 'id-$partnerId',
           partnerId: partnerId,
           type: DocumentType.aadhaarCard,
           title: 'Identity Proof',
-          documentNumber: profile.idProof!,
-          status: profileStatus,
+          documentNumber: response.idProof,
+          status: docStatus,
           updatedAt: DateTime.now(),
         ));
       }
-    } catch (_) {}
 
-    try {
-      final vehicles = await _api.getVehicles();
-      for (final v in vehicles) {
-        final vId = v.id?.toString() ?? '';
-        final vStatus = _mapStatus(v.status);
-        if (v.rcDocument != null && v.rcDocument!.isNotEmpty) {
+      for (final v in response.vehiclesDocuments) {
+        final vId = (v['id'] ?? v['vehicle_id'] ?? '').toString();
+        final vNumber = (v['vehicle_number'] ?? '').toString();
+        final vStatus =
+            _mapStatus(v['status']?.toString() ?? response.verificationStatus);
+
+        void addVehicleDoc(
+          String? docUrl,
+          String prefix,
+          DocumentType docType,
+          String label,
+        ) {
+          final clean = docUrl?.trim() ?? '';
+          if (clean.isEmpty || clean.toLowerCase() == 'null') return;
           docs.add(PartnerDocument(
-            id: 'rc-$vId',
+            id: '$prefix-$vId',
             partnerId: partnerId,
-            type: DocumentType.rcBook,
-            title: 'Vehicle RC Book (${v.vehicleNumber})',
-            documentNumber: v.vehicleNumber,
+            type: docType,
+            title: vNumber.isNotEmpty ? '$label ($vNumber)' : label,
+            documentNumber: vNumber,
             status: vStatus,
-            frontImageUrl: v.rcDocument,
+            frontImageUrl: clean,
             updatedAt: DateTime.now(),
           ));
         }
-        if (v.insuranceDocument != null && v.insuranceDocument!.isNotEmpty) {
-          docs.add(PartnerDocument(
-            id: 'ins-$vId',
-            partnerId: partnerId,
-            type: DocumentType.insurancePolicy,
-            title: 'Vehicle Insurance (${v.vehicleNumber})',
-            documentNumber: v.vehicleNumber,
-            status: vStatus,
-            frontImageUrl: v.insuranceDocument,
-            updatedAt: DateTime.now(),
-          ));
-        }
-        if (v.pollutionCertificate != null && v.pollutionCertificate!.isNotEmpty) {
-          docs.add(PartnerDocument(
-            id: 'puc-$vId',
-            partnerId: partnerId,
-            type: DocumentType.pollutionCertificate,
-            title: 'Pollution Certificate (${v.vehicleNumber})',
-            documentNumber: v.vehicleNumber,
-            status: vStatus,
-            frontImageUrl: v.pollutionCertificate,
-            updatedAt: DateTime.now(),
-          ));
-        }
+
+        addVehicleDoc(
+          v['rc_document']?.toString(),
+          'rc',
+          DocumentType.rcBook,
+          'Vehicle RC Book',
+        );
+        addVehicleDoc(
+          v['insurance_document']?.toString(),
+          'ins',
+          DocumentType.insurancePolicy,
+          'Vehicle Insurance',
+        );
+        addVehicleDoc(
+          v['pollution_certificate']?.toString(),
+          'puc',
+          DocumentType.pollutionCertificate,
+          'Pollution Certificate',
+        );
       }
     } catch (_) {}
 

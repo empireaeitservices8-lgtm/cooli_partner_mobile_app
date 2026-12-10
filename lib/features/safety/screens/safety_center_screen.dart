@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/dialogs_and_sheets.dart';
+import '../../../models/api/auth_api_models.dart';
+import '../../../providers/providers.dart';
 
-class SafetyCenterScreen extends StatelessWidget {
+class SafetyCenterScreen extends ConsumerWidget {
   const SafetyCenterScreen({super.key});
 
   void _triggerSos(BuildContext context) async {
@@ -33,8 +37,71 @@ class SafetyCenterScreen extends StatelessWidget {
     }
   }
 
+  void _showEmergencyContactsSheet(
+    BuildContext context,
+    List<EmergencyContactItem> contacts,
+  ) {
+    CooliBottomSheet.show(
+      context,
+      title: 'Emergency Contacts',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: contacts.isEmpty
+            ? [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'No emergency contacts returned.',
+                    style: AppTextStyles.bodySmall
+                        .copyWith(color: AppColors.textSecondary),
+                  ),
+                ),
+              ]
+            : contacts
+                .map(
+                  (contact) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: AppColors.infoLight,
+                      child: const Icon(
+                        Icons.call_rounded,
+                        color: AppColors.primaryBlue,
+                        size: 20,
+                      ),
+                    ),
+                    title: Text(
+                      contact.name,
+                      style: AppTextStyles.body
+                          .copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      contact.number,
+                      style: AppTextStyles.caption
+                          .copyWith(color: AppColors.textSecondary),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.phone_in_talk_rounded,
+                          color: AppColors.success),
+                      onPressed: () =>
+                          PhoneDialer.callPassenger(context, contact.number),
+                    ),
+                    onTap: () =>
+                        PhoneDialer.callPassenger(context, contact.number),
+                  ),
+                )
+                .toList(),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sosAsync = ref.watch(driverSafetySosProvider);
+    final sosData = sosAsync.valueOrNull;
+    final contacts = sosData?.emergencyContacts ?? const <EmergencyContactItem>[];
+    final tips = sosData?.safetyTips ?? const <String>[];
+    final contactsCount = contacts.length;
+
     return AppScaffold(
       header: BackHeader(
         title: 'Safety & Emergency Toolkit',
@@ -130,11 +197,11 @@ class SafetyCenterScreen extends StatelessWidget {
                   _buildSafetyTile(
                     icon: Icons.contact_phone_outlined,
                     title: 'Emergency Contacts',
-                    subtitle: '2 Trusted phone numbers saved for emergency broadcasts',
+                    subtitle: sosAsync.isLoading
+                        ? 'Loading emergency contacts...'
+                        : '$contactsCount Trusted phone numbers saved for emergency broadcasts',
                     onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Viewing 2 registered emergency contacts.')),
-                      );
+                      _showEmergencyContactsSheet(context, contacts);
                     },
                   ),
                   const Divider(indent: 56),
@@ -180,10 +247,12 @@ class SafetyCenterScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '• Always wear seatbelts / helmets while driving.\n'
-                    '• Fasten and secure cargo ropes before dispatch.\n'
-                    '• Avoid mobile usage while driving on highway stretches.\n'
-                    '• Take a 15-minute rest after every 4 hours of commercial transit.',
+                    tips.isNotEmpty
+                        ? tips.map((t) => '• $t').join('\n')
+                        : '• Always wear seatbelts / helmets while driving.\n'
+                            '• Fasten and secure cargo ropes before dispatch.\n'
+                            '• Avoid mobile usage while driving on highway stretches.\n'
+                            '• Take a 15-minute rest after every 4 hours of commercial transit.',
                     style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary, height: 1.6),
                   ),
                 ],

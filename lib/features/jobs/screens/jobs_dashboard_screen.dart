@@ -290,7 +290,11 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
-                    _openJobInsidePage(acceptedJob, isAccepted: true);
+                    final resolvedJob = acceptRes?.booking
+                            ?.toJob(overrideStatus: JobStatus.accepted)
+                            .copyWith(acceptedAt: DateTime.now()) ??
+                        acceptedJob;
+                    _openJobInsidePage(resolvedJob, isAccepted: true);
                   }
                 } else {
                   _openJobInsidePage(

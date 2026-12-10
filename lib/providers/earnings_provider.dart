@@ -25,14 +25,26 @@ class EarningsState {
   final List<DailyChartDataPoint> chartPoints;
   final List<EarningsTransaction> transactions;
   final EarningsTimePeriod selectedPeriod;
+  final DateTime selectedMonth;
+  final DateTime selectedDate;
+  final PeriodEarningsStats monthlyStats;
+  final PeriodEarningsStats dailyStats;
+  final List<CompletedTripEarning> monthlyTrips;
+  final List<CompletedTripEarning> dailyTrips;
   final bool isLoading;
   final String? error;
 
   const EarningsState({
     required this.summary,
+    required this.selectedMonth,
+    required this.selectedDate,
     this.chartPoints = const [],
     this.transactions = const [],
     this.selectedPeriod = EarningsTimePeriod.today,
+    this.monthlyStats = const PeriodEarningsStats(),
+    this.dailyStats = const PeriodEarningsStats(),
+    this.monthlyTrips = const [],
+    this.dailyTrips = const [],
     this.isLoading = false,
     this.error,
   });
@@ -42,6 +54,12 @@ class EarningsState {
     List<DailyChartDataPoint>? chartPoints,
     List<EarningsTransaction>? transactions,
     EarningsTimePeriod? selectedPeriod,
+    DateTime? selectedMonth,
+    DateTime? selectedDate,
+    PeriodEarningsStats? monthlyStats,
+    PeriodEarningsStats? dailyStats,
+    List<CompletedTripEarning>? monthlyTrips,
+    List<CompletedTripEarning>? dailyTrips,
     bool? isLoading,
     String? error,
   }) {
@@ -50,6 +68,12 @@ class EarningsState {
       chartPoints: chartPoints ?? this.chartPoints,
       transactions: transactions ?? this.transactions,
       selectedPeriod: selectedPeriod ?? this.selectedPeriod,
+      selectedMonth: selectedMonth ?? this.selectedMonth,
+      selectedDate: selectedDate ?? this.selectedDate,
+      monthlyStats: monthlyStats ?? this.monthlyStats,
+      dailyStats: dailyStats ?? this.dailyStats,
+      monthlyTrips: monthlyTrips ?? this.monthlyTrips,
+      dailyTrips: dailyTrips ?? this.dailyTrips,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -60,26 +84,92 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
   final Ref ref;
 
   EarningsNotifier(this.ref)
-      : super(const EarningsState(summary: _emptyEarningsSummary)) {
+      : super(_initialState()) {
     loadEarnings();
   }
 
+  static EarningsState _initialState() {
+    final now = DateTime.now();
+    return EarningsState(
+      summary: _emptyEarningsSummary,
+      selectedMonth: DateTime(now.year, now.month),
+      selectedDate: DateTime(now.year, now.month, now.day),
+    );
+  }
+
+  static DateTime _clampDateToMonth(DateTime date, DateTime month) {
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final clampedDay = date.day.clamp(1, daysInMonth);
+    return DateTime(month.year, month.month, clampedDay);
+  }
+
   Future<void> loadEarnings() async {
+    final targetMonth = state.selectedMonth;
+    final targetDate = state.selectedDate;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final repo = ref.read(earningsRepositoryProvider);
-      final summary = await repo.getEarningsSummary();
-      final chartPoints = await repo.getChartData();
-      final txns = await repo.getTransactions();
+      final dashboard = await repo.getEarningsDashboardData(
+        selectedMonth: targetMonth,
+        selectedDate: targetDate,
+      );
+      if (!mounted ||
+          state.selectedMonth != targetMonth ||
+          state.selectedDate != targetDate) {
+        return;
+      }
       state = state.copyWith(
-        summary: summary,
-        chartPoints: chartPoints,
-        transactions: txns,
+        summary: dashboard.summary,
+        monthlyStats: dashboard.monthlyStats,
+        dailyStats: dashboard.dailyStats,
+        monthlyTrips: dashboard.monthlyTrips,
+        dailyTrips: dashboard.dailyTrips,
         isLoading: false,
+        error: null,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Could not fetch earnings.');
+      if (!mounted) return;
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Could not fetch earnings from server. Please try again.',
+      );
     }
+  }
+
+  Future<void> selectMonth(DateTime month) async {
+    final normalizedMonth = DateTime(month.year, month.month);
+    final now = DateTime.now();
+    final nextDate =
+        (normalizedMonth.year == now.year && normalizedMonth.month == now.month)
+            ? DateTime(now.year, now.month, now.day)
+            : _clampDateToMonth(state.selectedDate, normalizedMonth);
+    state = state.copyWith(
+      selectedMonth: normalizedMonth,
+      selectedDate: nextDate,
+    );
+    await loadEarnings();
+  }
+
+  Future<void> selectDate(DateTime date) async {
+    final clamped = _clampDateToMonth(date, state.selectedMonth);
+    final filteredDaily = state.monthlyTrips
+        .where((t) => t.completedAt.day == clamped.day)
+        .toList()
+      ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
+    final dailyTotal =
+        filteredDaily.fold<double>(0.0, (sum, t) => sum + t.earningAmount);
+    final dailyMinutes =
+        filteredDaily.fold<int>(0, (sum, t) => sum + t.durationMinutes);
+    state = state.copyWith(
+      selectedDate: clamped,
+      dailyTrips: filteredDaily,
+      dailyStats: PeriodEarningsStats(
+        totalEarnings: dailyTotal,
+        tripsTaken: filteredDaily.length,
+        totalMinutes: dailyMinutes,
+      ),
+    );
+    await loadEarnings();
   }
 
   void selectPeriod(EarningsTimePeriod period) {

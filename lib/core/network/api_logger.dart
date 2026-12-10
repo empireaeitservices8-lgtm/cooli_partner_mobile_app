@@ -61,20 +61,25 @@ class ApiConsoleLogger extends Interceptor {
   ApiConsoleLogger({this.enableConsoleLog = true});
 
   static const List<String> _suppressedRidePathPrefixes = [
-    '/api/ride/',
-    '/api/rider-bookings/',
-    '/api/bookings/',
-    '/api/driver/request/accept/',
-    '/api/trips/',
-    '/api/drivers/update_location/',
-    '/api/drivers/match_drivers/',
+    '/api/ride',
+    '/api/rider-bookings',
+    '/api/truck-bookings',
+    '/api/bookings',
+    '/api/driver/request',
+    '/api/trips',
+    '/api/drivers/update_location',
+    '/api/drivers/match_drivers',
+    '/api/drivers/toggle_online',
+    '/api/drivers/dashboard',
+    '/api/ratings',
   ];
 
   bool _shouldLogToConsole(RequestOptions options) {
     if (!enableConsoleLog) return false;
+    if (options.extra['forceConsoleLog'] == true) return true;
     final path = options.uri.path.toLowerCase();
     for (final prefix in _suppressedRidePathPrefixes) {
-      if (path.startsWith(prefix)) {
+      if (path == prefix || path.startsWith('$prefix/')) {
         return false;
       }
     }

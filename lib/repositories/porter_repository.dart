@@ -1,9 +1,11 @@
 import '../models/models.dart';
+import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class PorterRepository {
   Future<PorterJob?> getActivePorterJob();
   void setActivePorterJob(PorterJob job);
+  Future<PorterJob> startNavigationToPickup();
   Future<PorterJob> updatePorterState(PorterState newState);
   Future<bool> verifyDropPin(String enteredPin);
   Future<void> cancelPorterJob(String reason);
@@ -25,7 +27,7 @@ class ApiPorterRepository implements PorterRepository {
       PorterState.available => 'pending',
       PorterState.accepted => 'accepted',
       PorterState.goingToPickup => 'driver_arriving',
-      PorterState.arrivedAtPickup => 'driver_arrived',
+      PorterState.arrivedAtPickup => 'driver_arriving',
       PorterState.goodsLoaded || PorterState.deliveryStarted => 'trip_started',
       PorterState.arrivedAtDrop => 'arrived_destination',
       PorterState.goodsDelivered || PorterState.completed => 'completed',
@@ -60,6 +62,82 @@ class ApiPorterRepository implements PorterRepository {
     _currentJob = job;
   }
 
+  Future<void> _syncBackendStatus(dynamic parsedId, String backendStatus) async {
+    try {
+      await _api.updateBookingStatus(
+        parsedId,
+        backendStatus,
+        forceConsoleLog: true,
+      );
+    } catch (_) {
+      try {
+        await _api.updateTripStatus(
+          parsedId,
+          {'status': backendStatus},
+          forceConsoleLog: true,
+        );
+      } catch (_) {}
+    }
+  }
+
+  PorterJob _mergeWorkflowIntoJob(
+    PorterJob base,
+    ParcelWorkflowResponse workflow, {
+    required PorterState targetState,
+  }) {
+    final raw = workflow.raw;
+    final mapped = workflow.booking
+        .toJob(overrideStatus: JobStatus.accepted)
+        .toPorterJob(overrideState: targetState);
+    final hasDistance =
+        (double.tryParse(raw['distance']?.toString() ?? '') ?? 0.0) > 0;
+    final hasEstimatedTime =
+        int.tryParse(raw['estimated_time']?.toString() ?? '') != null;
+    final hasGoodsCategory =
+        raw['goods_category']?.toString().trim().isNotEmpty == true;
+    final hasGoodsWeight =
+        double.tryParse(raw['goods_weight']?.toString() ?? '') != null;
+
+    return mapped.copyWith(
+      id: base.id,
+      securityPin: base.securityPin,
+      goodsType: hasGoodsCategory ? mapped.goodsType : base.goodsType,
+      weightKg: hasGoodsWeight ? mapped.weightKg : base.weightKg,
+      packageCount:
+          raw['number_of_items'] != null ? mapped.packageCount : base.packageCount,
+      distanceKm: hasDistance ? mapped.distanceKm : base.distanceKm,
+      estimatedMinutes:
+          hasEstimatedTime ? mapped.estimatedMinutes : base.estimatedMinutes,
+      loadingHelpRequired: mapped.loadingHelpRequired ?? base.loadingHelpRequired,
+      totalFare: mapped.totalFare > 0 ? mapped.totalFare : base.totalFare,
+      netEarnings: mapped.netEarnings > 0 ? mapped.netEarnings : base.netEarnings,
+      state: targetState,
+    );
+  }
+
+  @override
+  Future<PorterJob> startNavigationToPickup() async {
+    final job = _currentJob;
+    if (job == null) {
+      throw StateError('No active porter job to update');
+    }
+
+    final parsedId = _parseId(job.id);
+    PorterJob updatedJob = job;
+
+    try {
+      final workflow = await _api.getParcelBookingWorkflow(parsedId);
+      updatedJob = _mergeWorkflowIntoJob(
+        job,
+        workflow,
+        targetState: PorterState.goingToPickup,
+      );
+    } catch (_) {}
+
+    _currentJob = updatedJob.copyWith(state: PorterState.goingToPickup);
+    return _currentJob!;
+  }
+
   @override
   Future<PorterJob> updatePorterState(PorterState newState) async {
     final job = _currentJob;
@@ -69,16 +147,33 @@ class ApiPorterRepository implements PorterRepository {
 
     final backendStatus = _mapStateToBackendStatus(newState);
     final parsedId = _parseId(job.id);
+    PorterJob updatedJob = job.copyWith(state: newState);
 
-    try {
-      await _api.updateBookingStatus(parsedId, backendStatus);
-    } catch (_) {
+    if (newState == PorterState.arrivedAtPickup ||
+        newState == PorterState.goodsLoaded ||
+        newState == PorterState.deliveryStarted ||
+        newState == PorterState.completed) {
       try {
-        await _api.updateTripStatus(parsedId, {'status': backendStatus});
+        final workflow = switch (newState) {
+          PorterState.goodsLoaded =>
+            await _api.markParcelGoodsLoaded(parsedId),
+          PorterState.deliveryStarted =>
+            await _api.markParcelInTransit(parsedId),
+          _ => await _api.updateParcelBookingStatus(parsedId, backendStatus),
+        };
+        updatedJob = _mergeWorkflowIntoJob(
+          job,
+          workflow,
+          targetState: newState,
+        );
       } catch (_) {}
+      _currentJob = updatedJob;
+      return _currentJob!;
     }
 
-    _currentJob = job.copyWith(state: newState);
+    await _syncBackendStatus(parsedId, backendStatus);
+
+    _currentJob = updatedJob;
     return _currentJob!;
   }
 
@@ -87,22 +182,28 @@ class ApiPorterRepository implements PorterRepository {
     final job = _currentJob;
     if (job == null) return false;
     final parsedId = _parseId(job.id);
+    final trimmedPin = enteredPin.trim();
+    if (trimmedPin.isEmpty) return false;
 
     try {
-      await _api.uploadPod(parsedId, {
-        'otp_confirmation': enteredPin.trim(),
-        'status': 'completed',
-      });
-      _currentJob = job.copyWith(state: PorterState.completed);
+      final workflow =
+          await _api.verifyParcelReceiverPin(parsedId, trimmedPin);
+      final statusLower = workflow.booking.status.toLowerCase();
+      final isVerified = workflow.verified ||
+          workflow.receiverPinVerified ||
+          statusLower == 'trip_completed' ||
+          statusLower == 'completed' ||
+          statusLower == 'delivered';
+      if (!isVerified) {
+        return false;
+      }
+      _currentJob = _mergeWorkflowIntoJob(
+        job,
+        workflow,
+        targetState: PorterState.completed,
+      );
       return true;
     } catch (_) {
-      if (job.securityPin.isNotEmpty && job.securityPin == enteredPin.trim()) {
-        try {
-          await _api.updateBookingStatus(parsedId, 'completed');
-        } catch (_) {}
-        _currentJob = job.copyWith(state: PorterState.completed);
-        return true;
-      }
       return false;
     }
   }
@@ -113,7 +214,11 @@ class ApiPorterRepository implements PorterRepository {
     if (job == null) return;
     final parsedId = _parseId(job.id);
     try {
-      await _api.updateBookingStatus(parsedId, 'cancelled');
+      await _api.updateBookingStatus(
+        parsedId,
+        'cancelled',
+        forceConsoleLog: true,
+      );
     } catch (_) {}
     _currentJob = job.copyWith(state: PorterState.cancelled);
   }

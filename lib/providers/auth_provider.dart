@@ -58,20 +58,88 @@ class AuthState {
 
 class AuthNotifier extends StateNotifier<AuthState> {
   final Ref ref;
+  Future<void>? _initFuture;
 
   AuthNotifier(this.ref) : super(const AuthState()) {
-    _init();
+    _initFuture = _init();
+  }
+
+  Future<void> ensureInitialized() => _initFuture ??= _init();
+
+  Future<bool> hasSavedSession() async {
+    await ensureInitialized();
+    if (state.isAuthenticated) return true;
+    final savedPrefs = await UserPreferencesService.getSavedAuthDetails();
+    final isUnfinishedRegistration = savedPrefs['is_authenticated'] != true &&
+        savedPrefs['redirect_to'] == 'registration';
+    if (isUnfinishedRegistration) return false;
+    final prefToken = savedPrefs['access_token'] as String?;
+    final dioToken = await ref.read(dioClientProvider).getStoredAccessToken();
+    return (prefToken != null && prefToken.isNotEmpty) ||
+        (dioToken != null && dioToken.isNotEmpty);
+  }
+
+  Partner _partnerFromPrefs(Map<String, dynamic> savedPrefs) {
+    final roleName = savedPrefs['partner_role']?.toString();
+    final role = PartnerRole.values.firstWhere(
+      (r) => r.name == roleName,
+      orElse: () => PartnerRole.rider,
+    );
+    final approval = savedPrefs['approval_status']?.toString().toLowerCase();
+    final status = switch (approval) {
+      'pending' => PartnerStatus.pendingVerification,
+      'suspended' || 'rejected' => PartnerStatus.suspended,
+      _ => PartnerStatus.active,
+    };
+    final workPref = switch (role) {
+      PartnerRole.rider => WorkPreference.rides,
+      PartnerRole.porter => WorkPreference.porter,
+      PartnerRole.truckDriver || PartnerRole.fleetOwner => WorkPreference.truck,
+    };
+    return Partner(
+      id: savedPrefs['user_id']?.toString() ?? '',
+      name: savedPrefs['username']?.toString() ?? '',
+      phone: savedPrefs['mobile']?.toString() ?? '',
+      email: savedPrefs['email']?.toString() ?? '',
+      avatarUrl: savedPrefs['profile_photo']?.toString() ?? '',
+      rating: 0.0,
+      totalRatings: 0,
+      completedJobs: 0,
+      isOnline: false,
+      status: status,
+      role: role,
+      workPreference: workPref,
+      city: savedPrefs['partner_city']?.toString() ?? '',
+      joinedAt: DateTime.now(),
+    );
   }
 
   Future<void> _init() async {
     final savedPrefs = await UserPreferencesService.getSavedAuthDetails();
-    final accessToken = savedPrefs['access_token'] as String?;
+    final prefAccessToken = savedPrefs['access_token'] as String?;
+    final dioAccessToken =
+        await ref.read(dioClientProvider).getStoredAccessToken();
+    final accessToken =
+        (prefAccessToken != null && prefAccessToken.isNotEmpty)
+            ? prefAccessToken
+            : dioAccessToken;
+    final prefRefreshToken = savedPrefs['refresh_token'] as String?;
+    final dioRefreshToken =
+        await ref.read(dioClientProvider).getStoredRefreshToken();
+    final refreshToken =
+        (prefRefreshToken != null && prefRefreshToken.isNotEmpty)
+            ? prefRefreshToken
+            : dioRefreshToken;
     final savedPhone = savedPrefs['mobile'] as String?;
+    final isUnfinishedRegistration = savedPrefs['is_authenticated'] != true &&
+        savedPrefs['redirect_to'] == 'registration';
 
-    if (accessToken != null && accessToken.isNotEmpty) {
+    if (accessToken != null &&
+        accessToken.isNotEmpty &&
+        !isUnfinishedRegistration) {
       await ref.read(dioClientProvider).setTokens(
             accessToken: accessToken,
-            refreshToken: savedPrefs['refresh_token'] as String?,
+            refreshToken: refreshToken,
           );
       try {
         final partner = await ref.read(profileRepositoryProvider).getProfile();
@@ -89,11 +157,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
           pendingPhone: savedPhone,
         );
       } catch (error) {
-        state = state.copyWith(
-          isAuthenticated: false,
-          errorMessage: 'Could not load your profile from the backend: $error',
-          pendingPhone: savedPhone,
-        );
+        final remainingToken =
+            await ref.read(dioClientProvider).getStoredAccessToken();
+        if (remainingToken != null && remainingToken.isNotEmpty) {
+          final fallbackPartner = _partnerFromPrefs(savedPrefs);
+          await ref
+              .read(partnerNotifierProvider.notifier)
+              .switchPartner(fallbackPartner);
+          ref
+              .read(jobsNotifierProvider.notifier)
+              .setFilter(fallbackPartner.role.associatedJobType);
+          state = state.copyWith(
+            partner: fallbackPartner,
+            isAuthenticated: true,
+            approvalStatus: savedPrefs['approval_status'] as String?,
+            pendingPhone: savedPhone,
+          );
+        } else {
+          await UserPreferencesService.clearAuthDetails();
+          state = state.copyWith(
+            isAuthenticated: false,
+            errorMessage: 'Could not load your profile from the backend: $error',
+            pendingPhone: savedPhone,
+          );
+        }
       }
     } else if (savedPhone != null && savedPhone.isNotEmpty) {
       state = state.copyWith(
@@ -327,26 +414,59 @@ class AuthNotifier extends StateNotifier<AuthState> {
                   ifscCode: ifscCode ?? '',
                 ),
               );
-      final activePartner = ApiAuthRepository.mapProfileToPartner(
+      final resolvedAccessToken = (registeredProfile.accessToken != null &&
+              registeredProfile.accessToken!.isNotEmpty)
+          ? registeredProfile.accessToken
+          : ((await ref.read(dioClientProvider).getStoredAccessToken()) ??
+              (state.lastAuthResponse?.validToken.isNotEmpty == true
+                  ? state.lastAuthResponse!.validToken
+                  : null));
+      final resolvedRefreshToken = (registeredProfile.refreshToken != null &&
+              registeredProfile.refreshToken!.isNotEmpty)
+          ? registeredProfile.refreshToken
+          : ((await ref.read(dioClientProvider).getStoredRefreshToken()) ??
+              state.lastAuthResponse?.refresh);
+
+      if (resolvedAccessToken != null && resolvedAccessToken.isNotEmpty) {
+        await ref.read(dioClientProvider).setTokens(
+              accessToken: resolvedAccessToken,
+              refreshToken: resolvedRefreshToken,
+            );
+      }
+
+      final mappedPartner = ApiAuthRepository.mapProfileToPartner(
         registeredProfile,
       ).copyWith(
         city: city,
         avatarUrl: avatarUrl ?? '',
       );
+      final activePartner = role == PartnerRole.porter
+          ? mappedPartner.copyWith(isOnline: false)
+          : mappedPartner;
       final approvalStatus = registeredProfile.verificationStatus ??
           (activePartner.status == PartnerStatus.active
               ? 'approved'
               : activePartner.status.name);
 
-      // Save partner profile details to SharedPreferences
+      // Save partner profile details & auth tokens to SharedPreferences
       await UserPreferencesService.savePartnerDetails(
         activePartner,
         approvalStatus: approvalStatus,
+        accessToken: resolvedAccessToken,
+        refreshToken: resolvedRefreshToken,
+        userId: registeredProfile.userId,
+        isAuthenticated: true,
+        redirectTo: 'home',
       );
 
-      await ref
-          .read(partnerNotifierProvider.notifier)
-          .switchPartner(activePartner);
+      if (role == PartnerRole.porter) {
+        ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
+      }
+      await ref.read(partnerNotifierProvider.notifier).switchPartner(
+            role == PartnerRole.porter && registeredProfile.isOnline
+                ? mappedPartner
+                : activePartner,
+          );
       ref
           .read(jobsNotifierProvider.notifier)
           .setFilter(activePartner.role.associatedJobType);
@@ -381,12 +501,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> logout() async {
+  Future<String?> logout() async {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    String? logoutMessage;
     ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
-    await ref.read(driverApiRepositoryProvider).logout();
+    if (partner.role == PartnerRole.porter) {
+      try {
+        final res = await ref
+            .read(driverApiRepositoryProvider)
+            .driverLogout(driverId: partner.id);
+        logoutMessage = res?.message;
+      } catch (_) {
+        await ref.read(driverApiRepositoryProvider).logout();
+      }
+    } else {
+      await ref.read(driverApiRepositoryProvider).logout();
+    }
     await ref.read(authRepositoryProvider).logout();
     await UserPreferencesService.clearAuthDetails();
     state = const AuthState(isAuthenticated: false);
+    return logoutMessage;
   }
 }
 

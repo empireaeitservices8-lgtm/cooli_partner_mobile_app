@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/cooli_bottom_navigation.dart';
+import '../../../providers/providers.dart';
 import 'driver_home_screen.dart';
 import '../../jobs/screens/jobs_dashboard_screen.dart';
 import '../../earnings/screens/earnings_dashboard_screen.dart';
@@ -49,6 +50,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           setState(() {
             _currentIndex = index;
           });
+          if (index == 2) {
+            ref.read(earningsNotifierProvider.notifier).loadEarnings();
+          }
         },
       ),
       extendBody: true,

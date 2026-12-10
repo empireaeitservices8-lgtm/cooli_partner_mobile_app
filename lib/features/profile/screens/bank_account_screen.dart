@@ -9,6 +9,7 @@ import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
 class BankAccountScreen extends ConsumerWidget {
@@ -17,6 +18,7 @@ class BankAccountScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bankAccountAsync = ref.watch(bankAccountProvider);
+    final isPorter = ref.watch(partnerNotifierProvider).partner.role == PartnerRole.porter;
 
     return AppScaffold(
       header: BackHeader(
@@ -36,66 +38,68 @@ class BankAccountScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Bank Card Visual Display
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF334155)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+            if (!isPorter) ...[
+              // Bank Card Visual Display
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF334155)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: AppColors.cardShadow,
                 ),
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: AppColors.cardShadow,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        bankAccount.bankName,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      const Icon(Icons.contactless_rounded, color: Colors.white70, size: 28),
-                    ],
-                  ),
-                  const SizedBox(height: 28),
-                  Text(
-                    bankAccount.accountNumber, // Masked: •••• 4521
-                    style: AppTextStyles.numberDisplayLarge.copyWith(
-                      color: Colors.white,
-                      fontSize: 26,
-                      letterSpacing: 4.0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          bankAccount.bankName,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                        const Icon(Icons.contactless_rounded, color: Colors.white70, size: 28),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('ACCOUNT HOLDER', style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 2),
-                          Text(bankAccount.accountHolderName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
+                    const SizedBox(height: 28),
+                    Text(
+                      bankAccount.accountNumber, // Masked: •••• 4521
+                      style: AppTextStyles.numberDisplayLarge.copyWith(
+                        color: Colors.white,
+                        fontSize: 26,
+                        letterSpacing: 4.0,
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          const Text('IFSC CODE', style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 2),
-                          Text(bankAccount.ifscCode, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('ACCOUNT HOLDER', style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 2),
+                            Text(bankAccount.accountHolderName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                          ],
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const Text('IFSC CODE', style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 2),
+                            Text(bankAccount.ifscCode, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 20),
+            ],
 
             // Account Details Card
             CooliCard(
@@ -103,41 +107,47 @@ class BankAccountScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Verification Status', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16)),
-                      bankAccount.isVerified
-                          ? StatusBadge.verified('Verified Bank Account')
-                          : StatusBadge.pending('Verification pending'),
-                    ],
-                  ),
-                  const Divider(height: 24),
+                  if (!isPorter) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Verification Status', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16)),
+                        bankAccount.isVerified
+                            ? StatusBadge.verified('Verified Bank Account')
+                            : StatusBadge.pending('Verification pending'),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                  ],
                   InfoRow(label: 'Bank Entity', value: bankAccount.bankName),
                   InfoRow(label: 'Account Holder', value: bankAccount.accountHolderName),
                   InfoRow(label: 'Account Number', value: bankAccount.accountNumber),
                   InfoRow(label: 'NEFT / RTGS IFSC', value: bankAccount.ifscCode),
-                  InfoRow(label: 'Auto Payout Cycle', value: 'Daily 11:30 PM (T+0)'),
+                  if (!isPorter) ...[
+                    InfoRow(label: 'Auto Payout Cycle', value: 'Daily 11:30 PM (T+0)'),
+                  ],
                 ],
               ),
             ),
             const SizedBox(height: 28),
 
-            CooliPrimaryButton(
-              label: 'TEST PENNY DROP VERIFICATION',
-              icon: Icons.check_circle_outline_rounded,
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Penny-drop verification is not available from the backend.',
+            if (!isPorter) ...[
+              CooliPrimaryButton(
+                label: 'TEST PENNY DROP VERIFICATION',
+                icon: Icons.check_circle_outline_rounded,
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Penny-drop verification is not available from the backend.',
+                      ),
+                      backgroundColor: AppColors.error,
                     ),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
 
             CooliSecondaryButton(
               label: 'EDIT OR CHANGE BANK ACCOUNT',

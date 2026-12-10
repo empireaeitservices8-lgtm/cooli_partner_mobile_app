@@ -187,9 +187,13 @@ class BookingApiModel {
             : 'Customer');
 
     final custPhone = extractPhoneFromJson(effectiveJson);
+    final pickupSenderPart = _asStringMap(effectiveJson['pickup_sender']);
+    final effectivePhone = custPhone.isNotEmpty
+        ? custPhone
+        : (pickupSenderPart?['mobile']?.toString().trim() ?? '');
 
     return BookingApiModel(
-      id: effectiveJson['id'],
+      id: effectiveJson['id'] ?? effectiveJson['booking_id'] ?? json['booking_id'],
       status: effectiveJson['status']?.toString() ??
           json['status']?.toString() ??
           'pending',
@@ -217,7 +221,7 @@ class BookingApiModel {
       ),
       fareAmount: fareVal,
       customerName: custName,
-      customerPhone: custPhone,
+      customerPhone: effectivePhone,
       createdAt: effectiveJson['created_at']?.toString(),
       raw: {
         ...json,
@@ -326,12 +330,20 @@ class BookingApiModel {
           _ => JobStatus.available,
         };
 
-    final contactPerson = rawData['pickup_contact_person']?.toString();
+    final pickupSenderPart = _asStringMap(rawData['pickup_sender']);
+    final dropReceiverPart = _asStringMap(rawData['drop_receiver']);
+
+    final contactPerson = (rawData['pickup_contact_person'] ??
+            pickupSenderPart?['name'])
+        ?.toString();
     final effectiveCustomerName = (contactPerson != null && contactPerson.trim().isNotEmpty)
         ? contactPerson.trim()
         : (customerName.isNotEmpty ? customerName : 'Customer');
 
-    final contactMobile = rawData['pickup_contact_mobile']?.toString().trim();
+    final contactMobile = (rawData['pickup_contact_mobile'] ??
+            pickupSenderPart?['mobile'])
+        ?.toString()
+        .trim();
     final effectiveCustomerPhone = (contactMobile != null &&
             contactMobile.isNotEmpty &&
             contactMobile.toLowerCase() != 'null')
@@ -348,9 +360,15 @@ class BookingApiModel {
     if (rawData['delivery_instructions'] != null && rawData['delivery_instructions'].toString().trim().isNotEmpty) {
       instructionsList.add('Delivery: ${rawData['delivery_instructions'].toString().trim()}');
     }
-    if (rawData['receiver_name'] != null && rawData['receiver_name'].toString().trim().isNotEmpty) {
-      final recMobile = rawData['receiver_mobile']?.toString().trim() ?? '';
-      instructionsList.add('Receiver: ${rawData['receiver_name'].toString().trim()}${recMobile.isNotEmpty ? ' ($recMobile)' : ''}');
+    final recNameRaw =
+        (rawData['receiver_name'] ?? dropReceiverPart?['name'])?.toString().trim();
+    if (recNameRaw != null && recNameRaw.isNotEmpty) {
+      final recMobile = (rawData['receiver_mobile'] ??
+                  dropReceiverPart?['mobile'])
+              ?.toString()
+              .trim() ??
+          '';
+      instructionsList.add('Receiver: $recNameRaw${recMobile.isNotEmpty ? ' ($recMobile)' : ''}');
     }
     final combinedInstructions = instructionsList.isNotEmpty ? instructionsList.join(' • ') : null;
 
@@ -654,12 +672,20 @@ class TripApiModel {
 class AcceptBookingResponse {
   final String message;
   final dynamic bookingId;
+  final dynamic localBookingId;
+  final dynamic externalBookingId;
   final String status;
+  final BookingApiModel? booking;
+  final Map<String, dynamic>? raw;
 
   const AcceptBookingResponse({
     this.message = '',
     this.bookingId,
+    this.localBookingId,
+    this.externalBookingId,
     this.status = '',
+    this.booking,
+    this.raw,
   });
 
   bool get isAccepted =>
@@ -668,17 +694,39 @@ class AcceptBookingResponse {
       message.toLowerCase().contains('accepted');
 
   factory AcceptBookingResponse.fromJson(Map<String, dynamic> json) {
+    final bookingMap = BookingApiModel._asStringMap(json['booking']);
+    BookingApiModel? parsedBooking;
+    if (bookingMap != null) {
+      parsedBooking = BookingApiModel.fromJson({
+        ...json,
+        ...bookingMap,
+      });
+    } else if (json['pickup_location'] != null ||
+        json['drop_location'] != null) {
+      parsedBooking = BookingApiModel.fromJson(json);
+    }
+
     return AcceptBookingResponse(
       message: json['message']?.toString() ?? '',
-      bookingId: json['booking_id'],
-      status: json['status']?.toString() ?? '',
+      bookingId: json['booking_id'] ?? bookingMap?['id'],
+      localBookingId: json['local_booking_id'] ?? bookingMap?['local_id'],
+      externalBookingId:
+          json['external_booking_id'] ?? bookingMap?['external_booking_id'],
+      status: json['status']?.toString() ??
+          bookingMap?['status']?.toString() ??
+          '',
+      booking: parsedBooking,
+      raw: json,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'message': message,
         'booking_id': bookingId,
+        if (localBookingId != null) 'local_booking_id': localBookingId,
+        if (externalBookingId != null) 'external_booking_id': externalBookingId,
         'status': status,
+        if (booking != null) 'booking': booking!.raw,
       };
 }
 
@@ -899,6 +947,131 @@ class CompleteBookingResponse {
       paymentQr: qrMap != null ? PaymentQrModel.fromJson(qrMap) : null,
       rideCompletedTime: DateTime.tryParse(
         json['ride_completed_time']?.toString() ?? '',
+      ),
+      raw: json,
+    );
+  }
+}
+
+class ParcelWorkflowStep {
+  final int stepNumber;
+  final String key;
+  final String title;
+  final String subtitle;
+  final bool completed;
+  final bool isCurrent;
+  final bool isUpcoming;
+
+  const ParcelWorkflowStep({
+    required this.stepNumber,
+    required this.key,
+    required this.title,
+    required this.subtitle,
+    this.completed = false,
+    this.isCurrent = false,
+    this.isUpcoming = false,
+  });
+
+  factory ParcelWorkflowStep.fromJson(Map<String, dynamic> json) {
+    return ParcelWorkflowStep(
+      stepNumber: int.tryParse(json['step_number']?.toString() ?? '0') ?? 0,
+      key: json['key']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      subtitle: json['subtitle']?.toString() ?? '',
+      completed: json['completed'] == true,
+      isCurrent: json['is_current'] == true,
+      isUpcoming: json['is_upcoming'] == true,
+    );
+  }
+}
+
+class ParcelNextAction {
+  final String key;
+  final String buttonLabel;
+  final String nextStatus;
+  final bool requiresPin;
+
+  const ParcelNextAction({
+    this.key = '',
+    this.buttonLabel = '',
+    this.nextStatus = '',
+    this.requiresPin = false,
+  });
+
+  factory ParcelNextAction.fromJson(Map<String, dynamic> json) {
+    return ParcelNextAction(
+      key: json['key']?.toString() ?? '',
+      buttonLabel: json['button_label']?.toString() ?? '',
+      nextStatus: json['next_status']?.toString() ?? '',
+      requiresPin: json['requires_pin'] == true,
+    );
+  }
+}
+
+class ParcelWorkflowResponse {
+  final String message;
+  final BookingApiModel booking;
+  final String parcelStage;
+  final String tripStatus;
+  final bool requiresReceiverPin;
+  final bool receiverPinVerified;
+  final bool verified;
+  final PaymentQrModel? paymentQr;
+  final List<ParcelWorkflowStep> workflowSteps;
+  final ParcelNextAction? nextAction;
+  final double? driverLat;
+  final double? driverLng;
+  final Map<String, dynamic> raw;
+
+  const ParcelWorkflowResponse({
+    this.message = '',
+    required this.booking,
+    this.parcelStage = '',
+    this.tripStatus = '',
+    this.requiresReceiverPin = false,
+    this.receiverPinVerified = false,
+    this.verified = false,
+    this.paymentQr,
+    this.workflowSteps = const [],
+    this.nextAction,
+    this.driverLat,
+    this.driverLng,
+    this.raw = const {},
+  });
+
+  factory ParcelWorkflowResponse.fromJson(Map<String, dynamic> json) {
+    final stepsList = json['workflow_steps'] is List
+        ? (json['workflow_steps'] as List)
+            .whereType<Map>()
+            .map((e) => ParcelWorkflowStep.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <ParcelWorkflowStep>[];
+    final nextActionMap = BookingApiModel._asStringMap(json['next_action']);
+    final qrMap = BookingApiModel._asStringMap(json['payment_qr']);
+    final pinVerified = json['receiver_pin_verified'] == true;
+
+    return ParcelWorkflowResponse(
+      message: json['message']?.toString() ?? '',
+      booking: BookingApiModel.fromJson(json),
+      parcelStage: json['parcel_stage']?.toString() ?? '',
+      tripStatus: json['trip_status']?.toString() ?? '',
+      requiresReceiverPin: json['requires_receiver_pin'] == true,
+      receiverPinVerified: pinVerified,
+      verified: json['verified'] == true || pinVerified,
+      paymentQr: qrMap != null ? PaymentQrModel.fromJson(qrMap) : null,
+      workflowSteps: stepsList,
+      nextAction: nextActionMap != null
+          ? ParcelNextAction.fromJson(nextActionMap)
+          : null,
+      driverLat: BookingApiModel._firstValidCoord(
+        json,
+        const ['driver_lat', 'driver_latitude'],
+        nestedMaps: const ['driver_live', 'origin'],
+      ),
+      driverLng: BookingApiModel._firstValidCoord(
+        json,
+        const ['driver_lng', 'driver_longitude'],
+        nestedMaps: const ['driver_live', 'origin'],
       ),
       raw: json,
     );

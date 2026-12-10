@@ -287,11 +287,20 @@ class DriverProfileModel {
   final String? bankName;
   final String? ifscCode;
   final String? upiId;
+  final String? accessToken;
+  final String? refreshToken;
+  final String? fullName;
+  final String? address;
+  final String? partnerLabel;
+  final String? bankAccountDisplay;
+  final bool isVerified;
   final bool isOnline;
   final double? lat;
   final double? lng;
   final double rating;
   final int totalTrips;
+  final int totalReviews;
+  final double? walletBalance;
 
   DriverProfileModel({
     this.id,
@@ -307,57 +316,168 @@ class DriverProfileModel {
     this.bankName,
     this.ifscCode,
     this.upiId,
+    this.accessToken,
+    this.refreshToken,
+    this.fullName,
+    this.address,
+    this.partnerLabel,
+    this.bankAccountDisplay,
+    this.isVerified = false,
     this.isOnline = false,
     this.lat,
     this.lng,
     this.rating = 0.0,
     this.totalTrips = 0,
+    this.totalReviews = 0,
+    this.walletBalance,
   });
 
   factory DriverProfileModel.fromJson(Map<String, dynamic> json) {
-    final userPart = json['user'] is Map<String, dynamic>
-        ? json['user'] as Map<String, dynamic>
-        : (json['user'] is Map
-            ? Map<String, dynamic>.from(json['user'] as Map)
+    final dataMap = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
+        : json;
+    final profileMap = dataMap['driver'] is Map
+        ? Map<String, dynamic>.from(dataMap['driver'] as Map)
+        : (dataMap['profile'] is Map
+            ? Map<String, dynamic>.from(dataMap['profile'] as Map)
+            : dataMap);
+    final tokensMap = dataMap['tokens'] is Map
+        ? Map<String, dynamic>.from(dataMap['tokens'] as Map)
+        : (json['tokens'] is Map
+            ? Map<String, dynamic>.from(json['tokens'] as Map)
             : null);
+    final rawUser = profileMap['user'] ?? dataMap['user'] ?? json['user'];
+    final userPart = rawUser is Map ? Map<String, dynamic>.from(rawUser) : null;
+
+    String? firstNonEmptyString(List<dynamic> candidates) {
+      for (final candidate in candidates) {
+        final str = candidate?.toString().trim();
+        if (str != null && str.isNotEmpty && str != 'null') {
+          return str;
+        }
+      }
+      return null;
+    }
+
+    final resolvedAccess = firstNonEmptyString([
+      json['access'],
+      json['token'],
+      json['access_token'],
+      dataMap['access'],
+      dataMap['token'],
+      dataMap['access_token'],
+      profileMap['access'],
+      profileMap['token'],
+      profileMap['access_token'],
+      tokensMap?['access'],
+      tokensMap?['token'],
+      tokensMap?['access_token'],
+    ]);
+    final resolvedRefresh = firstNonEmptyString([
+      json['refresh'],
+      json['refresh_token'],
+      dataMap['refresh'],
+      dataMap['refresh_token'],
+      profileMap['refresh'],
+      profileMap['refresh_token'],
+      tokensMap?['refresh'],
+      tokensMap?['refresh_token'],
+    ]);
+
+    final bankMap = profileMap['bank_account'] is Map
+        ? Map<String, dynamic>.from(profileMap['bank_account'] as Map)
+        : null;
+    final docsMap = profileMap['documents_summary'] is Map
+        ? Map<String, dynamic>.from(profileMap['documents_summary'] as Map)
+        : null;
+    final walletMap = profileMap['wallet'] is Map
+        ? Map<String, dynamic>.from(profileMap['wallet'] as Map)
+        : null;
+
     return DriverProfileModel(
-      id: json['id'],
+      id: profileMap['id'] ??
+          profileMap['driver_id'] ??
+          profileMap['partner_id'] ??
+          dataMap['id'] ??
+          json['id'],
       userId: userPart?['id'] is int
           ? userPart!['id'] as int
           : int.tryParse(
-              userPart?['id']?.toString() ?? json['user_id']?.toString() ?? '',
+              userPart?['id']?.toString() ??
+                  profileMap['user_id']?.toString() ??
+                  dataMap['user_id']?.toString() ??
+                  json['user_id']?.toString() ??
+                  '',
             ),
-      username: json['username'] ??
+      username: profileMap['username'] ??
           userPart?['username'] ??
-          json['name'] ??
+          profileMap['name'] ??
+          dataMap['username'] ??
           '',
-      email: json['email'] ?? userPart?['email'] ?? '',
-      mobile: json['mobile'] ??
+      email: profileMap['email'] ?? userPart?['email'] ?? dataMap['email'] ?? '',
+      mobile: profileMap['mobile'] ??
           userPart?['mobile'] ??
-          json['phone'] ??
+          profileMap['phone'] ??
+          dataMap['mobile'] ??
           '',
-      partnerType: json['partner_type']?.toString(),
-      verificationStatus: json['verification_status']?.toString(),
-      drivingLicence: json['driving_licence']?.toString(),
-      idProof: json['id_proof']?.toString(),
-      bankAccountNumber: json['bank_account_number']?.toString(),
-      bankName: json['bank_name']?.toString(),
-      ifscCode: json['ifsc_code']?.toString(),
-      upiId: json['upi_id']?.toString() ?? userPart?['upi_id']?.toString(),
-      isOnline: json['is_online'] == true || json['is_online'] == 1,
-      lat: json['current_location_lat'] != null
-          ? double.tryParse(json['current_location_lat'].toString())
-          : (json['lat'] != null
-              ? double.tryParse(json['lat'].toString())
+      partnerType: (profileMap['partner_type'] ?? dataMap['partner_type'])
+          ?.toString(),
+      verificationStatus:
+          (profileMap['verification_status'] ?? dataMap['verification_status'])
+              ?.toString(),
+      drivingLicence: (profileMap['driving_licence'] ??
+              docsMap?['driving_licence'] ??
+              dataMap['driving_licence'])
+          ?.toString(),
+      idProof: (profileMap['id_proof'] ??
+              docsMap?['id_proof'] ??
+              dataMap['id_proof'])
+          ?.toString(),
+      bankAccountNumber: (profileMap['bank_account_number'] ??
+              bankMap?['bank_account_number'] ??
+              dataMap['bank_account_number'])
+          ?.toString(),
+      bankName: (profileMap['bank_name'] ??
+              bankMap?['bank_name'] ??
+              dataMap['bank_name'])
+          ?.toString(),
+      ifscCode: (profileMap['ifsc_code'] ??
+              bankMap?['ifsc_code'] ??
+              dataMap['ifsc_code'])
+          ?.toString(),
+      upiId: profileMap['upi_id']?.toString() ?? userPart?['upi_id']?.toString(),
+      accessToken: resolvedAccess,
+      refreshToken: resolvedRefresh,
+      fullName: (profileMap['full_name'] ?? dataMap['full_name'])?.toString(),
+      address:
+          (profileMap['address'] ?? userPart?['address'] ?? dataMap['address'])
+              ?.toString(),
+      partnerLabel:
+          (profileMap['partner_label'] ?? dataMap['partner_label'])?.toString(),
+      bankAccountDisplay: bankMap?['display_label']?.toString(),
+      isVerified: profileMap['is_verified'] == true ||
+          userPart?['is_verified'] == true,
+      isOnline:
+          profileMap['is_online'] == true || profileMap['is_online'] == 1,
+      lat: profileMap['current_location_lat'] != null
+          ? double.tryParse(profileMap['current_location_lat'].toString())
+          : (profileMap['lat'] != null
+              ? double.tryParse(profileMap['lat'].toString())
               : null),
-      lng: json['current_location_lng'] != null
-          ? double.tryParse(json['current_location_lng'].toString())
-          : (json['lng'] != null
-              ? double.tryParse(json['lng'].toString())
+      lng: profileMap['current_location_lng'] != null
+          ? double.tryParse(profileMap['current_location_lng'].toString())
+          : (profileMap['lng'] != null
+              ? double.tryParse(profileMap['lng'].toString())
               : null),
-      rating: double.tryParse(json['rating']?.toString() ?? '0.0') ?? 0.0,
+      rating:
+          double.tryParse(profileMap['rating']?.toString() ?? '0.0') ?? 0.0,
       totalTrips:
-          int.tryParse(json['total_trips']?.toString() ?? '0') ?? 0,
+          int.tryParse(profileMap['total_trips']?.toString() ?? '0') ?? 0,
+      totalReviews:
+          int.tryParse(profileMap['total_reviews']?.toString() ?? '0') ?? 0,
+      walletBalance: walletMap?['balance'] != null
+          ? double.tryParse(walletMap!['balance'].toString())
+          : null,
     );
   }
 
@@ -413,6 +533,372 @@ class DriverDashboardModel {
           int.tryParse(json['pending_count']?.toString() ?? '0') ??
           0,
       raw: json,
+    );
+  }
+}
+
+class DriverDocumentsResponse {
+  final dynamic driverId;
+  final String verificationStatus;
+  final String drivingLicence;
+  final String idProof;
+  final List<Map<String, dynamic>> vehiclesDocuments;
+
+  const DriverDocumentsResponse({
+    this.driverId,
+    this.verificationStatus = 'pending',
+    this.drivingLicence = '',
+    this.idProof = '',
+    this.vehiclesDocuments = const [],
+  });
+
+  factory DriverDocumentsResponse.fromJson(Map<String, dynamic> json) {
+    final rawVehicles = json['vehicles_documents'];
+    final vehicleDocs = rawVehicles is List
+        ? rawVehicles
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+
+    return DriverDocumentsResponse(
+      driverId: json['driver_id'],
+      verificationStatus: json['verification_status']?.toString() ?? 'pending',
+      drivingLicence: json['driving_licence']?.toString().trim() ?? '',
+      idProof: json['id_proof']?.toString().trim() ?? '',
+      vehiclesDocuments: vehicleDocs,
+    );
+  }
+}
+
+class DriverBankAccountResponse {
+  final dynamic driverId;
+  final String accountHolderName;
+  final String bankName;
+  final String bankAccountNumber;
+  final String maskedAccountNumber;
+  final String ifscCode;
+  final String displayLabel;
+  final double walletBalance;
+  final double totalEarned;
+  final double totalWithdrawn;
+
+  const DriverBankAccountResponse({
+    this.driverId,
+    this.accountHolderName = '',
+    this.bankName = '',
+    this.bankAccountNumber = '',
+    this.maskedAccountNumber = '',
+    this.ifscCode = '',
+    this.displayLabel = 'Not added',
+    this.walletBalance = 0.0,
+    this.totalEarned = 0.0,
+    this.totalWithdrawn = 0.0,
+  });
+
+  factory DriverBankAccountResponse.fromJson(Map<String, dynamic> json) {
+    return DriverBankAccountResponse(
+      driverId: json['driver_id'],
+      accountHolderName: json['account_holder_name']?.toString().trim() ?? '',
+      bankName: json['bank_name']?.toString().trim() ?? '',
+      bankAccountNumber: json['bank_account_number']?.toString().trim() ?? '',
+      maskedAccountNumber:
+          json['masked_account_number']?.toString().trim() ?? '',
+      ifscCode: json['ifsc_code']?.toString().trim() ?? '',
+      displayLabel: json['display_label']?.toString().trim() ?? 'Not added',
+      walletBalance:
+          double.tryParse(json['wallet_balance']?.toString() ?? '0') ?? 0.0,
+      totalEarned:
+          double.tryParse(json['total_earned']?.toString() ?? '0') ?? 0.0,
+      totalWithdrawn:
+          double.tryParse(json['total_withdrawn']?.toString() ?? '0') ?? 0.0,
+    );
+  }
+}
+
+class DriverRatingsResponse {
+  final dynamic driverId;
+  final double overallRating;
+  final int totalReviews;
+  final Map<int, int> ratingBreakdown;
+  final List<Map<String, dynamic>> reviews;
+
+  const DriverRatingsResponse({
+    this.driverId,
+    this.overallRating = 0.0,
+    this.totalReviews = 0,
+    this.ratingBreakdown = const {5: 0, 4: 0, 3: 0, 2: 0, 1: 0},
+    this.reviews = const [],
+  });
+
+  factory DriverRatingsResponse.fromJson(Map<String, dynamic> json) {
+    final counts = <int, int>{5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
+    final rawBreakdown = json['rating_breakdown'];
+    if (rawBreakdown is Map) {
+      for (final star in const [5, 4, 3, 2, 1]) {
+        final rawCount = rawBreakdown['$star'] ?? rawBreakdown[star];
+        counts[star] = int.tryParse(rawCount?.toString() ?? '0') ?? 0;
+      }
+    }
+
+    final rawReviews = json['reviews'];
+    final parsedReviews = rawReviews is List
+        ? rawReviews
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+
+    return DriverRatingsResponse(
+      driverId: json['driver_id'],
+      overallRating:
+          double.tryParse(json['overall_rating']?.toString() ?? '0') ?? 0.0,
+      totalReviews:
+          int.tryParse(json['total_reviews']?.toString() ?? '0') ?? 0,
+      ratingBreakdown: counts,
+      reviews: parsedReviews,
+    );
+  }
+}
+
+class EmergencyContactItem {
+  final String name;
+  final String number;
+  final String type;
+
+  const EmergencyContactItem({
+    this.name = '',
+    this.number = '',
+    this.type = '',
+  });
+
+  factory EmergencyContactItem.fromJson(Map<String, dynamic> json) {
+    return EmergencyContactItem(
+      name: json['name']?.toString().trim() ?? '',
+      number: json['number']?.toString().trim() ?? '',
+      type: json['type']?.toString().trim() ?? '',
+    );
+  }
+}
+
+class DriverSafetySosResponse {
+  final dynamic driverId;
+  final List<EmergencyContactItem> emergencyContacts;
+  final List<String> safetyTips;
+  final List<Map<String, dynamic>> recentAlerts;
+
+  const DriverSafetySosResponse({
+    this.driverId,
+    this.emergencyContacts = const [],
+    this.safetyTips = const [],
+    this.recentAlerts = const [],
+  });
+
+  factory DriverSafetySosResponse.fromJson(Map<String, dynamic> json) {
+    final rawContacts = json['emergency_contacts'];
+    final contacts = rawContacts is List
+        ? rawContacts
+            .whereType<Map>()
+            .map((e) =>
+                EmergencyContactItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <EmergencyContactItem>[];
+
+    final rawTips = json['safety_tips'];
+    final tips = rawTips is List
+        ? rawTips
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+
+    final rawAlerts = json['recent_alerts'];
+    final alerts = rawAlerts is List
+        ? rawAlerts
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+
+    return DriverSafetySosResponse(
+      driverId: json['driver_id'],
+      emergencyContacts: contacts,
+      safetyTips: tips,
+      recentAlerts: alerts,
+    );
+  }
+}
+
+class SupportFaqItem {
+  final int id;
+  final String question;
+  final String answer;
+
+  const SupportFaqItem({
+    this.id = 0,
+    this.question = '',
+    this.answer = '',
+  });
+
+  factory SupportFaqItem.fromJson(Map<String, dynamic> json) {
+    return SupportFaqItem(
+      id: int.tryParse(json['id']?.toString() ?? '0') ?? 0,
+      question: json['question']?.toString().trim() ?? '',
+      answer: json['answer']?.toString().trim() ?? '',
+    );
+  }
+}
+
+class DriverSupportResponse {
+  final dynamic driverId;
+  final String supportHelpline;
+  final String supportEmail;
+  final List<SupportFaqItem> faqs;
+  final List<Map<String, dynamic>> tickets;
+
+  const DriverSupportResponse({
+    this.driverId,
+    this.supportHelpline = '',
+    this.supportEmail = '',
+    this.faqs = const [],
+    this.tickets = const [],
+  });
+
+  factory DriverSupportResponse.fromJson(Map<String, dynamic> json) {
+    final rawFaqs = json['faqs'];
+    final parsedFaqs = rawFaqs is List
+        ? rawFaqs
+            .whereType<Map>()
+            .map((e) => SupportFaqItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <SupportFaqItem>[];
+
+    final rawTickets = json['tickets'];
+    final parsedTickets = rawTickets is List
+        ? rawTickets
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+
+    return DriverSupportResponse(
+      driverId: json['driver_id'],
+      supportHelpline: json['support_helpline']?.toString().trim() ?? '',
+      supportEmail: json['support_email']?.toString().trim() ?? '',
+      faqs: parsedFaqs,
+      tickets: parsedTickets,
+    );
+  }
+}
+
+class CreateDriverSupportTicketResponse {
+  final String message;
+  final dynamic ticketId;
+  final String category;
+  final String subject;
+  final String description;
+  final String status;
+  final Map<String, dynamic> ticket;
+
+  const CreateDriverSupportTicketResponse({
+    this.message = '',
+    this.ticketId,
+    this.category = '',
+    this.subject = '',
+    this.description = '',
+    this.status = 'open',
+    this.ticket = const {},
+  });
+
+  factory CreateDriverSupportTicketResponse.fromJson(Map<String, dynamic> json) {
+    final ticketMap = json['ticket'] is Map
+        ? Map<String, dynamic>.from(json['ticket'] as Map)
+        : <String, dynamic>{};
+
+    return CreateDriverSupportTicketResponse(
+      message: json['message']?.toString().trim() ?? '',
+      ticketId: ticketMap['id'] ?? json['id'],
+      category: ticketMap['category']?.toString() ?? '',
+      subject: ticketMap['subject']?.toString() ?? '',
+      description: ticketMap['description']?.toString() ?? '',
+      status: ticketMap['status']?.toString() ?? 'open',
+      ticket: ticketMap,
+    );
+  }
+}
+
+class PrivacyPolicySection {
+  final String heading;
+  final String body;
+
+  const PrivacyPolicySection({
+    this.heading = '',
+    this.body = '',
+  });
+
+  factory PrivacyPolicySection.fromJson(Map<String, dynamic> json) {
+    return PrivacyPolicySection(
+      heading: json['heading']?.toString().trim() ?? '',
+      body: json['body']?.toString().trim() ?? '',
+    );
+  }
+}
+
+class DriverPrivacyPolicyResponse {
+  final String title;
+  final String version;
+  final String lastUpdated;
+  final List<PrivacyPolicySection> sections;
+  final String contactEmail;
+
+  const DriverPrivacyPolicyResponse({
+    this.title = 'Privacy & Security Policy',
+    this.version = '',
+    this.lastUpdated = '',
+    this.sections = const [],
+    this.contactEmail = '',
+  });
+
+  factory DriverPrivacyPolicyResponse.fromJson(Map<String, dynamic> json) {
+    final rawSections = json['sections'];
+    final parsedSections = rawSections is List
+        ? rawSections
+            .whereType<Map>()
+            .map((e) =>
+                PrivacyPolicySection.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <PrivacyPolicySection>[];
+
+    return DriverPrivacyPolicyResponse(
+      title: json['title']?.toString().trim().isNotEmpty == true
+          ? json['title'].toString().trim()
+          : 'Privacy & Security Policy',
+      version: json['version']?.toString().trim() ?? '',
+      lastUpdated: json['last_updated']?.toString().trim() ?? '',
+      sections: parsedSections,
+      contactEmail: json['contact_email']?.toString().trim() ?? '',
+    );
+  }
+}
+
+class DriverLogoutResponse {
+  final String message;
+  final bool isOnline;
+  final dynamic driverId;
+
+  const DriverLogoutResponse({
+    this.message = 'Logged out successfully',
+    this.isOnline = false,
+    this.driverId,
+  });
+
+  factory DriverLogoutResponse.fromJson(Map<String, dynamic> json) {
+    return DriverLogoutResponse(
+      message: json['message']?.toString().trim().isNotEmpty == true
+          ? json['message'].toString().trim()
+          : 'Logged out successfully',
+      isOnline: json['is_online'] == true || json['is_online'] == 1,
+      driverId: json['driver_id'],
     );
   }
 }

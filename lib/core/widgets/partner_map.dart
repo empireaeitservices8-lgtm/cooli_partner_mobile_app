@@ -24,6 +24,7 @@ class PartnerMap extends ConsumerStatefulWidget {
   final double controlsBottomPadding;
   final EdgeInsets mapPadding;
   final bool showDriverBlueCircle;
+  final bool routeFromPickupToDestination;
   final VoidCallback? onRecenter;
 
   const PartnerMap({
@@ -38,6 +39,7 @@ class PartnerMap extends ConsumerStatefulWidget {
     this.controlsBottomPadding = 12,
     this.mapPadding = EdgeInsets.zero,
     this.showDriverBlueCircle = false,
+    this.routeFromPickupToDestination = false,
     this.onRecenter,
   });
 
@@ -140,17 +142,19 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
         oldWidget.driverLocation?.latitude != widget.driverLocation?.latitude ||
             oldWidget.driverLocation?.longitude !=
                 widget.driverLocation?.longitude;
+    final routeModeChanged = oldWidget.routeFromPickupToDestination !=
+        widget.routeFromPickupToDestination;
 
     if (pickupChanged) {
       _resolvedPickupLatLng = null;
       _routePoints = const [];
       _lastRouteKey = null;
-    } else if (destChanged) {
+    } else if (destChanged || routeModeChanged) {
       _routePoints = const [];
       _lastRouteKey = null;
     }
 
-    if (pickupChanged || destChanged || driverChanged) {
+    if (pickupChanged || destChanged || driverChanged || routeModeChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _fetchDirectionsRoute();
@@ -203,12 +207,29 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     return pts;
   }
 
+  List<LatLng> _routeEndpointPoints(LocationPoint? driver) {
+    if (widget.routeFromPickupToDestination &&
+        widget.pickup != null &&
+        widget.destination != null) {
+      return [
+        _effectivePickupLatLng(widget.pickup!),
+        LatLng(widget.destination!.latitude, widget.destination!.longitude),
+      ];
+    }
+    return _allPoints(driver);
+  }
+
   Future<void> _fitCameraToMarkers({bool allowRetry = true}) async {
     final controller = _mapController;
     if (controller == null) return;
 
     final locationState = ref.read(locationNotifierProvider);
-    final markerPts = _allPoints(_effectiveDriverLocation(locationState));
+    final driver = _effectiveDriverLocation(locationState);
+    final markerPts = (widget.routeFromPickupToDestination &&
+            widget.pickup != null &&
+            widget.destination != null)
+        ? _routeEndpointPoints(driver)
+        : _allPoints(driver);
     if (markerPts.isEmpty) return;
 
     final pts = <LatLng>[...markerPts, ..._routePoints];
@@ -604,7 +625,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
     if (!mounted) return;
     final locationState = ref.read(locationNotifierProvider);
     final driver = _effectiveDriverLocation(locationState);
-    final pts = _allPoints(driver);
+    final pts = _routeEndpointPoints(driver);
 
     if (pts.length < 2) {
       if (_routePoints.isNotEmpty ||
@@ -656,7 +677,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
         if (result.geocodedPickup != null) {
           _resolvedPickupLatLng = result.geocodedPickup;
         }
-        _lastRouteKey = _routeKeyFor(_allPoints(driver));
+        _lastRouteKey = _routeKeyFor(_routeEndpointPoints(driver));
         _inFlightRouteKey = null;
         _isFetchingRoute = false;
       });
@@ -709,7 +730,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
   }
 
   Set<Polyline> _buildPolylines(LocationPoint? driver) {
-    final fallbackPts = _allPoints(driver);
+    final fallbackPts = _routeEndpointPoints(driver);
     if (fallbackPts.length < 2) return const {};
 
     if (_routePoints.length >= 2) {

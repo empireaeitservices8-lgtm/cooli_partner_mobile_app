@@ -12,10 +12,13 @@ abstract class ProfileRepository {
     WorkPreference? workPreference,
   });
   Future<bool> setOnlineStatus(bool isOnline);
-  Future<BankAccount> getBankAccount();
+  Future<BankAccount> getBankAccount({dynamic driverId});
   Future<BankAccount> updateBankAccount(BankAccount account);
-  Future<RatingSummary> getRatingSummary();
-  Future<List<PartnerReview>> getReviews();
+  Future<RatingSummary> getRatingSummary({dynamic driverId});
+  Future<List<PartnerReview>> getReviews({dynamic driverId});
+  Future<DriverRatingsResponse> getDriverRatingsData({dynamic driverId});
+  RatingSummary mapRatingSummary(DriverRatingsResponse response);
+  List<PartnerReview> mapPartnerReviews(DriverRatingsResponse response);
 }
 
 class ApiProfileRepository implements ProfileRepository {
@@ -102,21 +105,27 @@ class ApiProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<BankAccount> getBankAccount() async {
-    final profile = await _api.getDriverProfile();
-    _cachedProfile = profile;
-    final fullAcc = profile.bankAccountNumber ?? '';
-    final masked = fullAcc.length >= 4
-        ? '•••• ${fullAcc.substring(fullAcc.length - 4)}'
-        : fullAcc;
+  Future<BankAccount> getBankAccount({dynamic driverId}) async {
+    final bank = await _api.getDriverBankAccount(driverId: driverId);
+    final fullAcc = bank.bankAccountNumber;
+    final masked = bank.maskedAccountNumber.isNotEmpty
+        ? bank.maskedAccountNumber
+        : (fullAcc.length >= 4
+            ? '•••• ${fullAcc.substring(fullAcc.length - 4)}'
+            : fullAcc);
+    final fallbackLabel =
+        bank.displayLabel.isNotEmpty ? bank.displayLabel : 'Not added';
+    final hasBankDetails =
+        bank.bankName.isNotEmpty && fullAcc.isNotEmpty && bank.ifscCode.isNotEmpty;
+
     return BankAccount(
-      id: profile.id?.toString() ?? '',
-      accountHolderName: profile.username,
-      bankName: profile.bankName ?? '',
-      accountNumber: masked,
+      id: bank.driverId?.toString() ?? '',
+      accountHolderName: bank.accountHolderName,
+      bankName: bank.bankName.isNotEmpty ? bank.bankName : fallbackLabel,
+      accountNumber: masked.isNotEmpty ? masked : fallbackLabel,
       fullAccountNumber: fullAcc,
-      ifscCode: profile.ifscCode ?? '',
-      isVerified: profile.verificationStatus?.toLowerCase() == 'approved',
+      ifscCode: bank.ifscCode.isNotEmpty ? bank.ifscCode : fallbackLabel,
+      isVerified: hasBankDetails,
       isPrimary: true,
     );
   }
@@ -135,41 +144,24 @@ class ApiProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<RatingSummary> getRatingSummary() async {
-    final reviews = await getReviews();
-    if (reviews.isEmpty) {
-      final profile = await _api.getDriverProfile();
-      return RatingSummary(
-        overallRating: profile.rating,
-        totalReviews: 0,
-        starCounts: const {5: 0, 4: 0, 3: 0, 2: 0, 1: 0},
-      );
-    }
+  Future<DriverRatingsResponse> getDriverRatingsData({dynamic driverId}) {
+    return _api.getDriverRatings(driverId: driverId);
+  }
 
-    final counts = <int, int>{5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
-    double totalScore = 0.0;
-    for (final r in reviews) {
-      final bucket = r.rating.round().clamp(1, 5);
-      counts[bucket] = (counts[bucket] ?? 0) + 1;
-      totalScore += r.rating;
-    }
-
+  @override
+  RatingSummary mapRatingSummary(DriverRatingsResponse response) {
     return RatingSummary(
-      overallRating: totalScore / reviews.length,
-      totalReviews: reviews.length,
-      starCounts: counts,
+      overallRating: response.overallRating,
+      totalReviews: response.totalReviews,
+      starCounts: response.ratingBreakdown,
     );
   }
 
   @override
-  Future<List<PartnerReview>> getReviews() async {
-    final rawList = await _api.getRatings();
-    return rawList.map((r) {
-      final rating = r['rating'] ?? r['score'];
-      final ratingVal = double.tryParse(rating?.toString() ?? '');
-      if (ratingVal == null) {
-        throw FormatException('Rating response is missing a valid score.');
-      }
+  List<PartnerReview> mapPartnerReviews(DriverRatingsResponse response) {
+    return response.reviews.map((r) {
+      final rating = r['rating'] ?? r['score'] ?? 0;
+      final ratingVal = double.tryParse(rating.toString()) ?? 0.0;
 
       final customerData = r['customer'];
       final customer = customerData is Map
@@ -184,20 +176,31 @@ class ApiProfileRepository implements ProfileRepository {
         _ => JobType.ride,
       };
       final date = DateTime.tryParse(
-        (r['created_at'] ?? r['date'])?.toString() ?? '',
-      );
-      if (date == null) {
-        throw FormatException('Rating response is missing a valid date.');
-      }
+            (r['created_at'] ?? r['date'])?.toString() ?? '',
+          ) ??
+          DateTime.now();
 
       return PartnerReview(
         id: r['id']?.toString() ?? '',
         customerName: customer,
         rating: ratingVal,
-        comment: (r['comment'] ?? r['review'] ?? r['feedback'] ?? '').toString(),
+        comment:
+            (r['comment'] ?? r['review'] ?? r['feedback'] ?? '').toString(),
         jobType: jobType,
         date: date,
       );
     }).toList();
+  }
+
+  @override
+  Future<RatingSummary> getRatingSummary({dynamic driverId}) async {
+    final response = await getDriverRatingsData(driverId: driverId);
+    return mapRatingSummary(response);
+  }
+
+  @override
+  Future<List<PartnerReview>> getReviews({dynamic driverId}) async {
+    final response = await getDriverRatingsData(driverId: driverId);
+    return mapPartnerReviews(response);
   }
 }

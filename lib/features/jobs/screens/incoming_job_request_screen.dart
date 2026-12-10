@@ -335,16 +335,23 @@ class _IncomingJobRequestScreenState
                             await ref
                                 .read(jobsNotifierProvider.notifier)
                                 .acceptJob(job.id, fallbackJob: job);
+                            final acceptRes = ref
+                                .read(jobsNotifierProvider)
+                                .lastAcceptResponse;
+                            final resolvedJob = acceptRes?.booking
+                                    ?.toJob(overrideStatus: JobStatus.accepted)
+                                    .copyWith(acceptedAt: DateTime.now()) ??
+                                acceptedJob;
                             if (context.mounted) {
                               context.pop();
-                              if (job.type == JobType.ride) {
-                                context.push('/ride/active', extra: acceptedJob);
-                              } else if (job.type == JobType.porter) {
-                                context.push('/porter', extra: acceptedJob);
+                              if (resolvedJob.type == JobType.ride) {
+                                context.push('/ride/active', extra: resolvedJob);
+                              } else if (resolvedJob.type == JobType.porter) {
+                                context.push('/porter', extra: resolvedJob);
                               } else {
                                 context.push(
                                   '/truck/details',
-                                  extra: acceptedJob.toTruckLoad(
+                                  extra: resolvedJob.toTruckLoad(
                                     overrideStatus: TruckLoadStatus.booked,
                                   ),
                                 );

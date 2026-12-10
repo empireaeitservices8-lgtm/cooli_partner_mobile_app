@@ -117,9 +117,23 @@ class UserPreferencesService {
   static Future<void> savePartnerDetails(
     Partner partner, {
     String? approvalStatus,
+    String? accessToken,
+    String? refreshToken,
+    int? userId,
+    bool? isAuthenticated,
+    String? redirectTo,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (accessToken != null && accessToken.isNotEmpty) {
+        await prefs.setString(keyAccessToken, accessToken);
+      }
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await prefs.setString(keyRefreshToken, refreshToken);
+      }
+      if (userId != null) {
+        await prefs.setInt(keyUserId, userId);
+      }
       await prefs.setString(keyUsername, partner.name);
       await prefs.setString(keyMobile, partner.phone);
       await prefs.setString(keyEmail, partner.email);
@@ -127,6 +141,12 @@ class UserPreferencesService {
       await prefs.setString(keyPartnerCity, partner.city);
       if (approvalStatus != null) {
         await prefs.setString(keyApprovalStatus, approvalStatus);
+      }
+      if (isAuthenticated != null) {
+        await prefs.setBool(keyIsAuthenticated, isAuthenticated);
+      }
+      if (redirectTo != null) {
+        await prefs.setString(keyRedirectTo, redirectTo);
       }
     } catch (_) {}
   }
@@ -204,6 +224,8 @@ class UserPreferencesService {
       await prefs.remove(keyPartnerCity);
       await prefs.remove(keyUserDataJson);
       await prefs.remove(keyLastVerifiedAt);
+      await prefs.remove('cooli_access_token');
+      await prefs.remove('cooli_refresh_token');
     } catch (_) {}
   }
 }

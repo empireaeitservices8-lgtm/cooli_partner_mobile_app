@@ -36,6 +36,7 @@ class JobsState {
     JobType? selectedFilter,
     bool clearFilter = false,
     AcceptBookingResponse? lastAcceptResponse,
+    bool clearLastAcceptResponse = false,
     bool? isLoading,
     String? error,
   }) {
@@ -47,7 +48,9 @@ class JobsState {
           clearIncoming ? null : (incomingRequest ?? this.incomingRequest),
       selectedFilter:
           clearFilter ? null : (selectedFilter ?? this.selectedFilter),
-      lastAcceptResponse: lastAcceptResponse ?? this.lastAcceptResponse,
+      lastAcceptResponse: clearLastAcceptResponse
+          ? null
+          : (lastAcceptResponse ?? this.lastAcceptResponse),
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -124,6 +127,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
   }
 
   Future<bool> acceptJob(String jobId, {Job? fallbackJob}) async {
+    state = state.copyWith(clearLastAcceptResponse: true);
     final targetJob = state.availableJobs
             .where((j) => j.id == jobId)
             .firstOrNull ??
@@ -148,11 +152,30 @@ class JobsNotifier extends StateNotifier<JobsState> {
       }
     }
 
-    final acceptRes =
-        await ref.read(jobRepositoryProvider).acceptJobWithResponse(jobId);
+    final acceptRes = await ref
+        .read(jobRepositoryProvider)
+        .acceptJobWithResponse(jobId, jobType: targetJob?.type);
     final success = acceptRes != null &&
         (acceptRes.isAccepted || acceptRes.bookingId != null);
     if (acceptRes != null) {
+      final resolvedBookingJob = acceptRes.booking?.toJob(
+        overrideStatus: JobStatus.accepted,
+      );
+      if (resolvedBookingJob != null) {
+        final enrichedJob = resolvedBookingJob.copyWith(
+          acceptedAt: DateTime.now(),
+        );
+        _locallyAccepted[jobId] = enrichedJob;
+        if (enrichedJob.type == JobType.porter) {
+          ref
+              .read(porterNotifierProvider.notifier)
+              .setPorterFromJob(enrichedJob, overrideState: PorterState.accepted);
+        } else if (enrichedJob.type == JobType.ride) {
+          ref
+              .read(rideNotifierProvider.notifier)
+              .setRideFromJob(enrichedJob, overrideState: RideState.accepted);
+        }
+      }
       state = state.copyWith(lastAcceptResponse: acceptRes);
     }
     dismissIncomingJob();

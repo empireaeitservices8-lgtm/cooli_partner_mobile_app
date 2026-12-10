@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
+import '../models/api/auth_api_models.dart';
 import 'app_providers.dart';
 import 'vehicle_provider.dart';
 import 'job_provider.dart';
@@ -150,13 +151,41 @@ final isOnlineProvider = Provider<bool>((ref) {
 
 // Backend-driven profile data providers
 final bankAccountProvider = FutureProvider<BankAccount>((ref) async {
-  return ref.watch(profileRepositoryProvider).getBankAccount();
+  final driverId = ref.read(partnerNotifierProvider).partner.id;
+  return ref.watch(profileRepositoryProvider).getBankAccount(driverId: driverId);
+});
+
+final driverRatingsProvider =
+    FutureProvider<DriverRatingsResponse>((ref) async {
+  final driverId = ref.read(partnerNotifierProvider).partner.id;
+  return ref
+      .watch(profileRepositoryProvider)
+      .getDriverRatingsData(driverId: driverId);
 });
 
 final ratingSummaryProvider = FutureProvider<RatingSummary>((ref) async {
-  return ref.watch(profileRepositoryProvider).getRatingSummary();
+  final res = await ref.watch(driverRatingsProvider.future);
+  return ref.read(profileRepositoryProvider).mapRatingSummary(res);
 });
 
-final partnerReviewsProvider = FutureProvider<List<PartnerReview>>((ref) async {
-  return ref.watch(profileRepositoryProvider).getReviews();
+final partnerReviewsProvider =
+    FutureProvider<List<PartnerReview>>((ref) async {
+  final res = await ref.watch(driverRatingsProvider.future);
+  return ref.read(profileRepositoryProvider).mapPartnerReviews(res);
+});
+
+final driverSafetySosProvider =
+    FutureProvider<DriverSafetySosResponse>((ref) async {
+  final driverId = ref.read(partnerNotifierProvider).partner.id;
+  return ref
+      .watch(driverApiRepositoryProvider)
+      .getDriverSafetySos(driverId: driverId);
+});
+
+final driverSupportProvider =
+    FutureProvider<DriverSupportResponse>((ref) async {
+  final driverId = ref.read(partnerNotifierProvider).partner.id;
+  return ref
+      .watch(driverApiRepositoryProvider)
+      .getDriverSupport(driverId: driverId);
 });

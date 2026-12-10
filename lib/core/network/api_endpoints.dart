@@ -16,6 +16,27 @@ class ApiEndpoints {
 
   // Driver Management
   static const String drivers = '/api/drivers/';
+  static String _driverQueryEndpoint(String path, {dynamic driverId}) {
+    final idStr = driverId?.toString().trim() ?? '';
+    if (idStr.isEmpty) return path;
+    return '$path?driver_id=${Uri.encodeQueryComponent(idStr)}';
+  }
+
+  static String driverProfile({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/driver/profile/', driverId: driverId);
+  static String driverDocuments({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/driver/documents/', driverId: driverId);
+  static String driverBankAccount({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/driver/bank-account/', driverId: driverId);
+  static String driverRatings({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/driver/ratings/', driverId: driverId);
+  static String driverSafetySos({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/driver/safety-sos/', driverId: driverId);
+  static String driverSupport({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/driver/support/', driverId: driverId);
+  static const String createDriverSupportTicket = '/api/driver/support/';
+  static const String driverPrivacyPolicy = '/api/driver/privacy-policy/';
+  static const String driverLogout = '/api/driver/logout/';
   static String driverById(dynamic id) => '/api/drivers/$id/';
   static const String updateLocation = '/api/drivers/update_location/';
   static const String toggleOnline = '/api/drivers/toggle_online/';
@@ -26,6 +47,7 @@ class ApiEndpoints {
   // Vehicle Management
   static const String vehicles = '/api/vehicles/';
   static const String rideVehicleTypes = '/api/ride/vehicle-types/';
+  static const String transportVehicleTypes = '/api/transport/vehicle-types/';
   static String vehicleById(dynamic id) => '/api/vehicles/$id/';
   static String updateVehicleStatus(dynamic id) =>
       '/api/vehicles/$id/update_status/';
@@ -35,6 +57,18 @@ class ApiEndpoints {
   static const String bookings = '/api/bookings/';
   static const String riderBookings = '/api/rider-bookings/';
   static const String parcelBookings = '/api/parcel-bookings/';
+  static String acceptParcelBooking(dynamic id) =>
+      '/api/parcel-bookings/$id/accept/';
+  static String parcelBookingWorkflow(dynamic id) =>
+      '/api/parcel-bookings/$id/workflow/';
+  static String updateParcelBookingStatus(dynamic id) =>
+      '/api/parcel-bookings/$id/update_status/';
+  static String parcelGoodsLoaded(dynamic id) =>
+      '/api/parcel-bookings/$id/goods-loaded/';
+  static String parcelInTransit(dynamic id) =>
+      '/api/parcel-bookings/$id/in-transit/';
+  static String verifyParcelReceiverPin(dynamic id) =>
+      '/api/parcel-bookings/$id/verify-receiver-pin/';
   static const String truckBookings = '/api/truck-bookings/';
   static String bookingById(dynamic id) => '/api/bookings/$id/';
   static const String driverAcceptRequest = '/api/driver/request/accept/';

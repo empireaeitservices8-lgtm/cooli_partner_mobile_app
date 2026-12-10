@@ -19,10 +19,24 @@ abstract class DriverApiRepository {
   Future<CheckApprovalStatusResponse> checkApprovalStatus();
   Future<dynamic> approveDriver(dynamic driverId);
   Future<dynamic> rejectDriver(dynamic driverId, {String? reason});
+  Future<DriverLogoutResponse?> driverLogout({dynamic driverId});
   Future<void> logout();
 
   // Driver Management
   Future<DriverProfileModel> getDriverProfile();
+  Future<DriverProfileModel> getDriverProfileDetails({dynamic driverId});
+  Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId});
+  Future<DriverBankAccountResponse> getDriverBankAccount({dynamic driverId});
+  Future<DriverRatingsResponse> getDriverRatings({dynamic driverId});
+  Future<DriverSafetySosResponse> getDriverSafetySos({dynamic driverId});
+  Future<DriverSupportResponse> getDriverSupport({dynamic driverId});
+  Future<CreateDriverSupportTicketResponse> createDriverSupportTicket({
+    required dynamic driverId,
+    required String category,
+    required String subject,
+    required String description,
+  });
+  Future<DriverPrivacyPolicyResponse> getDriverPrivacyPolicy();
   Future<DriverProfileModel> updateDriverProfile(
       dynamic id, Map<String, dynamic> data);
   Future<bool> updateLocation({required double lat, required double lng});
@@ -31,6 +45,7 @@ abstract class DriverApiRepository {
 
   // Vehicle Management
   Future<List<RideVehicleType>> getRideVehicleTypes();
+  Future<List<RideVehicleType>> getTransportVehicleTypes();
   Future<List<VehicleApiModel>> getVehicles();
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle);
   Future<VehicleApiModel> updateVehicle(dynamic id, Map<String, dynamic> data);
@@ -44,9 +59,25 @@ abstract class DriverApiRepository {
   Future<List<BookingApiModel>> getParcelBookings();
   Future<List<BookingApiModel>> getTruckBookings();
   Future<AcceptBookingResponse> acceptDriverRequest(dynamic bookingId);
+  Future<AcceptBookingResponse> acceptParcelBooking(dynamic bookingId);
+  Future<ParcelWorkflowResponse> getParcelBookingWorkflow(dynamic bookingId);
+  Future<ParcelWorkflowResponse> updateParcelBookingStatus(
+    dynamic bookingId,
+    String status,
+  );
+  Future<ParcelWorkflowResponse> markParcelGoodsLoaded(dynamic bookingId);
+  Future<ParcelWorkflowResponse> markParcelInTransit(dynamic bookingId);
+  Future<ParcelWorkflowResponse> verifyParcelReceiverPin(
+    dynamic bookingId,
+    String pin,
+  );
   Future<bool> acceptBooking(dynamic id);
   Future<bool> rejectBooking(dynamic id);
-  Future<BookingApiModel> updateBookingStatus(dynamic id, String status);
+  Future<BookingApiModel> updateBookingStatus(
+    dynamic id,
+    String status, {
+    bool forceConsoleLog = false,
+  });
   Future<BookingApiModel?> getBookingById(dynamic id);
   Future<VerifyBookingOtpResponse> verifyBookingOtp(
       dynamic bookingId, String otp);
@@ -67,14 +98,30 @@ abstract class DriverApiRepository {
 
   // Trips
   Future<List<TripApiModel>> getTrips();
-  Future<TripApiModel> updateTripStatus(dynamic id, Map<String, dynamic> data);
-  Future<TripApiModel> uploadPod(dynamic id, Map<String, dynamic> podData);
+  Future<TripApiModel> updateTripStatus(
+    dynamic id,
+    Map<String, dynamic> data, {
+    bool forceConsoleLog = false,
+  });
+  Future<TripApiModel> uploadPod(
+    dynamic id,
+    Map<String, dynamic> podData, {
+    bool forceConsoleLog = false,
+  });
 
   // Wallet & Earnings
   Future<WalletApiModel> getWallet();
   Future<bool> withdrawEarnings(double amount);
-  Future<EarningsSummaryModel> getEarningsSummary();
-  Future<List<Map<String, dynamic>>> getEarnings();
+  Future<EarningsSummaryModel> getEarningsSummary({
+    int? month,
+    int? year,
+    String? date,
+  });
+  Future<List<Map<String, dynamic>>> getEarnings({
+    int? month,
+    int? year,
+    String? date,
+  });
   Future<List<WalletTransactionModel>> getWalletTransactions();
 
   // Loads & Quotations
@@ -206,7 +253,14 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
           endpoint: ApiEndpoints.registerDriver,
         );
       }
-      return DriverProfileModel.fromJson(data);
+      final profile = DriverProfileModel.fromJson(data);
+      if (profile.accessToken != null && profile.accessToken!.isNotEmpty) {
+        await _client.setTokens(
+          accessToken: profile.accessToken!,
+          refreshToken: profile.refreshToken,
+        );
+      }
+      return profile;
     }
     return DriverProfileModel.fromJson(<String, dynamic>{});
   }
@@ -239,6 +293,40 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
+  Future<DriverLogoutResponse?> driverLogout({dynamic driverId}) async {
+    dynamic resolvedDriverId = driverId;
+    if (resolvedDriverId == null || resolvedDriverId.toString().trim().isEmpty) {
+      try {
+        final fallback = await getDriverProfile();
+        resolvedDriverId = fallback.id;
+      } catch (_) {}
+    }
+    final parsedDriverId =
+        int.tryParse(resolvedDriverId?.toString() ?? '') ?? resolvedDriverId;
+    DriverLogoutResponse? logoutRes;
+    try {
+      final response = await _client.post(
+        ApiEndpoints.driverLogout,
+        data: {
+          if (parsedDriverId != null &&
+              parsedDriverId.toString().trim().isNotEmpty)
+            'driver_id': parsedDriverId,
+        },
+      );
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        logoutRes = DriverLogoutResponse.fromJson(data);
+      } else if (data is Map) {
+        logoutRes = DriverLogoutResponse.fromJson(
+            Map<String, dynamic>.from(data));
+      }
+    } finally {
+      await _client.clearTokens();
+    }
+    return logoutRes;
+  }
+
+  @override
   Future<void> logout() async {
     await _client.clearTokens();
   }
@@ -251,9 +339,155 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     if (data is List && data.isNotEmpty) {
       return DriverProfileModel.fromJson(data.first);
     } else if (data is Map<String, dynamic>) {
-      return DriverProfileModel.fromJson(data);
+      final profile = DriverProfileModel.fromJson(data);
+      if (profile.accessToken != null && profile.accessToken!.isNotEmpty) {
+        await _client.setTokens(
+          accessToken: profile.accessToken!,
+          refreshToken: profile.refreshToken,
+        );
+      }
+      return profile;
     }
     throw Exception('Empty driver profile response');
+  }
+
+  Future<Map<String, dynamic>> _resolveAndFetchDriverMap(
+    String Function({dynamic driverId}) endpointBuilder, {
+    dynamic driverId,
+    required String errorMessage,
+  }) async {
+    dynamic resolvedDriverId = driverId;
+    if (resolvedDriverId == null || resolvedDriverId.toString().trim().isEmpty) {
+      try {
+        final fallback = await getDriverProfile();
+        resolvedDriverId = fallback.id;
+      } catch (_) {}
+    }
+    final response = await _client.get(
+      endpointBuilder(driverId: resolvedDriverId),
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    throw Exception(errorMessage);
+  }
+
+  @override
+  Future<DriverProfileModel> getDriverProfileDetails({dynamic driverId}) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.driverProfile,
+      driverId: driverId,
+      errorMessage: 'Empty driver profile details response',
+    );
+    return DriverProfileModel.fromJson(map);
+  }
+
+  @override
+  Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId}) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.driverDocuments,
+      driverId: driverId,
+      errorMessage: 'Empty driver documents response',
+    );
+    return DriverDocumentsResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverBankAccountResponse> getDriverBankAccount({
+    dynamic driverId,
+  }) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.driverBankAccount,
+      driverId: driverId,
+      errorMessage: 'Empty driver bank account response',
+    );
+    return DriverBankAccountResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverRatingsResponse> getDriverRatings({dynamic driverId}) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.driverRatings,
+      driverId: driverId,
+      errorMessage: 'Empty driver ratings response',
+    );
+    return DriverRatingsResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverSafetySosResponse> getDriverSafetySos({dynamic driverId}) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.driverSafetySos,
+      driverId: driverId,
+      errorMessage: 'Empty driver safety SOS response',
+    );
+    return DriverSafetySosResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverSupportResponse> getDriverSupport({dynamic driverId}) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.driverSupport,
+      driverId: driverId,
+      errorMessage: 'Empty driver support response',
+    );
+    return DriverSupportResponse.fromJson(map);
+  }
+
+  @override
+  Future<CreateDriverSupportTicketResponse> createDriverSupportTicket({
+    required dynamic driverId,
+    required String category,
+    required String subject,
+    required String description,
+  }) async {
+    dynamic resolvedDriverId = driverId;
+    if (resolvedDriverId == null || resolvedDriverId.toString().trim().isEmpty) {
+      try {
+        final fallback = await getDriverProfile();
+        resolvedDriverId = fallback.id;
+      } catch (_) {}
+    }
+    final parsedDriverId =
+        int.tryParse(resolvedDriverId?.toString() ?? '') ?? resolvedDriverId;
+    final response = await _client.post(
+      ApiEndpoints.createDriverSupportTicket,
+      data: {
+        'driver_id': parsedDriverId,
+        'category': category,
+        'subject': subject,
+        'description': description,
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return CreateDriverSupportTicketResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return CreateDriverSupportTicketResponse.fromJson(
+          Map<String, dynamic>.from(data));
+    }
+    return const CreateDriverSupportTicketResponse(
+      message: 'Support ticket created successfully',
+    );
+  }
+
+  @override
+  Future<DriverPrivacyPolicyResponse> getDriverPrivacyPolicy() async {
+    final response = await _client.get(ApiEndpoints.driverPrivacyPolicy);
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return DriverPrivacyPolicyResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return DriverPrivacyPolicyResponse.fromJson(
+          Map<String, dynamic>.from(data));
+    }
+    throw Exception('Empty privacy policy response');
   }
 
   @override
@@ -301,11 +535,10 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   // ──────────────────────── Vehicle Management ───────────────────────────
-  @override
-  Future<List<RideVehicleType>> getRideVehicleTypes() async {
+  Future<List<RideVehicleType>> _fetchVehicleTypes(String endpoint) async {
     try {
       final response = await _client.get(
-        ApiEndpoints.rideVehicleTypes,
+        endpoint,
         options: Options(
           extra: {'requiresAuth': false},
           validateStatus: (status) => status != null && status < 500,
@@ -322,6 +555,14 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     } catch (_) {}
     return [];
   }
+
+  @override
+  Future<List<RideVehicleType>> getRideVehicleTypes() =>
+      _fetchVehicleTypes(ApiEndpoints.rideVehicleTypes);
+
+  @override
+  Future<List<RideVehicleType>> getTransportVehicleTypes() =>
+      _fetchVehicleTypes(ApiEndpoints.transportVehicleTypes);
 
   @override
   Future<List<VehicleApiModel>> getVehicles() async {
@@ -462,14 +703,10 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     return [];
   }
 
-  @override
-  Future<AcceptBookingResponse> acceptDriverRequest(dynamic bookingId) async {
-    final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
-    final response = await _client.post(
-      ApiEndpoints.driverAcceptRequest,
-      data: {'booking_id': parsedId},
-    );
-    final data = response.data;
+  AcceptBookingResponse _parseAcceptBookingResponse(
+    dynamic data,
+    dynamic fallbackBookingId,
+  ) {
     if (data is Map<String, dynamic>) {
       return AcceptBookingResponse.fromJson(data);
     }
@@ -478,10 +715,102 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     }
     return AcceptBookingResponse(
       message: 'Booking accepted successfully',
-      bookingId: parsedId,
+      bookingId: fallbackBookingId,
       status: 'driver_assigned',
     );
   }
+
+  @override
+  Future<AcceptBookingResponse> acceptDriverRequest(dynamic bookingId) async {
+    final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
+    final response = await _client.post(
+      ApiEndpoints.driverAcceptRequest,
+      data: {'booking_id': parsedId},
+    );
+    return _parseAcceptBookingResponse(response.data, parsedId);
+  }
+
+  @override
+  Future<AcceptBookingResponse> acceptParcelBooking(dynamic bookingId) async {
+    final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
+    final response = await _client.post(
+      ApiEndpoints.acceptParcelBooking(parsedId),
+    );
+    return _parseAcceptBookingResponse(response.data, parsedId);
+  }
+
+  ParcelWorkflowResponse _parseParcelWorkflowResponse(
+    dynamic data,
+    dynamic fallbackBookingId,
+  ) {
+    if (data is Map<String, dynamic>) {
+      return ParcelWorkflowResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return ParcelWorkflowResponse.fromJson(Map<String, dynamic>.from(data));
+    }
+    return ParcelWorkflowResponse(
+      booking: BookingApiModel(
+        id: fallbackBookingId,
+        status: 'driver_assigned',
+        pickupLocation: '',
+        deliveryLocation: '',
+      ),
+    );
+  }
+
+  @override
+  Future<ParcelWorkflowResponse> getParcelBookingWorkflow(
+      dynamic bookingId) async {
+    final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
+    final response = await _client.get(
+      ApiEndpoints.parcelBookingWorkflow(parsedId),
+    );
+    return _parseParcelWorkflowResponse(response.data, parsedId);
+  }
+
+  Future<ParcelWorkflowResponse> _postParcelWorkflow(
+    dynamic bookingId,
+    String Function(dynamic id) endpointBuilder, {
+    Map<String, dynamic>? data,
+  }) async {
+    final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
+    final response = await _client.post(
+      endpointBuilder(parsedId),
+      data: data,
+    );
+    return _parseParcelWorkflowResponse(response.data, parsedId);
+  }
+
+  @override
+  Future<ParcelWorkflowResponse> updateParcelBookingStatus(
+    dynamic bookingId,
+    String status,
+  ) =>
+      _postParcelWorkflow(
+        bookingId,
+        ApiEndpoints.updateParcelBookingStatus,
+        data: {'status': status},
+      );
+
+  @override
+  Future<ParcelWorkflowResponse> markParcelGoodsLoaded(dynamic bookingId) =>
+      _postParcelWorkflow(bookingId, ApiEndpoints.parcelGoodsLoaded);
+
+  @override
+  Future<ParcelWorkflowResponse> markParcelInTransit(dynamic bookingId) =>
+      _postParcelWorkflow(bookingId, ApiEndpoints.parcelInTransit);
+
+  @override
+  Future<ParcelWorkflowResponse> verifyParcelReceiverPin(
+    dynamic bookingId,
+    String pin,
+  ) =>
+      _postParcelWorkflow(
+        bookingId,
+        ApiEndpoints.verifyParcelReceiverPin,
+        data: {'pin': pin.trim()},
+      );
 
   @override
   Future<bool> acceptBooking(dynamic id) async {
@@ -496,10 +825,17 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<BookingApiModel> updateBookingStatus(dynamic id, String status) async {
+  Future<BookingApiModel> updateBookingStatus(
+    dynamic id,
+    String status, {
+    bool forceConsoleLog = false,
+  }) async {
     final response = await _client.post(
       ApiEndpoints.updateBookingStatus(id),
       data: {'status': status},
+      options: forceConsoleLog
+          ? Options(extra: const {'forceConsoleLog': true})
+          : null,
     );
     final data = response.data;
     if (data is Map<String, dynamic>) {
@@ -689,20 +1025,32 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
 
   @override
   Future<TripApiModel> updateTripStatus(
-      dynamic id, Map<String, dynamic> data) async {
+    dynamic id,
+    Map<String, dynamic> data, {
+    bool forceConsoleLog = false,
+  }) async {
     final response = await _client.post(
       ApiEndpoints.updateTripStatus(id),
       data: data,
+      options: forceConsoleLog
+          ? Options(extra: const {'forceConsoleLog': true})
+          : null,
     );
     return TripApiModel.fromJson(response.data);
   }
 
   @override
   Future<TripApiModel> uploadPod(
-      dynamic id, Map<String, dynamic> podData) async {
+    dynamic id,
+    Map<String, dynamic> podData, {
+    bool forceConsoleLog = false,
+  }) async {
     final response = await _client.post(
       ApiEndpoints.uploadPod(id),
       data: podData,
+      options: forceConsoleLog
+          ? Options(extra: const {'forceConsoleLog': true})
+          : null,
     );
     return TripApiModel.fromJson(response.data);
   }
@@ -728,8 +1076,20 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<EarningsSummaryModel> getEarningsSummary() async {
-    final response = await _client.get(ApiEndpoints.earningsSummary);
+  Future<EarningsSummaryModel> getEarningsSummary({
+    int? month,
+    int? year,
+    String? date,
+  }) async {
+    final query = <String, dynamic>{
+      if (month != null) 'month': month,
+      if (year != null) 'year': year,
+      if (date != null && date.isNotEmpty) 'date': date,
+    };
+    final response = await _client.get(
+      ApiEndpoints.earningsSummary,
+      queryParameters: query.isEmpty ? null : query,
+    );
     return EarningsSummaryModel.fromJson(
       response.data is Map<String, dynamic>
           ? response.data
@@ -738,19 +1098,34 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getEarnings() async {
-    final response = await _client.get(ApiEndpoints.earnings);
+  Future<List<Map<String, dynamic>>> getEarnings({
+    int? month,
+    int? year,
+    String? date,
+  }) async {
+    final query = <String, dynamic>{
+      if (month != null) 'month': month,
+      if (year != null) 'year': year,
+      if (date != null && date.isNotEmpty) 'date': date,
+    };
+    final response = await _client.get(
+      ApiEndpoints.earnings,
+      queryParameters: query.isEmpty ? null : query,
+    );
     final data = response.data;
     if (data is List) {
       return data
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-    } else if (data is Map<String, dynamic> && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+    } else if (data is Map<String, dynamic>) {
+      final listData = data['results'] ?? data['data'] ?? data['earnings'];
+      if (listData is List) {
+        return listData
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
     }
     return [];
   }

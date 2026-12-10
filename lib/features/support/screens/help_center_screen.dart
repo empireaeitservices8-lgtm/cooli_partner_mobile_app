@@ -1,22 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
+import '../../../models/models.dart';
+import '../../../providers/providers.dart';
 
-class HelpCenterScreen extends StatefulWidget {
+class HelpCenterScreen extends ConsumerStatefulWidget {
   const HelpCenterScreen({super.key});
 
   @override
-  State<HelpCenterScreen> createState() => _HelpCenterScreenState();
+  ConsumerState<HelpCenterScreen> createState() => _HelpCenterScreenState();
 }
 
-class _HelpCenterScreenState extends State<HelpCenterScreen> {
+class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
   final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  bool _isCreatingTicket = false;
 
   final List<Map<String, dynamic>> _faqs = [
     {
@@ -43,8 +49,81 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     super.dispose();
   }
 
+  Future<void> _onCreateSupportTicket() async {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (partner.role != PartnerRole.porter) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ticket created: TCK-99120. Operations desk notified.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isCreatingTicket = true);
+    try {
+      final res = await ref
+          .read(driverApiRepositoryProvider)
+          .createDriverSupportTicket(
+            driverId: partner.id,
+            category: 'payment_issue',
+            subject: 'Settlement delay for Goods #50',
+            description: 'Please check settlement status for completed trip.',
+          );
+      ref.invalidate(driverSupportProvider);
+      if (!mounted) return;
+      final successMsg = res.message.isNotEmpty
+          ? res.message
+          : 'Support ticket created successfully';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res.ticketId != null ? '$successMsg (#${res.ticketId})' : successMsg,
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not create support ticket. Please try again.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isCreatingTicket = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isPorter =
+        ref.watch(partnerNotifierProvider).partner.role == PartnerRole.porter;
+    final supportAsync = ref.watch(driverSupportProvider);
+    final supportData = supportAsync.valueOrNull;
+    final helpline = (supportData?.supportHelpline.isNotEmpty == true)
+        ? supportData!.supportHelpline
+        : '+9118001234567';
+    final supportEmail = (supportData?.supportEmail.isNotEmpty == true)
+        ? supportData!.supportEmail
+        : 'Instant reply';
+    final apiFaqs = supportData?.faqs
+            .map((f) => {'q': f.question, 'a': f.answer})
+            .toList() ??
+        const <Map<String, String>>[];
+    final sourceFaqs = apiFaqs.isNotEmpty ? apiFaqs : _faqs;
+    final filteredFaqs = _searchQuery.isEmpty
+        ? sourceFaqs
+        : sourceFaqs
+            .where((f) =>
+                f['q'].toString().toLowerCase().contains(_searchQuery) ||
+                f['a'].toString().toLowerCase().contains(_searchQuery))
+            .toList();
+
     return AppScaffold(
       header: BackHeader(
         title: 'Partner Help Center',
@@ -55,12 +134,16 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Search Input
-            SearchField(
-              controller: _searchController,
-              hintText: 'Search queries, tickets or FAQs...',
-            ),
-            const SizedBox(height: 20),
+            if (!isPorter) ...[
+              // Search Input
+              SearchField(
+                controller: _searchController,
+                hintText: 'Search queries, tickets or FAQs...',
+                onChanged: (val) =>
+                    setState(() => _searchQuery = val.trim().toLowerCase()),
+              ),
+              const SizedBox(height: 20),
+            ],
 
             // Emergency / Quick Contact Cards
             Row(
@@ -69,9 +152,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                   child: CooliCard(
                     padding: const EdgeInsets.all(16),
                     onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Dialing COOLI Partner Desk: 1800 200 4567')),
-                      );
+                      PhoneDialer.callPassenger(context, helpline);
                     },
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,62 +167,66 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                         ),
                         const SizedBox(height: 10),
                         Text('Call Support', style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w800)),
-                        Text('Toll-Free 24/7', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                        Text(helpline, style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CooliCard(
-                    padding: const EdgeInsets.all(16),
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Starting live partner agent chat...')),
-                      );
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.infoLight,
-                            shape: BoxShape.circle,
+                if (!isPorter) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: CooliCard(
+                      padding: const EdgeInsets.all(16),
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Support email: $supportEmail')),
+                        );
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.infoLight,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.chat_rounded, color: AppColors.primaryBlue, size: 20),
                           ),
-                          child: const Icon(Icons.chat_rounded, color: AppColors.primaryBlue, size: 20),
-                        ),
-                        const SizedBox(height: 10),
-                        Text('Live Agent Chat', style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w800)),
-                        Text('Instant reply', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
-                      ],
+                          const SizedBox(height: 10),
+                          Text('Live Agent Chat', style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w800)),
+                          Text(supportEmail, style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
             const SizedBox(height: 24),
 
-            // Help Topics Category Matrix
-            Text(
-              'Browse by Category',
-              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 17),
-            ),
-            const SizedBox(height: 12),
+            if (!isPorter) ...[
+              // Help Topics Category Matrix
+              Text(
+                'Browse by Category',
+                style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 17),
+              ),
+              const SizedBox(height: 12),
 
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                _buildCategoryPill('Account & Login', Icons.person_outline_rounded),
-                _buildCategoryPill('Trips & Rides', Icons.local_taxi_rounded),
-                _buildCategoryPill('Porter Deliveries', Icons.inventory_2_rounded),
-                _buildCategoryPill('Truck Bidding', Icons.local_shipping_rounded),
-                _buildCategoryPill('Payments & UPI', Icons.account_balance_wallet_rounded),
-                _buildCategoryPill('Documents & Permits', Icons.description_outlined),
-              ],
-            ),
-            const SizedBox(height: 28),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _buildCategoryPill('Account & Login', Icons.person_outline_rounded),
+                  _buildCategoryPill('Trips & Rides', Icons.local_taxi_rounded),
+                  _buildCategoryPill('Porter Deliveries', Icons.inventory_2_rounded),
+                  _buildCategoryPill('Truck Bidding', Icons.local_shipping_rounded),
+                  _buildCategoryPill('Payments & UPI', Icons.account_balance_wallet_rounded),
+                  _buildCategoryPill('Documents & Permits', Icons.description_outlined),
+                ],
+              ),
+              const SizedBox(height: 28),
+            ],
 
             // Frequently Asked Questions
             Text(
@@ -153,10 +238,10 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: _faqs.length,
+              itemCount: filteredFaqs.length,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final faq = _faqs[index];
+                final faq = filteredFaqs[index];
                 return CooliCard(
                   padding: const EdgeInsets.all(14),
                   child: ExpansionTile(
@@ -179,42 +264,39 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                 );
               },
             ),
-            const SizedBox(height: 28),
+            if (!isPorter) ...[
+              const SizedBox(height: 28),
 
-            // Submit Ticket Action
-            CooliCard(
-              backgroundColor: const Color(0xFFEFF6FF),
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                children: [
-                  Text(
-                    'Need specialized help from operations?',
-                    style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Raise a support ticket and our operations manager will call back within 15 minutes.',
-                    style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  CooliPrimaryButton(
-                    label: 'CREATE SUPPORT TICKET',
-                    icon: Icons.confirmation_number_outlined,
-                    height: 48,
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Ticket created: TCK-99120. Operations desk notified.'),
-                          backgroundColor: AppColors.success,
-                        ),
-                      );
-                    },
-                  ),
-                ],
+              // Submit Ticket Action
+              CooliCard(
+                backgroundColor: const Color(0xFFEFF6FF),
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  children: [
+                    Text(
+                      'Need specialized help from operations?',
+                      style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Raise a support ticket and our operations manager will call back within 15 minutes.',
+                      style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    CooliPrimaryButton(
+                      label: 'CREATE SUPPORT TICKET',
+                      icon: Icons.confirmation_number_outlined,
+                      height: 48,
+                      isLoading: _isCreatingTicket,
+                      onPressed:
+                          _isCreatingTicket ? null : _onCreateSupportTicket,
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

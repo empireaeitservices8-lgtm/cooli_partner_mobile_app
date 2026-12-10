@@ -52,6 +52,7 @@ class _PartnerRegistrationScreenState
   // Step 4: Vehicle
   String _vehicleType = '';
   List<RideVehicleType> _rideVehicleTypes = [];
+  PartnerRole? _loadedVehicleTypesRole;
   bool _isLoadingVehicleTypes = false;
   bool _hasLoadedVehicleTypes = false;
   String? _vehicleTypesError;
@@ -102,16 +103,24 @@ class _PartnerRegistrationScreenState
   }
 
   Future<void> _loadRideVehicleTypes({bool force = false}) async {
-    if (_hasLoadedVehicleTypes && !force) return;
+    final targetRole = _selectedRole;
+    if (_hasLoadedVehicleTypes &&
+        _loadedVehicleTypesRole == targetRole &&
+        !force) {
+      return;
+    }
     setState(() => _isLoadingVehicleTypes = true);
     try {
-      final types =
-          await ref.read(driverApiRepositoryProvider).getRideVehicleTypes();
-      if (mounted) {
+      final repo = ref.read(driverApiRepositoryProvider);
+      final types = targetRole == PartnerRole.porter
+          ? await repo.getTransportVehicleTypes()
+          : await repo.getRideVehicleTypes();
+      if (mounted && _selectedRole == targetRole) {
         final activeTypes =
             types.where((type) => type.isActive).toList(growable: false);
         setState(() {
           _rideVehicleTypes = activeTypes;
+          _loadedVehicleTypesRole = targetRole;
           _hasLoadedVehicleTypes = true;
           _vehicleTypesError = activeTypes.isEmpty
               ? 'The backend did not return any active vehicle types.'
@@ -129,9 +138,10 @@ class _PartnerRegistrationScreenState
         });
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && _selectedRole == targetRole) {
         setState(() {
           _rideVehicleTypes = [];
+          _loadedVehicleTypesRole = targetRole;
           _hasLoadedVehicleTypes = true;
           _vehicleTypesError = error.toString();
         });
@@ -859,6 +869,12 @@ class _PartnerRegistrationScreenState
           return GestureDetector(
             onTap: () {
               setState(() {
+                if (_selectedRole != role) {
+                  _rideVehicleTypes = [];
+                  _loadedVehicleTypesRole = null;
+                  _hasLoadedVehicleTypes = false;
+                  _vehicleTypesError = null;
+                }
                 _selectedRole = role;
                 switch (role) {
                   case PartnerRole.rider:
@@ -1225,6 +1241,28 @@ class _PartnerRegistrationScreenState
     );
   }
 
+  IconData _iconForVehicleCategory(String label, {String iconHint = ''}) {
+    final lower = '$label $iconHint'.toLowerCase();
+    if (lower.contains('bike')) {
+      return Icons.two_wheeler_rounded;
+    } else if (lower.contains('auto')) {
+      return Icons.electric_rickshaw_rounded;
+    } else if (lower.contains('bmw')) {
+      return Icons.auto_awesome_rounded;
+    } else if (lower.contains('premium')) {
+      return Icons.car_rental_rounded;
+    } else if (lower.contains('mini truck') ||
+        lower.contains('ace') ||
+        lower.contains('small')) {
+      return Icons.airport_shuttle_rounded;
+    } else if (lower.contains('truck') ||
+        lower.contains('container') ||
+        lower.contains('trailer')) {
+      return Icons.local_shipping_rounded;
+    }
+    return Icons.directions_car_rounded;
+  }
+
   void _onSelectVehicleType(RideVehicleType type) {
     setState(() {
       _vehicleType = type.name;
@@ -1243,11 +1281,13 @@ class _PartnerRegistrationScreenState
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            if (!triggeredFetch &&
-                !_hasLoadedVehicleTypes &&
-                !_isLoadingVehicleTypes) {
+            final shouldFetch = _selectedRole == PartnerRole.porter ||
+                !_hasLoadedVehicleTypes ||
+                _loadedVehicleTypesRole != _selectedRole;
+            if (!triggeredFetch && shouldFetch && !_isLoadingVehicleTypes) {
               triggeredFetch = true;
-              _loadRideVehicleTypes().then((_) {
+              _loadRideVehicleTypes(force: _selectedRole == PartnerRole.porter)
+                  .then((_) {
                 if (ctx.mounted) setModalState(() {});
               });
             }
@@ -1303,19 +1343,10 @@ class _PartnerRegistrationScreenState
                     final isSelected = _vehicleType.trim().toLowerCase() ==
                         type.name.trim().toLowerCase();
 
-                    IconData iconData;
-                    final lower = type.name.toLowerCase();
-                    if (lower.contains('bike')) {
-                      iconData = Icons.two_wheeler_rounded;
-                    } else if (lower.contains('auto')) {
-                      iconData = Icons.electric_rickshaw_rounded;
-                    } else if (lower.contains('bmw')) {
-                      iconData = Icons.auto_awesome_rounded;
-                    } else if (lower.contains('premium')) {
-                      iconData = Icons.car_rental_rounded;
-                    } else {
-                      iconData = Icons.directions_car_rounded;
-                    }
+                    final iconData = _iconForVehicleCategory(
+                      type.name,
+                      iconHint: type.icon,
+                    );
 
                     return Container(
                       margin: const EdgeInsets.only(bottom: 10),
@@ -1379,7 +1410,14 @@ class _PartnerRegistrationScreenState
                       ),
                     );
                   }),
-                  if (_rideVehicleTypes.isEmpty)
+                  if (_isLoadingVehicleTypes && _rideVehicleTypes.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    )
+                  else if (_rideVehicleTypes.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
@@ -1403,9 +1441,15 @@ class _PartnerRegistrationScreenState
     final isFleetOwner = _selectedRole == PartnerRole.fleetOwner;
 
     // Load vehicle types when viewing the vehicle category step if not loaded yet (for non-truck roles)
-    if (!isTruckOnly && !_hasLoadedVehicleTypes && !_isLoadingVehicleTypes) {
+    if (!isTruckOnly &&
+        (!_hasLoadedVehicleTypes ||
+            _loadedVehicleTypesRole != _selectedRole) &&
+        !_isLoadingVehicleTypes) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_hasLoadedVehicleTypes && !_isLoadingVehicleTypes) {
+        if (mounted &&
+            (!_hasLoadedVehicleTypes ||
+                _loadedVehicleTypesRole != _selectedRole) &&
+            !_isLoadingVehicleTypes) {
           _loadRideVehicleTypes();
         }
       });
@@ -1431,23 +1475,12 @@ class _PartnerRegistrationScreenState
             orElse: () => null)
         : null;
 
-    IconData displayIcon = isTruckOnly
+    final IconData displayIcon = isTruckOnly
         ? Icons.local_shipping_rounded
-        : Icons.directions_car_rounded;
-    final lower = _vehicleType.toLowerCase();
-    if (!isTruckOnly) {
-      if (lower.contains('bike')) {
-        displayIcon = Icons.two_wheeler_rounded;
-      } else if (lower.contains('auto')) {
-        displayIcon = Icons.electric_rickshaw_rounded;
-      } else if (lower.contains('bmw')) {
-        displayIcon = Icons.auto_awesome_rounded;
-      } else if (lower.contains('premium')) {
-        displayIcon = Icons.car_rental_rounded;
-      } else if (lower.contains('mini truck') || lower.contains('ace')) {
-        displayIcon = Icons.airport_shuttle_rounded;
-      }
-    }
+        : _iconForVehicleCategory(
+            _vehicleType,
+            iconHint: matchedType?.icon ?? '',
+          );
 
     const truckTypesList = [
       'Heavy Multi-Axle Truck (16T - 28T)',
@@ -1961,9 +1994,17 @@ class _PartnerRegistrationScreenState
                   .read(authNotifierProvider.notifier)
                   .completeVerification(p.phone);
               if (verified != null && mounted) {
+                final effectiveVerified = _selectedRole == PartnerRole.porter
+                    ? verified.copyWith(isOnline: false)
+                    : verified;
+                if (_selectedRole == PartnerRole.porter) {
+                  ref
+                      .read(partnerNotifierProvider.notifier)
+                      .resetToOfflineDefault();
+                }
                 await ref
                     .read(partnerNotifierProvider.notifier)
-                    .switchPartner(verified);
+                    .switchPartner(effectiveVerified);
                 ref
                     .read(jobsNotifierProvider.notifier)
                     .setFilter(_selectedRole.associatedJobType);
@@ -2065,7 +2106,9 @@ class _PartnerRegistrationScreenState
       setState(() {
         _currentStep++;
       });
-      if (_currentStep == 3 && !_hasLoadedVehicleTypes) {
+      if (_currentStep == 3 &&
+          (!_hasLoadedVehicleTypes ||
+              _loadedVehicleTypesRole != _selectedRole)) {
         _loadRideVehicleTypes();
       }
       return;
@@ -2111,7 +2154,12 @@ class _PartnerRegistrationScreenState
       );
       return;
     }
-    final activePartner = registeredPartner;
+    final activePartner = _selectedRole == PartnerRole.porter
+        ? registeredPartner.copyWith(isOnline: false)
+        : registeredPartner;
+    if (_selectedRole == PartnerRole.porter) {
+      ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
+    }
     await ref
         .read(partnerNotifierProvider.notifier)
         .switchPartner(activePartner);

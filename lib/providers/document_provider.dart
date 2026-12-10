@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
+import 'partner_provider.dart';
 
 class DocumentState {
   final List<PartnerDocument> documents;
@@ -33,11 +34,13 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
     loadDocuments();
   }
 
-  Future<void> loadDocuments() async {
+  Future<void> loadDocuments({dynamic driverId}) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
+      final resolvedDriverId =
+          driverId ?? ref.read(partnerNotifierProvider).partner.id;
       final repo = ref.read(documentRepositoryProvider);
-      final docs = await repo.getDocuments();
+      final docs = await repo.getDocuments(driverId: resolvedDriverId);
       state = state.copyWith(documents: docs, isLoading: false);
     } catch (e) {
       state = state.copyWith(isLoading: false, error: 'Could not load documents.');

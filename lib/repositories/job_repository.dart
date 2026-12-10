@@ -7,7 +7,10 @@ abstract class JobRepository {
   Future<List<Job>> getAcceptedJobs();
   Future<List<Job>> getJobHistory({JobType? filterType});
   Future<Job?> getJobById(String id);
-  Future<AcceptBookingResponse?> acceptJobWithResponse(String jobId);
+  Future<AcceptBookingResponse?> acceptJobWithResponse(
+    String jobId, {
+    JobType? jobType,
+  });
   Future<bool> acceptJob(String jobId);
   Future<bool> declineJob(String jobId);
 }
@@ -204,11 +207,17 @@ class ApiJobRepository implements JobRepository {
   }
 
   @override
-  Future<AcceptBookingResponse?> acceptJobWithResponse(String jobId) async {
+  Future<AcceptBookingResponse?> acceptJobWithResponse(
+    String jobId, {
+    JobType? jobType,
+  }) async {
     final cleanId = jobId.replaceAll(RegExp(r'^[^\d]+'), '');
     final numId = int.tryParse(cleanId);
     if (numId != null) {
       try {
+        if (jobType == JobType.porter) {
+          return await _api.acceptParcelBooking(numId);
+        }
         return await _api.acceptDriverRequest(numId);
       } catch (_) {}
     }

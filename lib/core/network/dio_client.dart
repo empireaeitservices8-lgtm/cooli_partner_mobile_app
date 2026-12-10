@@ -41,6 +41,7 @@ class DioClient {
         onRequest: (options, handler) {
           // Check if this endpoint should NOT pass Bearer token
           final isPublic = options.path == ApiEndpoints.rideVehicleTypes ||
+              options.path == ApiEndpoints.transportVehicleTypes ||
               options.path == ApiEndpoints.sendOtp ||
               options.path == ApiEndpoints.verifyOtp ||
               options.path == ApiEndpoints.refreshToken ||
@@ -94,6 +95,22 @@ class DioClient {
       _accessToken = prefs.getString(_prefAccessToken);
       _refreshToken = prefs.getString(_prefRefreshToken);
     } catch (_) {}
+  }
+
+  Future<String?> getStoredAccessToken() async {
+    if (_accessToken != null && _accessToken!.isNotEmpty) {
+      return _accessToken;
+    }
+    await _loadTokensFromStorage();
+    return _accessToken;
+  }
+
+  Future<String?> getStoredRefreshToken() async {
+    if (_refreshToken != null && _refreshToken!.isNotEmpty) {
+      return _refreshToken;
+    }
+    await _loadTokensFromStorage();
+    return _refreshToken;
   }
 
   Future<void> setTokens({required String accessToken, String? refreshToken}) async {

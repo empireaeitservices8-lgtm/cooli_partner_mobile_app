@@ -407,9 +407,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                                           backgroundColor: AppColors.success,
                                         ),
                                       );
+                                      final resolvedJob = acceptRes?.booking
+                                              ?.toJob(
+                                                  overrideStatus:
+                                                      JobStatus.accepted)
+                                              .copyWith(
+                                                  acceptedAt: DateTime.now()) ??
+                                          acceptedJob;
                                       _openJobInsidePage(
                                         context,
-                                        acceptedJob,
+                                        resolvedJob,
                                         isAccepted: true,
                                       );
                                     }

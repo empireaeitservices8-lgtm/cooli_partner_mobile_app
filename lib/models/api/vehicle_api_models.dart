@@ -207,6 +207,7 @@ class VehicleApiModel {
 class RideVehicleType {
   final int id;
   final int service;
+  final String serviceName;
   final String name;
   final String description;
   final String icon;
@@ -215,6 +216,7 @@ class RideVehicleType {
   const RideVehicleType({
     required this.id,
     required this.service,
+    this.serviceName = '',
     required this.name,
     required this.description,
     required this.icon,
@@ -229,6 +231,7 @@ class RideVehicleType {
       service: json['service'] is int
           ? json['service']
           : int.tryParse(json['service']?.toString() ?? '0') ?? 0,
+      serviceName: json['service_name']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       icon: json['icon']?.toString() ?? '',
@@ -239,6 +242,7 @@ class RideVehicleType {
   Map<String, dynamic> toJson() => {
         'id': id,
         'service': service,
+        'service_name': serviceName,
         'name': name,
         'description': description,
         'icon': icon,

@@ -12,7 +12,6 @@ import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/timeline_widget.dart';
 import '../../../core/widgets/partner_map.dart';
-import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
@@ -27,8 +26,6 @@ class PorterDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
-  final TextEditingController _pinController = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -46,73 +43,49 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _pinController.dispose();
-    super.dispose();
-  }
-
-  void _showPinDialog(PorterJob job) {
-    showDialog(
+  Future<void> _completeAndShowAlert(PorterJob job) async {
+    await ref.read(porterNotifierProvider.notifier).completeDelivery();
+    if (!mounted) return;
+    final updatedJob = ref.read(porterNotifierProvider).job ?? job;
+    await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      barrierDismissible: false,
+      builder: (dialogCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Receiver Delivery PIN',
-          style:
-              AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              'Ask receiver ${job.receiverName} for the 4-digit package drop confirmation PIN.',
-              style: AppTextStyles.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            CooliTextField(
-              controller: _pinController,
-              hintText: 'e.g. 7392',
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Security Drop PIN: 7392',
-              style: AppTextStyles.captionBold
-                  .copyWith(color: AppColors.primaryBlue),
+            const Icon(Icons.check_circle_rounded,
+                color: AppColors.success, size: 28),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Delivery Completed',
+                style: AppTextStyles.titleMedium
+                    .copyWith(fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),
+        content: Text(
+          'Delivery completed! ₹${updatedJob.netEarnings.toStringAsFixed(0)} credited to your account.',
+          style: AppTextStyles.bodyMedium,
+        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('CANCEL'),
-          ),
           ElevatedButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              final success = await ref
-                  .read(porterNotifierProvider.notifier)
-                  .verifyDropPin(_pinController.text.trim());
-              if (success && mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                        'Delivery confirmed! ₹${job.netEarnings.toStringAsFixed(0)} credited to your account.'),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
-              }
-            },
+            onPressed: () => Navigator.of(dialogCtx).pop(),
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
-            child: const Text('VERIFY DROP',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'OK',
+              style:
+                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
     );
+    if (mounted) {
+      context.go('/home');
+    }
   }
 
   @override
@@ -138,7 +111,7 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
         actionLabel = 'NAVIGATE TO PICKUP';
         onAction = () {
           ref.read(locationNotifierProvider.notifier).refreshLocation();
-          ref.read(porterNotifierProvider.notifier).advanceToNextState();
+          ref.read(porterNotifierProvider.notifier).navigateToPickup();
         };
         break;
       case PorterState.goingToPickup:
@@ -162,8 +135,8 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
             ref.read(porterNotifierProvider.notifier).advanceToNextState();
         break;
       case PorterState.arrivedAtDrop:
-        actionLabel = 'VERIFY RECEIVER PIN & COMPLETE';
-        onAction = () => _showPinDialog(job);
+        actionLabel = 'COMPLETE';
+        onAction = () => _completeAndShowAlert(job);
         break;
       case PorterState.goodsDelivered:
       case PorterState.completed:
@@ -322,6 +295,8 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                   : null,
               distanceKm: job.distanceKm,
               etaMinutes: job.estimatedMinutes,
+              routeFromPickupToDestination:
+                  job.state.index >= PorterState.deliveryStarted.index,
               showDriverBlueCircle:
                   job.state.index >= PorterState.goingToPickup.index &&
                       job.state != PorterState.cancelled,

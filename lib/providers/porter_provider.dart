@@ -69,6 +69,24 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     );
   }
 
+  Future<void> _applyJobUpdate(
+    Future<PorterJob> Function() updater,
+  ) async {
+    final current = state.job;
+    if (current == null) return;
+
+    state = state.copyWith(isLoading: true);
+    ref.read(porterRepositoryProvider).setActivePorterJob(current);
+    final updated = await updater();
+    state = state.copyWith(job: updated, isLoading: false);
+  }
+
+  Future<void> navigateToPickup() {
+    return _applyJobUpdate(
+      () => ref.read(porterRepositoryProvider).startNavigationToPickup(),
+    );
+  }
+
   Future<void> advanceToNextState() async {
     final current = state.job;
     if (current == null) return;
@@ -104,11 +122,23 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
         return;
     }
 
-    state = state.copyWith(isLoading: true);
-    ref.read(porterRepositoryProvider).setActivePorterJob(current);
-    final updated =
-        await ref.read(porterRepositoryProvider).updatePorterState(next);
-    state = state.copyWith(job: updated, isLoading: false);
+    await _applyJobUpdate(
+      () => ref.read(porterRepositoryProvider).updatePorterState(next),
+    );
+  }
+
+  Future<void> completeDelivery() async {
+    await _applyJobUpdate(
+      () => ref
+          .read(porterRepositoryProvider)
+          .updatePorterState(PorterState.completed),
+    );
+    final completedJob = state.job;
+    if (completedJob != null) {
+      ref
+          .read(jobsNotifierProvider.notifier)
+          .clearLocallyAccepted(completedJob.id);
+    }
   }
 
   Future<bool> verifyDropPin(String pin) async {
@@ -118,10 +148,13 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     }
     final success = await ref.read(porterRepositoryProvider).verifyDropPin(pin);
     if (success) {
-      final updated = await ref
-          .read(porterRepositoryProvider)
-          .updatePorterState(PorterState.completed);
-      state = state.copyWith(job: updated, isLoading: false);
+      final updated =
+          await ref.read(porterRepositoryProvider).getActivePorterJob();
+      final completedJob = updated ?? state.job;
+      if (completedJob != null) {
+        ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(completedJob.id);
+      }
+      state = state.copyWith(job: completedJob, isLoading: false);
       return true;
     } else {
       state = state.copyWith(

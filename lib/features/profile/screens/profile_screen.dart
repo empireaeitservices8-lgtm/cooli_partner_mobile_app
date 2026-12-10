@@ -7,6 +7,7 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/dialogs_and_sheets.dart';
+import '../../../core/widgets/info_rows.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
@@ -26,11 +27,217 @@ class ProfileScreen extends ConsumerWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      await ref.read(authNotifierProvider.notifier).logout();
+      final logoutMsg = await ref.read(authNotifierProvider.notifier).logout();
       if (context.mounted) {
+        if (logoutMsg != null && logoutMsg.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(logoutMsg),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        }
         context.go('/login');
       }
     }
+  }
+
+  Future<T?> _fetchWithLoading<T>(
+    BuildContext context,
+    Future<T> Function() loader, {
+    required String errorMessage,
+  }) async {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: AppColors.primaryBlue),
+      ),
+    );
+
+    T? result;
+    try {
+      result = await loader();
+    } catch (_) {
+      result = null;
+    }
+
+    if (context.mounted && Navigator.of(context, rootNavigator: true).canPop()) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (!context.mounted) return null;
+
+    if (result == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errorMessage),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return null;
+    }
+    return result;
+  }
+
+  Future<void> _showPorterPersonalInformation(
+    BuildContext context,
+    WidgetRef ref,
+    Partner partner,
+  ) async {
+    final profile = await _fetchWithLoading(
+      context,
+      () => ref
+          .read(driverApiRepositoryProvider)
+          .getDriverProfileDetails(driverId: partner.id),
+      errorMessage: 'Could not load personal information.',
+    );
+    if (profile == null || !context.mounted) return;
+
+    final displayName = (profile.fullName != null &&
+            profile.fullName!.trim().isNotEmpty)
+        ? profile.fullName!.trim()
+        : (profile.username.isNotEmpty ? profile.username : partner.name);
+    final roleLabel = (profile.partnerLabel != null &&
+            profile.partnerLabel!.trim().isNotEmpty)
+        ? profile.partnerLabel!.trim()
+        : partner.role.title;
+    final verification = (profile.verificationStatus ?? 'approved').trim();
+    final statusLabel = verification.isEmpty
+        ? 'Approved'
+        : verification[0].toUpperCase() + verification.substring(1);
+
+    CooliBottomSheet.show(
+      context,
+      title: 'Personal Information',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InfoRow(
+            label: 'Full Name',
+            value: displayName,
+            icon: Icons.person_outline_rounded,
+          ),
+          InfoRow(
+            label: 'Mobile Number',
+            value: profile.mobile.isNotEmpty ? profile.mobile : partner.phone,
+            icon: Icons.phone_outlined,
+          ),
+          InfoRow(
+            label: 'Email Address',
+            value: profile.email.isNotEmpty
+                ? profile.email
+                : (partner.email.isNotEmpty ? partner.email : 'Not added'),
+            icon: Icons.email_outlined,
+          ),
+          InfoRow(
+            label: 'Partner Type',
+            value: roleLabel,
+            icon: Icons.inventory_2_outlined,
+          ),
+          InfoRow(
+            label: 'Verification Status',
+            value: statusLabel,
+            icon: Icons.verified_user_outlined,
+          ),
+          InfoRow(
+            label: 'Address',
+            value: (profile.address != null &&
+                    profile.address!.trim().isNotEmpty)
+                ? profile.address!.trim()
+                : 'Not added',
+            icon: Icons.location_on_outlined,
+          ),
+          InfoRow(
+            label: 'Completed Trips',
+            value: '${profile.totalTrips}',
+            icon: Icons.local_shipping_outlined,
+          ),
+          if (profile.bankAccountDisplay != null &&
+              profile.bankAccountDisplay!.trim().isNotEmpty)
+            InfoRow(
+              label: 'Bank Account',
+              value: profile.bankAccountDisplay!.trim(),
+              icon: Icons.account_balance_outlined,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPorterPrivacyPolicy(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final policy = await _fetchWithLoading(
+      context,
+      () => ref.read(driverApiRepositoryProvider).getDriverPrivacyPolicy(),
+      errorMessage: 'Could not load privacy & security policy.',
+    );
+    if (policy == null || !context.mounted) return;
+
+    CooliBottomSheet.show(
+      context,
+      title: policy.title,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.65,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (policy.version.isNotEmpty || policy.lastUpdated.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    [
+                      if (policy.version.isNotEmpty) 'Version ${policy.version}',
+                      if (policy.lastUpdated.isNotEmpty)
+                        'Updated ${policy.lastUpdated}',
+                    ].join(' • '),
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ...policy.sections.map(
+                (section) => Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        section.heading,
+                        style: AppTextStyles.body.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        section.body,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (policy.contactEmail.isNotEmpty)
+                InfoRow(
+                  label: 'Privacy Contact',
+                  value: policy.contactEmail,
+                  icon: Icons.email_outlined,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -63,6 +270,10 @@ class ProfileScreen extends ConsumerWidget {
                     title: 'Personal Information',
                     subtitle: 'Name, phone, and profile credentials',
                     onTap: () {
+                      if (partner.role == PartnerRole.porter) {
+                        _showPorterPersonalInformation(context, ref, partner);
+                        return;
+                      }
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                             content: Text(
@@ -75,7 +286,12 @@ class ProfileScreen extends ConsumerWidget {
                     icon: Icons.description_outlined,
                     title: 'Documents & Permits',
                     subtitle: 'Driving license, RC, insurance',
-                    onTap: () => context.push('/documents'),
+                    onTap: () {
+                      ref
+                          .read(documentNotifierProvider.notifier)
+                          .loadDocuments(driverId: partner.id);
+                      context.push('/documents');
+                    },
                   ),
                   const Divider(indent: 56),
                   _buildMenuItem(
@@ -89,7 +305,10 @@ class ProfileScreen extends ConsumerWidget {
                     icon: Icons.account_balance_outlined,
                     title: 'Bank Settlement Account',
                     subtitle: 'HDFC Bank (•••• 4521)',
-                    onTap: () => context.push('/profile/bank'),
+                    onTap: () {
+                      ref.invalidate(bankAccountProvider);
+                      context.push('/profile/bank');
+                    },
                   ),
                 ],
               ),
@@ -105,21 +324,32 @@ class ProfileScreen extends ConsumerWidget {
                     icon: Icons.star_outline_rounded,
                     title: 'Ratings & Customer Reviews',
                     subtitle: 'Overall rating 4.86 (342 reviews)',
-                    onTap: () => context.push('/profile/ratings'),
+                    onTap: () {
+                      ref.invalidate(driverRatingsProvider);
+                      context.push('/profile/ratings');
+                    },
                   ),
-                  const Divider(indent: 56),
-                  _buildMenuItem(
-                    icon: Icons.shield_outlined,
-                    title: 'Safety Center & SOS',
-                    subtitle: 'Emergency contacts and assistance',
-                    onTap: () => context.push('/safety'),
-                  ),
+                  if (partner.role != PartnerRole.porter) ...[
+                    const Divider(indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.shield_outlined,
+                      title: 'Safety Center & SOS',
+                      subtitle: 'Emergency contacts and assistance',
+                      onTap: () {
+                        ref.invalidate(driverSafetySosProvider);
+                        context.push('/safety');
+                      },
+                    ),
+                  ],
                   const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.help_outline_rounded,
                     title: 'Help & Partner Support',
                     subtitle: 'FAQs, ticket desk, live chat',
-                    onTap: () => context.push('/profile/support'),
+                    onTap: () {
+                      ref.invalidate(driverSupportProvider);
+                      context.push('/profile/support');
+                    },
                   ),
                 ],
               ),
@@ -134,7 +364,11 @@ class ProfileScreen extends ConsumerWidget {
                   _buildMenuItem(
                     icon: Icons.lock_outline_rounded,
                     title: 'Privacy & Security Policy',
-                    onTap: () {},
+                    onTap: () {
+                      if (partner.role == PartnerRole.porter) {
+                        _showPorterPrivacyPolicy(context, ref);
+                      }
+                    },
                   ),
                   const Divider(indent: 56),
                   _buildMenuItem(

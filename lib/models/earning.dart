@@ -63,3 +63,55 @@ class EarningsTransaction {
     required this.timestamp,
   });
 }
+
+class CompletedTripEarning {
+  final String dedupeKey;
+  final String pickupLocation;
+  final String dropLocation;
+  final DateTime completedAt;
+  final double distanceKm;
+  final int durationMinutes;
+  final double earningAmount;
+  final String paymentMethod;
+  final String status;
+
+  const CompletedTripEarning({
+    required this.dedupeKey,
+    required this.pickupLocation,
+    required this.dropLocation,
+    required this.completedAt,
+    required this.distanceKm,
+    required this.durationMinutes,
+    required this.earningAmount,
+    required this.paymentMethod,
+    this.status = 'Completed',
+  });
+}
+
+class PeriodEarningsStats {
+  final double totalEarnings;
+  final int tripsTaken;
+  final int totalMinutes;
+
+  const PeriodEarningsStats({
+    this.totalEarnings = 0.0,
+    this.tripsTaken = 0,
+    this.totalMinutes = 0,
+  });
+}
+
+class EarningsDashboardData {
+  final EarningsSummary summary;
+  final PeriodEarningsStats monthlyStats;
+  final PeriodEarningsStats dailyStats;
+  final List<CompletedTripEarning> monthlyTrips;
+  final List<CompletedTripEarning> dailyTrips;
+
+  const EarningsDashboardData({
+    required this.summary,
+    this.monthlyStats = const PeriodEarningsStats(),
+    this.dailyStats = const PeriodEarningsStats(),
+    this.monthlyTrips = const [],
+    this.dailyTrips = const [],
+  });
+}

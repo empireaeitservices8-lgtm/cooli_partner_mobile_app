@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/widgets/backgrounds.dart';
+import '../../../providers/auth_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -38,11 +39,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
 
     _controller.forward();
 
-    // After 2.2 seconds, transition to Login screen to enter mobile number
-    Future.delayed(const Duration(milliseconds: 2200), () {
-      if (mounted) {
-        context.go('/login');
-      }
+    // After 2.2 seconds, go directly to Home if a saved auth token exists; otherwise Login
+    Future.wait<dynamic>([
+      Future<void>.delayed(const Duration(milliseconds: 2200)),
+      ref.read(authNotifierProvider.notifier).hasSavedSession(),
+    ]).then((results) {
+      if (!mounted) return;
+      final hasSession = results[1] == true;
+      context.go(hasSession ? '/home' : '/login');
     });
   }
 
