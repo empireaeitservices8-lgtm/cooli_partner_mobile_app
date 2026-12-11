@@ -70,27 +70,55 @@ class _EarningsDashboardScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Select Month & Year',
-                        style: AppTextStyles.titleMedium
-                            .copyWith(fontWeight: FontWeight.w800),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Select Month & Year',
+                              style: AppTextStyles.titleMedium
+                                  .copyWith(fontWeight: FontWeight.w800),
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
+                          ),
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
                             onPressed: () =>
                                 setModalState(() => pickerYear -= 1),
                             icon: const Icon(Icons.chevron_left_rounded,
                                 color: AppColors.textPrimary),
                           ),
-                          Text(
-                            '$pickerYear',
-                            style: AppTextStyles.titleMedium.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryBlue,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              '$pickerYear',
+                              style: AppTextStyles.titleMedium.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryBlue,
+                              ),
                             ),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
                             onPressed: () =>
                                 setModalState(() => pickerYear += 1),
                             icon: const Icon(Icons.chevron_right_rounded,
@@ -283,6 +311,9 @@ class _EarningsDashboardScreenState
           child: Row(
             children: [
               IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 icon: const Icon(Icons.arrow_back_rounded,
                     color: AppColors.textWhite),
                 onPressed: () {
@@ -293,18 +324,27 @@ class _EarningsDashboardScreenState
                   }
                 },
               ),
+              const SizedBox(width: 4),
               Expanded(
-                child: Text(
-                  'My Earnings',
-                  style: AppTextStyles.headline.copyWith(
-                    color: AppColors.textWhite,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 20,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'My Earnings',
+                      style: AppTextStyles.headline.copyWith(
+                        color: AppColors.textWhite,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 4),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,

@@ -505,11 +505,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final partner = ref.read(partnerNotifierProvider).partner;
     String? logoutMessage;
     ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
-    if (partner.role == PartnerRole.porter) {
+    if (partner.role == PartnerRole.porter ||
+        partner.role == PartnerRole.rider) {
       try {
-        final res = await ref
-            .read(driverApiRepositoryProvider)
-            .driverLogout(driverId: partner.id);
+        final api = ref.read(driverApiRepositoryProvider);
+        final res = partner.role == PartnerRole.rider
+            ? await api.riderLogout(driverId: partner.id)
+            : await api.driverLogout(driverId: partner.id);
         logoutMessage = res?.message;
       } catch (_) {
         await ref.read(driverApiRepositoryProvider).logout();

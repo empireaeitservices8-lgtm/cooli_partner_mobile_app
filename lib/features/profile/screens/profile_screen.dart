@@ -79,16 +79,20 @@ class ProfileScreen extends ConsumerWidget {
     return result;
   }
 
-  Future<void> _showPorterPersonalInformation(
+  Future<void> _showPersonalInformation(
     BuildContext context,
     WidgetRef ref,
     Partner partner,
   ) async {
+    final isRider = partner.role == PartnerRole.rider;
     final profile = await _fetchWithLoading(
       context,
-      () => ref
-          .read(driverApiRepositoryProvider)
-          .getDriverProfileDetails(driverId: partner.id),
+      () {
+        final api = ref.read(driverApiRepositoryProvider);
+        return isRider
+            ? api.getRiderProfileDetails(driverId: partner.id)
+            : api.getDriverProfileDetails(driverId: partner.id);
+      },
       errorMessage: 'Could not load personal information.',
     );
     if (profile == null || !context.mounted) return;
@@ -132,7 +136,9 @@ class ProfileScreen extends ConsumerWidget {
           InfoRow(
             label: 'Partner Type',
             value: roleLabel,
-            icon: Icons.inventory_2_outlined,
+            icon: isRider
+                ? Icons.local_taxi_outlined
+                : Icons.inventory_2_outlined,
           ),
           InfoRow(
             label: 'Verification Status',
@@ -164,13 +170,19 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showPorterPrivacyPolicy(
+  Future<void> _showPrivacyPolicy(
     BuildContext context,
     WidgetRef ref,
+    Partner partner,
   ) async {
     final policy = await _fetchWithLoading(
       context,
-      () => ref.read(driverApiRepositoryProvider).getDriverPrivacyPolicy(),
+      () {
+        final api = ref.read(driverApiRepositoryProvider);
+        return partner.role == PartnerRole.rider
+            ? api.getRiderPrivacyPolicy()
+            : api.getDriverPrivacyPolicy();
+      },
       errorMessage: 'Could not load privacy & security policy.',
     );
     if (policy == null || !context.mounted) return;
@@ -270,8 +282,9 @@ class ProfileScreen extends ConsumerWidget {
                     title: 'Personal Information',
                     subtitle: 'Name, phone, and profile credentials',
                     onTap: () {
-                      if (partner.role == PartnerRole.porter) {
-                        _showPorterPersonalInformation(context, ref, partner);
+                      if (partner.role == PartnerRole.porter ||
+                          partner.role == PartnerRole.rider) {
+                        _showPersonalInformation(context, ref, partner);
                         return;
                       }
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -329,7 +342,8 @@ class ProfileScreen extends ConsumerWidget {
                       context.push('/profile/ratings');
                     },
                   ),
-                  if (partner.role != PartnerRole.porter) ...[
+                  if (partner.role != PartnerRole.porter &&
+                      partner.role != PartnerRole.rider) ...[
                     const Divider(indent: 56),
                     _buildMenuItem(
                       icon: Icons.shield_outlined,
@@ -365,8 +379,9 @@ class ProfileScreen extends ConsumerWidget {
                     icon: Icons.lock_outline_rounded,
                     title: 'Privacy & Security Policy',
                     onTap: () {
-                      if (partner.role == PartnerRole.porter) {
-                        _showPorterPrivacyPolicy(context, ref);
+                      if (partner.role == PartnerRole.porter ||
+                          partner.role == PartnerRole.rider) {
+                        _showPrivacyPolicy(context, ref, partner);
                       }
                     },
                   ),

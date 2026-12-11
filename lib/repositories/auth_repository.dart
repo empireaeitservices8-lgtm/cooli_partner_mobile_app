@@ -67,6 +67,7 @@ class ApiAuthRepository implements AuthRepository {
         PartnerRole.fleetOwner => WorkPreference.truck,
       },
       city: '',
+      activeVehicleId: profile.primaryVehicleId,
       joinedAt: DateTime.now(),
     );
   }
