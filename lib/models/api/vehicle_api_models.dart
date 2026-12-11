@@ -84,9 +84,20 @@ class VehicleApiModel {
         (data['pollution_certificate'] ?? docsMap?['pollution_certificate'])
             ?.toString();
 
+    final rawDriver = data['driver'] ??
+        data['driver_id'] ??
+        data['porter_id'] ??
+        data['rider_id'];
+    final resolvedDriver = rawDriver is Map
+        ? (rawDriver['id'] ??
+            rawDriver['driver_id'] ??
+            rawDriver['porter_id'] ??
+            rawDriver['rider_id'])
+        : rawDriver;
+
     return VehicleApiModel(
       id: data['id'] ?? data['vehicle_id'],
-      driver: data['driver'] ?? data['driver_id'] ?? data['porter_id'],
+      driver: resolvedDriver,
       vehicleNumber: data['vehicle_number']?.toString() ?? '',
       vehicleType: data['vehicle_type']?.toString() ?? '',
       brand: data['brand']?.toString() ?? '',

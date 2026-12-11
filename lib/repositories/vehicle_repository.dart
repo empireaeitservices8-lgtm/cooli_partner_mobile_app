@@ -1,5 +1,6 @@
 import '../models/models.dart';
 import '../models/api/vehicle_api_models.dart';
+import '../services/user_preferences_service.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class VehicleRepository {
@@ -29,51 +30,84 @@ class ApiVehicleRepository implements VehicleRepository {
   @override
   VehicleApiModel? get lastPorterVehicleDetails => _lastPorterVehicleDetails;
 
-  Future<String?> _resolvePorterVehicleId(Partner? partner) async {
+  Future<({String? vehicleId, VehicleApiModel? fallbackModel})>
+      _resolveSinglePartnerVehicleTarget(
+    Partner? partner, {
+    required bool isRider,
+  }) async {
+    final driverIdStr = partner?.id.trim() ?? '';
     final partnerVehId = partner?.activeVehicleId?.trim();
     if (partnerVehId != null && partnerVehId.isNotEmpty) {
-      return partnerVehId;
+      return (vehicleId: partnerVehId, fallbackModel: null);
     }
     if (_activeVehicleId != null && _activeVehicleId!.trim().isNotEmpty) {
-      return _activeVehicleId!.trim();
+      return (vehicleId: _activeVehicleId!.trim(), fallbackModel: null);
+    }
+
+    final savedVehId =
+        await UserPreferencesService.getActiveVehicleId(driverId: driverIdStr);
+    if (savedVehId != null && savedVehId.isNotEmpty) {
+      return (vehicleId: savedVehId, fallbackModel: null);
     }
 
     try {
-      final profile = await _api.getDriverProfileDetails(driverId: partner?.id);
+      final profile = isRider
+          ? await _api.getRiderProfileDetails(driverId: partner?.id)
+          : await _api.getDriverProfileDetails(driverId: partner?.id);
       if (profile.primaryVehicleId != null &&
           profile.primaryVehicleId!.trim().isNotEmpty) {
-        return profile.primaryVehicleId!.trim();
+        return (
+          vehicleId: profile.primaryVehicleId!.trim(),
+          fallbackModel: null,
+        );
+      }
+    } catch (_) {}
+
+    VehicleApiModel? pickMatchingVehicle(List<VehicleApiModel> list) {
+      if (list.isEmpty) return null;
+      if (driverIdStr.isNotEmpty) {
+        for (final v in list) {
+          if (v.driver?.toString().trim() == driverIdStr) {
+            return v;
+          }
+        }
+      }
+      return list.first;
+    }
+
+    try {
+      final partnerList = isRider
+          ? await _api.getRiderVehicles(driverId: partner?.id)
+          : await _api.getPorterVehicles(driverId: partner?.id);
+      final match = pickMatchingVehicle(partnerList);
+      final idStr = match?.id?.toString().trim();
+      if (idStr != null && idStr.isNotEmpty) {
+        return (vehicleId: idStr, fallbackModel: match);
       }
     } catch (_) {}
 
     try {
       final apiList = await _api.getVehicles();
-      if (apiList.isNotEmpty) {
-        final driverIdStr = partner?.id.trim() ?? '';
-        final match = driverIdStr.isNotEmpty
-            ? apiList.firstWhere(
-                (v) => v.driver?.toString().trim() == driverIdStr,
-                orElse: () => apiList.first,
-              )
-            : apiList.first;
-        final idStr = match.id?.toString().trim();
-        if (idStr != null && idStr.isNotEmpty) {
-          return idStr;
-        }
+      final match = pickMatchingVehicle(apiList);
+      final idStr = match?.id?.toString().trim();
+      if (idStr != null && idStr.isNotEmpty) {
+        return (vehicleId: idStr, fallbackModel: match);
       }
     } catch (_) {}
 
     try {
-      final docsRes = await _api.getDriverDocuments(driverId: partner?.id);
+      final docsRes = isRider
+          ? await _api.getRiderDocuments(driverId: partner?.id)
+          : await _api.getDriverDocuments(driverId: partner?.id);
       for (final docMap in docsRes.vehiclesDocuments) {
         final idStr = (docMap['id'] ?? docMap['vehicle_id'])?.toString().trim();
         if (idStr != null && idStr.isNotEmpty) {
-          return idStr;
+          return (vehicleId: idStr, fallbackModel: null);
         }
       }
     } catch (_) {}
 
-    return null;
+    return (vehicleId: null, fallbackModel: null);
   }
 
   @override
@@ -87,20 +121,37 @@ class ApiVehicleRepository implements VehicleRepository {
       _lastPartnerId = currentPartnerId;
     }
 
-    if (partner?.role == PartnerRole.porter) {
-      try {
-        final vehicleId = await _resolvePorterVehicleId(partner);
-        if (vehicleId == null || vehicleId.isEmpty) {
-          _lastPorterVehicleDetails = null;
-          return [];
-        }
-        _activeVehicleId = vehicleId;
-        final porterVehicle = await _api.getPorterVehicleById(vehicleId);
-        _lastPorterVehicleDetails = porterVehicle;
-        return [porterVehicle.toVehicle(isActive: true)];
-      } catch (_) {
+    final isPorter = partner?.role == PartnerRole.porter;
+    final isRider = partner?.role == PartnerRole.rider;
+    if (isPorter || isRider) {
+      final target = await _resolveSinglePartnerVehicleTarget(
+        partner,
+        isRider: isRider,
+      );
+      final vehicleId = target.vehicleId;
+      if (vehicleId == null || vehicleId.isEmpty) {
         _lastPorterVehicleDetails = null;
         return [];
+      }
+      _activeVehicleId = vehicleId;
+      try {
+        final vehicleDetails = isRider
+            ? await _api.getRiderVehicleById(vehicleId)
+            : await _api.getPorterVehicleById(vehicleId);
+        await UserPreferencesService.setActiveVehicleId(
+          vehicleId,
+          driverId: currentPartnerId,
+        );
+        _lastPorterVehicleDetails = vehicleDetails;
+        return [vehicleDetails.toVehicle(isActive: true)];
+      } catch (_) {
+        final fallback = target.fallbackModel;
+        if (fallback != null) {
+          _lastPorterVehicleDetails = fallback;
+          return [fallback.toVehicle(isActive: true)];
+        }
+        _lastPorterVehicleDetails = null;
+        rethrow;
       }
     }
     _lastPorterVehicleDetails = null;
@@ -135,6 +186,10 @@ class ApiVehicleRepository implements VehicleRepository {
     final createdId = created.id?.toString().trim();
     if (createdId != null && createdId.isNotEmpty) {
       _activeVehicleId = createdId;
+      await UserPreferencesService.setActiveVehicleId(
+        createdId,
+        driverId: vehicle.partnerId,
+      );
     }
     return created.toVehicle(isActive: vehicle.isActive);
   }

@@ -43,6 +43,12 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
   final Ref ref;
 
   VehicleNotifier(this.ref) : super(const VehicleState()) {
+    ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
+      if (prev?.partner.id != next.partner.id ||
+          prev?.partner.role != next.partner.role) {
+        loadVehicles(next.partner);
+      }
+    });
     loadVehicles();
   }
 
@@ -57,13 +63,14 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
           ? vehicles.firstWhere((v) => v.isActive, orElse: () => vehicles.first)
           : null;
 
+      final isSingleVehiclePartner = partner.role == PartnerRole.porter ||
+          partner.role == PartnerRole.rider;
       state = state.copyWith(
         vehicles: vehicles,
         activeVehicle: active,
-        porterVehicleDetails: partner.role == PartnerRole.porter
-            ? repo.lastPorterVehicleDetails
-            : null,
-        clearPorterDetails: partner.role != PartnerRole.porter,
+        porterVehicleDetails:
+            isSingleVehiclePartner ? repo.lastPorterVehicleDetails : null,
+        clearPorterDetails: !isSingleVehiclePartner,
         isLoading: false,
       );
     } catch (e) {

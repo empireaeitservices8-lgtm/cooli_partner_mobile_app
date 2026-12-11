@@ -63,6 +63,11 @@ class ApiEndpoints {
   static const String transportVehicleTypes = '/api/transport/vehicle-types/';
   static String vehicleById(dynamic id) => '/api/vehicles/$id/';
   static String porterVehicleById(dynamic id) => '/api/porter/vehicles/$id/';
+  static String porterVehicles({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/porter/vehicles/', driverId: driverId);
+  static String riderVehicleById(dynamic id) => '/api/rider/vehicles/$id/';
+  static String riderVehicles({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/vehicles/', driverId: driverId);
   static String updateVehicleStatus(dynamic id) =>
       '/api/vehicles/$id/update_status/';
 

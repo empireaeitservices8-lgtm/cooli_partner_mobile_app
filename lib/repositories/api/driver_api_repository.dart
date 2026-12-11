@@ -60,7 +60,10 @@ abstract class DriverApiRepository {
   Future<List<RideVehicleType>> getRideVehicleTypes();
   Future<List<RideVehicleType>> getTransportVehicleTypes();
   Future<List<VehicleApiModel>> getVehicles();
+  Future<List<VehicleApiModel>> getPorterVehicles({dynamic driverId});
+  Future<List<VehicleApiModel>> getRiderVehicles({dynamic driverId});
   Future<VehicleApiModel> getPorterVehicleById(dynamic vehicleId);
+  Future<VehicleApiModel> getRiderVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle);
   Future<VehicleApiModel> updateVehicle(dynamic id, Map<String, dynamic> data);
   Future<bool> updateVehicleStatus(dynamic id, String status);
@@ -690,31 +693,74 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   Future<List<RideVehicleType>> getTransportVehicleTypes() =>
       _fetchVehicleTypes(ApiEndpoints.transportVehicleTypes);
 
-  @override
-  Future<List<VehicleApiModel>> getVehicles() async {
-    final response = await _client.get(ApiEndpoints.vehicles);
-    final data = response.data;
+  List<VehicleApiModel> _parseVehicleListResponse(dynamic data) {
     if (data is List) {
       return data
-          .map((e) => VehicleApiModel.fromJson(e as Map<String, dynamic>))
+          .whereType<Map>()
+          .map((e) => VehicleApiModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-    } else if (data is Map<String, dynamic>) {
-      if (data['data'] is List) {
-        return (data['data'] as List)
-            .map((e) => VehicleApiModel.fromJson(e as Map<String, dynamic>))
+    }
+    if (data is Map) {
+      final map = Map<String, dynamic>.from(data);
+      final listCandidate = map['data'] ?? map['results'] ?? map['vehicles'];
+      if (listCandidate is List) {
+        return listCandidate
+            .whereType<Map>()
+            .map((e) => VehicleApiModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
-      } else if (data.containsKey('id') || data.containsKey('vehicle_number')) {
-        return [VehicleApiModel.fromJson(data)];
+      }
+      if (map.containsKey('id') ||
+          map.containsKey('vehicle_id') ||
+          map.containsKey('vehicle_number') ||
+          map['vehicle'] is Map) {
+        return [VehicleApiModel.fromJson(map)];
       }
     }
     return [];
   }
 
   @override
-  Future<VehicleApiModel> getPorterVehicleById(dynamic vehicleId) async {
-    final response = await _client.get(
-      ApiEndpoints.porterVehicleById(vehicleId),
-    );
+  Future<List<VehicleApiModel>> getVehicles() async {
+    final response = await _client.get(ApiEndpoints.vehicles);
+    return _parseVehicleListResponse(response.data);
+  }
+
+  Future<List<VehicleApiModel>> _fetchPartnerVehiclesList(
+    String Function({dynamic driverId}) endpointBuilder, {
+    dynamic driverId,
+  }) async {
+    dynamic resolvedDriverId = driverId;
+    if (resolvedDriverId == null ||
+        resolvedDriverId.toString().trim().isEmpty) {
+      try {
+        final fallback = await getDriverProfile();
+        resolvedDriverId = fallback.id;
+      } catch (_) {}
+    }
+    final response =
+        await _client.get(endpointBuilder(driverId: resolvedDriverId));
+    return _parseVehicleListResponse(response.data);
+  }
+
+  @override
+  Future<List<VehicleApiModel>> getPorterVehicles({dynamic driverId}) =>
+      _fetchPartnerVehiclesList(
+        ApiEndpoints.porterVehicles,
+        driverId: driverId,
+      );
+
+  @override
+  Future<List<VehicleApiModel>> getRiderVehicles({dynamic driverId}) =>
+      _fetchPartnerVehiclesList(
+        ApiEndpoints.riderVehicles,
+        driverId: driverId,
+      );
+
+  Future<VehicleApiModel> _fetchVehicleByEndpoint(
+    String endpoint,
+    String errorMessage,
+  ) async {
+    final response = await _client.get(endpoint);
     final data = response.data;
     if (data is Map<String, dynamic>) {
       return VehicleApiModel.fromJson(data);
@@ -722,8 +768,22 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     if (data is Map) {
       return VehicleApiModel.fromJson(Map<String, dynamic>.from(data));
     }
-    throw Exception('Empty porter vehicle response');
+    throw Exception(errorMessage);
   }
+
+  @override
+  Future<VehicleApiModel> getPorterVehicleById(dynamic vehicleId) =>
+      _fetchVehicleByEndpoint(
+        ApiEndpoints.porterVehicleById(vehicleId),
+        'Empty porter vehicle response',
+      );
+
+  @override
+  Future<VehicleApiModel> getRiderVehicleById(dynamic vehicleId) =>
+      _fetchVehicleByEndpoint(
+        ApiEndpoints.riderVehicleById(vehicleId),
+        'Empty rider vehicle response',
+      );
 
   @override
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle) async {

@@ -28,6 +28,16 @@ class VehiclesListScreen extends ConsumerStatefulWidget {
 class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
   String _selectedFleetFilter = 'all';
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(vehicleNotifierProvider.notifier).loadVehicles();
+      }
+    });
+  }
+
   void _showAssignDriverDialog(BuildContext context, Vehicle vehicle) {
     final nameController =
         TextEditingController(text: vehicle.assignedDriverName ?? '');
@@ -566,7 +576,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
 
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
     final isTruckDriver = partner.role == PartnerRole.truckDriver;
-    final isPorter = partner.role == PartnerRole.porter;
+    final isPorterOrRider =
+        partner.role == PartnerRole.porter || partner.role == PartnerRole.rider;
 
     // Filter vehicles for fleet owner tabs (strictly commercial trucks and containers)
     final filteredVehicles = isFleetOwner
@@ -600,9 +611,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
 
     switch (partner.role) {
       case PartnerRole.rider:
-        screenTitle = 'My Cabs & Vehicles';
-        screenSubtitle =
-            'Registered passenger taxis, cabs, and autos linked to your Rider profile.';
+        screenTitle = 'My Vehicle';
+        screenSubtitle = 'Vehicle details linked to your profile.';
         roleColor = AppColors.primaryBlue;
         break;
       case PartnerRole.porter:
@@ -655,7 +665,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          'REGISTERED: ${(isPorter && vehicleState.porterVehicleDetails?.partnerLabel?.trim().isNotEmpty == true ? vehicleState.porterVehicleDetails!.partnerLabel!.trim() : partner.role.title).toUpperCase()}',
+                          'REGISTERED: ${(isPorterOrRider && vehicleState.porterVehicleDetails?.partnerLabel?.trim().isNotEmpty == true ? vehicleState.porterVehicleDetails!.partnerLabel!.trim() : partner.role.title).toUpperCase()}',
                           style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.bold,
@@ -664,7 +674,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                       ),
                     ],
                   ),
-                  if (!isPorter)
+                  if (!isPorterOrRider)
                     IconButton(
                       icon: Icon(
                           Icons.add_circle_outline_rounded,
@@ -909,17 +919,27 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
               const SizedBox(height: 18),
               if (vehicleState.isLoading)
                 const LoadingState(message: 'Loading registered vehicles...')
+              else if (filteredVehicles.isEmpty && vehicleState.error != null)
+                EmptyState(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Could Not Load Vehicle',
+                  message: vehicleState.error!,
+                  actionLabel: 'RETRY',
+                  onAction: () =>
+                      ref.read(vehicleNotifierProvider.notifier).loadVehicles(),
+                )
               else if (filteredVehicles.isEmpty)
                 EmptyState(
                   icon: Icons.directions_car_rounded,
                   title: 'No Vehicles Added Yet',
-                  message: isPorter
+                  message: isPorterOrRider
                       ? 'No vehicle details added in registration.'
                       : 'Add a vehicle to start receiving job requests and managing dispatch.',
-                  actionLabel: isPorter ? null : 'ADD VEHICLE',
-                  onAction: isPorter ? null : () => context.push('/vehicles/add'),
+                  actionLabel: isPorterOrRider ? null : 'ADD VEHICLE',
+                  onAction:
+                      isPorterOrRider ? null : () => context.push('/vehicles/add'),
                 )
-              else if (isPorter &&
+              else if (isPorterOrRider &&
                   vehicleState.porterVehicleDetails != null &&
                   filteredVehicles.isNotEmpty)
                 _buildPorterVehicleScreen(
@@ -961,7 +981,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                     );
                   },
                 ),
-              if (!isPorter) ...[
+              if (!isPorterOrRider) ...[
                 const SizedBox(height: 24),
                 CooliSecondaryButton(
                   label: isFleetOwner

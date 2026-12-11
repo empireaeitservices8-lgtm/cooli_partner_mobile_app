@@ -25,6 +25,8 @@ class UserPreferencesService {
   static const String keyPartnerCity = 'auth_partner_city';
   static const String keyUserDataJson = 'auth_user_data_json';
   static const String keyLastVerifiedAt = 'auth_last_verified_at';
+  static const String keyActiveVehicleId = 'auth_active_vehicle_id';
+  static const String keyActiveVehicleDriverId = 'auth_active_vehicle_driver_id';
 
   /// Saves all authentication, user, and approval details after OTP verification.
   static Future<void> saveAuthDetails({
@@ -203,6 +205,42 @@ class UserPreferencesService {
     }
   }
 
+  static Future<void> setActiveVehicleId(
+    String vehicleId, {
+    String? driverId,
+  }) async {
+    final cleanId = vehicleId.trim();
+    if (cleanId.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(keyActiveVehicleId, cleanId);
+      if (driverId != null && driverId.trim().isNotEmpty) {
+        await prefs.setString(keyActiveVehicleDriverId, driverId.trim());
+      } else {
+        await prefs.remove(keyActiveVehicleDriverId);
+      }
+    } catch (_) {}
+  }
+
+  static Future<String?> getActiveVehicleId({String? driverId}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedDriverId = prefs.getString(keyActiveVehicleDriverId)?.trim();
+      final requestedDriverId = driverId?.trim();
+      if (requestedDriverId != null &&
+          requestedDriverId.isNotEmpty &&
+          savedDriverId != null &&
+          savedDriverId.isNotEmpty &&
+          savedDriverId != requestedDriverId) {
+        return null;
+      }
+      final id = prefs.getString(keyActiveVehicleId)?.trim();
+      return (id != null && id.isNotEmpty) ? id : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Clears all stored credentials upon logout
   static Future<void> clearAuthDetails() async {
     try {
@@ -224,6 +262,8 @@ class UserPreferencesService {
       await prefs.remove(keyPartnerCity);
       await prefs.remove(keyUserDataJson);
       await prefs.remove(keyLastVerifiedAt);
+      await prefs.remove(keyActiveVehicleId);
+      await prefs.remove(keyActiveVehicleDriverId);
       await prefs.remove('cooli_access_token');
       await prefs.remove('cooli_refresh_token');
     } catch (_) {}
