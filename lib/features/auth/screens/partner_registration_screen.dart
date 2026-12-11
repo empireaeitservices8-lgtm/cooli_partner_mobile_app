@@ -112,9 +112,9 @@ class _PartnerRegistrationScreenState
     setState(() => _isLoadingVehicleTypes = true);
     try {
       final repo = ref.read(driverApiRepositoryProvider);
-      final types = targetRole == PartnerRole.porter
-          ? await repo.getTransportVehicleTypes()
-          : await repo.getRideVehicleTypes();
+      final types = targetRole == PartnerRole.rider
+          ? await repo.getRideVehicleTypes()
+          : await repo.getTransportVehicleTypes();
       if (mounted && _selectedRole == targetRole) {
         final activeTypes =
             types.where((type) => type.isActive).toList(growable: false);
@@ -125,15 +125,20 @@ class _PartnerRegistrationScreenState
           _vehicleTypesError = activeTypes.isEmpty
               ? 'The backend did not return any active vehicle types.'
               : null;
-          if (_selectedRole == PartnerRole.rider &&
-              !_rideVehicleTypes.any(
-                  (t) => t.name.toLowerCase() == _vehicleType.toLowerCase())) {
-            _vehicleType =
-                _rideVehicleTypes.any((t) => t.name == 'Car')
-                    ? 'Car'
-                    : (_rideVehicleTypes.isEmpty
-                        ? ''
-                        : _rideVehicleTypes.first.name);
+          final matchesExisting = _rideVehicleTypes.any(
+              (t) => t.name.toLowerCase() == _vehicleType.toLowerCase());
+          if (!matchesExisting) {
+            if (_selectedRole == PartnerRole.rider) {
+              _vehicleType =
+                  _rideVehicleTypes.any((t) => t.name == 'Car')
+                      ? 'Car'
+                      : (_rideVehicleTypes.isEmpty
+                          ? ''
+                          : _rideVehicleTypes.first.name);
+            } else if (_selectedRole == PartnerRole.truckDriver ||
+                _selectedRole == PartnerRole.fleetOwner) {
+              _vehicleType = '';
+            }
           }
         });
       }
@@ -888,11 +893,10 @@ class _PartnerRegistrationScreenState
                     _vehicleType = 'Mini Truck (Tata Ace)';
                     break;
                   case PartnerRole.truckDriver:
-                    _vehicleType = 'Heavy Truck (Ashok Leyland 16T)';
-                    break;
                   case PartnerRole.fleetOwner:
-                    _vehicleType =
-                        'Commercial Truck Fleet (Heavy Freight & Containers)';
+                    if (_loadedVehicleTypesRole != role) {
+                      _vehicleType = '';
+                    }
                     break;
                 }
               });
@@ -1263,6 +1267,37 @@ class _PartnerRegistrationScreenState
     return Icons.directions_car_rounded;
   }
 
+  VehicleType _resolveVehicleType() {
+    final lower = _vehicleType.trim().toLowerCase();
+    if (lower.contains('bike') || lower.contains('scooter')) {
+      return VehicleType.bike;
+    }
+    if (lower.contains('auto') || lower.contains('rickshaw')) {
+      return VehicleType.auto;
+    }
+    if (lower.contains('small') || lower.contains('mini')) {
+      return VehicleType.miniTruck;
+    }
+    if (lower.contains('medium') || lower.contains('pickup')) {
+      return VehicleType.pickupTruck;
+    }
+    if (lower.contains('container')) {
+      return VehicleType.container;
+    }
+    if (lower.contains('large') ||
+        lower.contains('trailer') ||
+        lower.contains('heavy') ||
+        lower.contains('truck')) {
+      return VehicleType.heavyTruck;
+    }
+    return switch (_selectedRole) {
+      PartnerRole.rider => VehicleType.auto,
+      PartnerRole.porter => VehicleType.miniTruck,
+      PartnerRole.truckDriver => VehicleType.heavyTruck,
+      PartnerRole.fleetOwner => VehicleType.container,
+    };
+  }
+
   void _onSelectVehicleType(RideVehicleType type) {
     setState(() {
       _vehicleType = type.name;
@@ -1435,14 +1470,200 @@ class _PartnerRegistrationScreenState
     );
   }
 
+  Widget _buildTruckCategoryDropdown(RideVehicleType? matchedType) {
+    final accentColor = AppColors.secondaryPurple;
+    final displayIcon = matchedType != null
+        ? _iconForVehicleCategory(
+            matchedType.name,
+            iconHint: matchedType.icon,
+          )
+        : Icons.local_shipping_rounded;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accentColor.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              displayIcon,
+              size: 20,
+              color: accentColor,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                isExpanded: true,
+                itemHeight: null,
+                menuMaxHeight: 360,
+                dropdownColor: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                value: matchedType?.id,
+                icon: const Icon(
+                  Icons.arrow_drop_down_rounded,
+                  color: AppColors.textSecondary,
+                  size: 28,
+                ),
+                hint: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _isLoadingVehicleTypes && _rideVehicleTypes.isEmpty
+                          ? 'Loading truck categories...'
+                          : 'Select truck category',
+                      style: AppTextStyles.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      'Choose from available transport vehicle types',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textTertiary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+                selectedItemBuilder: (context) {
+                  return _rideVehicleTypes.map((type) {
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              type.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.body.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
+                            ),
+                            if (type.description.isNotEmpty)
+                              Text(
+                                type.description,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.textTertiary,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList();
+                },
+                items: _rideVehicleTypes.map((type) {
+                  final isSelected = matchedType?.id == type.id;
+                  return DropdownMenuItem<int>(
+                    value: type.id,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? accentColor
+                                  : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              _iconForVehicleCategory(
+                                type.name,
+                                iconHint: type.icon,
+                              ),
+                              size: 18,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  type.name,
+                                  style: AppTextStyles.body.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                    color: isSelected
+                                        ? accentColor
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                                if (type.description.isNotEmpty)
+                                  Text(
+                                    type.description,
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+                onChanged: _rideVehicleTypes.isEmpty
+                    ? null
+                    : (selectedId) {
+                        if (selectedId == null) return;
+                        final selected = _rideVehicleTypes.firstWhere(
+                          (type) => type.id == selectedId,
+                        );
+                        _onSelectVehicleType(selected);
+                      },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStep4Vehicle() {
     final isTruckOnly = _selectedRole == PartnerRole.fleetOwner ||
         _selectedRole == PartnerRole.truckDriver;
     final isFleetOwner = _selectedRole == PartnerRole.fleetOwner;
 
-    // Load vehicle types when viewing the vehicle category step if not loaded yet (for non-truck roles)
-    if (!isTruckOnly &&
-        (!_hasLoadedVehicleTypes ||
+    // Load vehicle types when viewing the vehicle category step if not loaded yet
+    if ((!_hasLoadedVehicleTypes ||
             _loadedVehicleTypesRole != _selectedRole) &&
         !_isLoadingVehicleTypes) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1456,37 +1677,18 @@ class _PartnerRegistrationScreenState
     }
 
     // Current display title for the selected vehicle
-    final displayCategory = isTruckOnly
-        ? (_vehicleType.isNotEmpty
-            ? _vehicleType
-            : (isFleetOwner
-                ? 'Commercial Truck Fleet (Heavy Freight)'
-                : 'Heavy Commercial Truck (16T - 28T)'))
-        : (_vehicleType.isNotEmpty
-            ? _vehicleType
-            : '');
+    final displayCategory = _vehicleType;
 
-    final matchedType = !isTruckOnly
-        ? _rideVehicleTypes.cast<RideVehicleType?>().firstWhere(
-            (vt) =>
-                vt != null &&
-                _vehicleType.trim().toLowerCase() ==
-                    vt.name.trim().toLowerCase(),
-            orElse: () => null)
-        : null;
+    final matchedType = _rideVehicleTypes.cast<RideVehicleType?>().firstWhere(
+        (vt) =>
+            vt != null &&
+            _vehicleType.trim().toLowerCase() == vt.name.trim().toLowerCase(),
+        orElse: () => null);
 
-    final IconData displayIcon = isTruckOnly
-        ? Icons.local_shipping_rounded
-        : _iconForVehicleCategory(
-            _vehicleType,
-            iconHint: matchedType?.icon ?? '',
-          );
-
-    const truckTypesList = [
-      'Heavy Multi-Axle Truck (16T - 28T)',
-      'Closed Container Carrier (19T - 35T)',
-      'Multi-Axle Heavy Puller / Trailer (40T)',
-    ];
+    final IconData displayIcon = _iconForVehicleCategory(
+      _vehicleType,
+      iconHint: matchedType?.icon ?? '',
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1518,7 +1720,7 @@ class _PartnerRegistrationScreenState
               style: AppTextStyles.bodyMedium
                   .copyWith(fontWeight: FontWeight.w600),
             ),
-            if (_isLoadingVehicleTypes && !isTruckOnly)
+            if (_isLoadingVehicleTypes)
               const SizedBox(
                 width: 14,
                 height: 14,
@@ -1528,81 +1730,74 @@ class _PartnerRegistrationScreenState
         ),
         const SizedBox(height: 8),
 
-        // ── Clickable Box that calls API & opens vehicle types picker ──
-        InkWell(
-          onTap: isTruckOnly ? null : _showVehicleTypeBottomSheet,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.cardBorder, width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.02),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: (isTruckOnly
-                            ? AppColors.secondaryPurple
-                            : AppColors.primaryBlue)
-                        .withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(10),
+        if (isTruckOnly)
+          _buildTruckCategoryDropdown(matchedType)
+        else
+          // ── Clickable Box that calls API & opens vehicle types picker ──
+          InkWell(
+            onTap: _showVehicleTypeBottomSheet,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.02),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
                   ),
-                  child: Icon(
-                    displayIcon,
-                    size: 20,
-                    color: isTruckOnly
-                        ? AppColors.secondaryPurple
-                        : AppColors.primaryBlue,
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      displayIcon,
+                      size: 20,
+                      color: AppColors.primaryBlue,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayCategory,
-                        style: AppTextStyles.body.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayCategory,
+                          style: AppTextStyles.body.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                      Text(
-                        isTruckOnly
-                            ? (isFleetOwner
-                                ? 'Heavy freight & multi-axle carrier fleet'
-                                : 'Heavy multi-axle freight truck for interstate loads')
-                            : (matchedType?.description ??
-                                'Tap to choose vehicle category'),
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.textTertiary,
-                          fontSize: 11.5,
+                        Text(
+                          matchedType?.description ??
+                              'Tap to choose vehicle category',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textTertiary,
+                            fontSize: 11.5,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (!isTruckOnly)
                   const Icon(
                     Icons.arrow_drop_down_rounded,
                     color: AppColors.textSecondary,
                     size: 28,
                   ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        if (!isTruckOnly && _vehicleTypesError != null) ...[
+        if (_vehicleTypesError != null) ...[
           const SizedBox(height: 8),
           Row(
             children: [
@@ -1619,71 +1814,6 @@ class _PartnerRegistrationScreenState
                 child: const Text('Retry'),
               ),
             ],
-          ),
-        ],
-
-        if (isTruckOnly) ...[
-          const SizedBox(height: 14),
-
-          // ── Direct Quick-Select Chips (Commercial Trucks) ──
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Select Commercial Truck Type',
-                style: AppTextStyles.caption.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: truckTypesList.map((tt) {
-                final isSelected = _vehicleType.contains(tt) ||
-                    tt.contains(_vehicleType) ||
-                    (_vehicleType.isEmpty && tt == truckTypesList.first);
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ActionChip(
-                    avatar: Icon(
-                      tt.contains('Container')
-                          ? Icons.airport_shuttle_rounded
-                          : Icons.local_shipping_rounded,
-                      size: 16,
-                      color:
-                          isSelected ? Colors.white : AppColors.secondaryPurple,
-                    ),
-                    label: Text(tt),
-                    backgroundColor:
-                        isSelected ? AppColors.secondaryPurple : Colors.white,
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
-                      fontSize: 12.5,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                        color: isSelected
-                            ? AppColors.secondaryPurple
-                            : AppColors.cardBorder,
-                        width: 1.2,
-                      ),
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _vehicleType = tt;
-                      });
-                    },
-                  ),
-                );
-              }).toList(),
-            ),
           ),
         ],
 
@@ -2169,12 +2299,7 @@ class _PartnerRegistrationScreenState
 
     // Register initial vehicle with attached supporting documents (RC Book, Pollution Certificate, Insurance)
     if (_vehicleRegController.text.trim().isNotEmpty) {
-      final vehType = switch (_selectedRole) {
-        PartnerRole.rider => VehicleType.auto,
-        PartnerRole.porter => VehicleType.miniTruck,
-        PartnerRole.truckDriver => VehicleType.heavyTruck,
-        PartnerRole.fleetOwner => VehicleType.container,
-      };
+      final vehType = _resolveVehicleType();
 
       final vehCapacity = switch (_selectedRole) {
         PartnerRole.rider => '4 Seater',
@@ -2294,12 +2419,13 @@ class _PartnerRegistrationScreenState
             .hasMatch(reg)) {
           message =
               'Please enter a valid vehicle registration number (e.g. KL 07 AB 1234).';
-        } else if (!isTruckOnly &&
-            !_rideVehicleTypes.any((type) =>
-                type.name.trim().toLowerCase() ==
-                _vehicleType.trim().toLowerCase())) {
+        } else if (!_rideVehicleTypes.any((type) =>
+            type.name.trim().toLowerCase() ==
+            _vehicleType.trim().toLowerCase())) {
           message = _vehicleTypesError ??
-              'Select a vehicle category returned by the backend.';
+              (isTruckOnly
+                  ? 'Please select a truck category.'
+                  : 'Select a vehicle category returned by the backend.');
         }
         break;
 

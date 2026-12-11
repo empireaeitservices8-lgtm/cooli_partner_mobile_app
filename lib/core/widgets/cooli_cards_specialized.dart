@@ -1202,11 +1202,21 @@ class CooliLoadCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
                         AppChip(label: load.weightDescription, icon: Icons.scale_rounded),
-                        const SizedBox(width: 6),
                         AppChip(label: load.vehicleRequired, icon: Icons.local_shipping_rounded),
+                        if (load.loadCode != null && load.loadCode!.isNotEmpty)
+                          AppChip(label: load.loadCode!, icon: Icons.tag_rounded),
+                        if (load.statusDisplay != null && load.statusDisplay!.isNotEmpty)
+                          AppChip(
+                            label: load.statusDisplay!,
+                            icon: Icons.gavel_rounded,
+                            backgroundColor: AppColors.infoLight,
+                            textColor: AppColors.primaryBlue,
+                          ),
                       ],
                     ),
                   ],
@@ -1220,6 +1230,18 @@ class CooliLoadCard extends StatelessWidget {
             destination: load.destination.title.split(',').first,
             distanceText: '${load.distanceKm} km',
           ),
+          if (load.expectedFareMax != null &&
+              load.expectedFareMax! > load.customerOfferedPrice) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Expected Fare: ₹${load.customerOfferedPrice.toStringAsFixed(0)} - ₹${load.expectedFareMax!.toStringAsFixed(0)}'
+              '${load.pickupDate != null && load.pickupDate!.isNotEmpty ? ' • Pickup: ${load.pickupDate}' : ''}',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [

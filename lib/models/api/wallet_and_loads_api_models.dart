@@ -1,5 +1,10 @@
 library;
 
+import 'dart:math' as math;
+
+import '../location_point.dart';
+import '../truck_load.dart';
+
 /// Wallet, Earnings, Loads, and Notifications API Models
 
 class WalletApiModel {
@@ -85,13 +90,19 @@ class EarningsSummaryModel {
 
 class LoadApiModel {
   final dynamic id;
+  final String? loadId;
+  final String status;
+  final String? statusDisplay;
   final String pickupLocation;
+  final String? pickupCityState;
   final double? pickupLat;
   final double? pickupLng;
   final String deliveryLocation;
+  final String? dropCityState;
   final double? deliveryLat;
   final double? deliveryLng;
   final String? pickupDate;
+  final String? pickupTime;
   final String? deliveryDate;
   final String loadType;
   final String weight;
@@ -100,16 +111,26 @@ class LoadApiModel {
   final String bodyType;
   final String? specialRequirements;
   final double expectedPrice;
+  final double? expectedFareMax;
+  final String? customerName;
+  final String? customerPhone;
+  final String? createdAt;
 
   LoadApiModel({
     this.id,
+    this.loadId,
+    this.status = 'bidding',
+    this.statusDisplay,
     required this.pickupLocation,
+    this.pickupCityState,
     this.pickupLat,
     this.pickupLng,
     required this.deliveryLocation,
+    this.dropCityState,
     this.deliveryLat,
     this.deliveryLng,
     this.pickupDate,
+    this.pickupTime,
     this.deliveryDate,
     required this.loadType,
     required this.weight,
@@ -118,38 +139,204 @@ class LoadApiModel {
     this.bodyType = 'Open',
     this.specialRequirements,
     this.expectedPrice = 0.0,
+    this.expectedFareMax,
+    this.customerName,
+    this.customerPhone,
+    this.createdAt,
   });
 
   factory LoadApiModel.fromJson(Map<String, dynamic> json) {
+    final userMap = json['user'] is Map
+        ? Map<String, dynamic>.from(json['user'] as Map)
+        : null;
+    final pickupTitle = (json['pickup_location'] ??
+            json['pickup_city'] ??
+            json['pickup_city_state'] ??
+            '')
+        .toString();
+    final dropTitle = (json['drop_location'] ??
+            json['delivery_location'] ??
+            json['drop_city'] ??
+            json['drop_city_state'] ??
+            '')
+        .toString();
+
     return LoadApiModel(
       id: json['id'],
-      pickupLocation: json['pickup_location']?.toString() ?? '',
-      pickupLat: json['pickup_lat'] != null ? double.tryParse(json['pickup_lat'].toString()) : null,
-      pickupLng: json['pickup_lng'] != null ? double.tryParse(json['pickup_lng'].toString()) : null,
-      deliveryLocation: json['delivery_location']?.toString() ?? '',
-      deliveryLat: json['delivery_lat'] != null ? double.tryParse(json['delivery_lat'].toString()) : null,
-      deliveryLng: json['delivery_lng'] != null ? double.tryParse(json['delivery_lng'].toString()) : null,
+      loadId: json['load_id']?.toString(),
+      status: json['status']?.toString() ?? 'bidding',
+      statusDisplay: json['status_display']?.toString(),
+      pickupLocation: pickupTitle,
+      pickupCityState: json['pickup_city_state']?.toString(),
+      pickupLat: double.tryParse(
+          (json['pickup_latitude'] ?? json['pickup_lat'])?.toString() ?? ''),
+      pickupLng: double.tryParse(
+          (json['pickup_longitude'] ?? json['pickup_lng'])?.toString() ?? ''),
+      deliveryLocation: dropTitle,
+      dropCityState: json['drop_city_state']?.toString(),
+      deliveryLat: double.tryParse(
+          (json['drop_latitude'] ?? json['delivery_lat'])?.toString() ?? ''),
+      deliveryLng: double.tryParse(
+          (json['drop_longitude'] ?? json['delivery_lng'])?.toString() ?? ''),
       pickupDate: json['pickup_date']?.toString(),
+      pickupTime: json['pickup_time']?.toString(),
       deliveryDate: json['delivery_date']?.toString(),
-      loadType: json['load_type']?.toString() ?? 'General Goods',
-      weight: json['weight']?.toString() ?? '',
+      loadType: (json['material_type_display'] ??
+              json['load_type'] ??
+              json['material_type'] ??
+              'General Goods')
+          .toString(),
+      weight: (json['load_weight'] ?? json['weight'] ?? '').toString(),
       quantity: int.tryParse(json['quantity']?.toString() ?? '1') ?? 1,
-      vehicleRequirement: json['vehicle_requirement']?.toString() ?? '',
-      bodyType: json['body_type']?.toString() ?? 'Open',
+      vehicleRequirement: (json['truck_type_display'] ??
+              json['vehicle_requirement'] ??
+              json['truck_type'] ??
+              '')
+          .toString(),
+      bodyType: json['body_type']?.toString() ?? '',
       specialRequirements: json['special_requirements']?.toString(),
-      expectedPrice: double.tryParse(json['expected_price']?.toString() ?? '0.0') ?? 0.0,
+      expectedPrice: double.tryParse(
+              (json['expected_fare_min'] ?? json['expected_price'])
+                      ?.toString() ??
+                  '0.0') ??
+          0.0,
+      expectedFareMax: double.tryParse(
+          json['expected_fare_max']?.toString() ?? ''),
+      customerName: userMap?['username']?.toString(),
+      customerPhone:
+          (json['user_mobile'] ?? userMap?['mobile'])?.toString(),
+      createdAt: json['created_at']?.toString(),
+    );
+  }
+
+  static double _calculateDistanceKm(
+    double? lat1,
+    double? lng1,
+    double? lat2,
+    double? lng2,
+  ) {
+    if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) {
+      return 100.0;
+    }
+    const earthRadiusKm = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLng = (lng2 - lng1) * math.pi / 180.0;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    final km = earthRadiusKm * c;
+    return double.parse(km.toStringAsFixed(1));
+  }
+
+  TruckLoad toTruckLoad() {
+    final parsedTons = double.tryParse(
+          weight.replaceAll(RegExp(r'[^\d.]'), ''),
+        ) ??
+        10.0;
+    final formattedWeight = parsedTons == parsedTons.roundToDouble()
+        ? '${parsedTons.toInt()} Ton'
+        : '${parsedTons.toStringAsFixed(1)} Ton';
+
+    final minFare = expectedPrice > 0 ? expectedPrice : 20000.0;
+    final maxFare = (expectedFareMax != null && expectedFareMax! > 0)
+        ? expectedFareMax!
+        : (minFare * 1.1);
+
+    final pickupAddr = (pickupCityState != null && pickupCityState!.isNotEmpty)
+        ? pickupCityState!
+        : pickupLocation;
+    final dropAddr = (dropCityState != null && dropCityState!.isNotEmpty)
+        ? dropCityState!
+        : deliveryLocation;
+
+    final vehicleLabel = [
+      if (vehicleRequirement.trim().isNotEmpty) vehicleRequirement.trim(),
+      if (bodyType.trim().isNotEmpty &&
+          !vehicleRequirement.toLowerCase().contains(bodyType.toLowerCase()))
+        bodyType.trim(),
+    ].join(' ');
+
+    final mappedStatus = switch (status.toLowerCase()) {
+      'bid_placed' => TruckLoadStatus.bidPlaced,
+      'counter_offer' || 'countered' => TruckLoadStatus.counterOfferReceived,
+      'booked' || 'accepted' || 'assigned' => TruckLoadStatus.booked,
+      'in_transit' || 'started' => TruckLoadStatus.inTransit,
+      'delivered' || 'completed' => TruckLoadStatus.delivered,
+      'expired' || 'cancelled' => TruckLoadStatus.expired,
+      _ => TruckLoadStatus.openForBidding,
+    };
+
+    DateTime? parsedDeadline = DateTime.tryParse(deliveryDate ?? '');
+    if (parsedDeadline == null && pickupDate != null && pickupDate!.isNotEmpty) {
+      final timePart = (pickupTime != null && pickupTime!.isNotEmpty)
+          ? pickupTime!
+          : '10:00:00';
+      parsedDeadline = DateTime.tryParse('${pickupDate!}T$timePart');
+    }
+
+    final cleanNotes = specialRequirements?.trim();
+
+    return TruckLoad(
+      id: '${id ?? loadId ?? ''}',
+      material: loadType.isNotEmpty ? loadType : 'Commercial Freight',
+      weightDescription: formattedWeight,
+      weightTons: parsedTons,
+      vehicleRequired:
+          vehicleLabel.isNotEmpty ? vehicleLabel : 'Commercial Truck',
+      pickup: LocationPoint(
+        latitude: pickupLat ?? 9.9312,
+        longitude: pickupLng ?? 76.2673,
+        title: pickupLocation.split(',').first.trim(),
+        address: pickupAddr,
+      ),
+      destination: LocationPoint(
+        latitude: deliveryLat ?? 11.2588,
+        longitude: deliveryLng ?? 75.7804,
+        title: deliveryLocation.split(',').first.trim(),
+        address: dropAddr,
+      ),
+      distanceKm: _calculateDistanceKm(
+          pickupLat, pickupLng, deliveryLat, deliveryLng),
+      loadingType: 'Shipper Loading',
+      deliveryDeadline:
+          parsedDeadline ?? DateTime.now().add(const Duration(days: 1)),
+      customerOfferedPrice: minFare,
+      suggestedPrice: maxFare,
+      estimatedDriverEarnings: minFare * 0.85,
+      status: mappedStatus,
+      shipperName: (customerName != null && customerName!.isNotEmpty)
+          ? customerName!
+          : 'Verified Shipper',
+      shipperPhone: customerPhone ?? '',
+      shipperRating: 4.8,
+      notes: (cleanNotes != null && cleanNotes.isNotEmpty) ? cleanNotes : null,
+      createdAt: DateTime.tryParse(createdAt ?? '') ?? DateTime.now(),
+      loadCode: loadId,
+      statusDisplay: statusDisplay,
+      expectedFareMax: expectedFareMax,
+      pickupDate: pickupDate,
+      pickupTime: pickupTime,
     );
   }
 
   Map<String, dynamic> toJson() => {
         if (id != null) 'id': id,
+        if (loadId != null) 'load_id': loadId,
+        'status': status,
+        if (statusDisplay != null) 'status_display': statusDisplay,
         'pickup_location': pickupLocation,
+        if (pickupCityState != null) 'pickup_city_state': pickupCityState,
         'pickup_lat': pickupLat?.toString(),
         'pickup_lng': pickupLng?.toString(),
         'delivery_location': deliveryLocation,
+        if (dropCityState != null) 'drop_city_state': dropCityState,
         'delivery_lat': deliveryLat?.toString(),
         'delivery_lng': deliveryLng?.toString(),
         'pickup_date': pickupDate,
+        if (pickupTime != null) 'pickup_time': pickupTime,
         'delivery_date': deliveryDate,
         'load_type': loadType,
         'weight': weight,
@@ -158,6 +345,8 @@ class LoadApiModel {
         'body_type': bodyType,
         'special_requirements': specialRequirements,
         'expected_price': expectedPrice.toString(),
+        if (expectedFareMax != null)
+          'expected_fare_max': expectedFareMax.toString(),
       };
 }
 

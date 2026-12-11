@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/cooli_bottom_navigation.dart';
+import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 import 'driver_home_screen.dart';
 import '../../jobs/screens/jobs_dashboard_screen.dart';
@@ -50,7 +51,15 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           setState(() {
             _currentIndex = index;
           });
-          if (index == 2) {
+          if (index == 1) {
+            final partner = ref.read(partnerNotifierProvider).partner;
+            if (partner.role == PartnerRole.truckDriver ||
+                partner.role == PartnerRole.fleetOwner) {
+              ref.read(truckNotifierProvider.notifier).loadTruckData();
+            } else {
+              ref.read(jobsNotifierProvider.notifier).loadJobs();
+            }
+          } else if (index == 2) {
             ref.read(earningsNotifierProvider.notifier).loadEarnings();
           }
         },

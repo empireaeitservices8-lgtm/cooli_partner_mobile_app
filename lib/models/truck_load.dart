@@ -30,6 +30,11 @@ class TruckLoad {
   final double shipperRating;
   final String? notes;
   final DateTime createdAt;
+  final String? loadCode;
+  final String? statusDisplay;
+  final double? expectedFareMax;
+  final String? pickupDate;
+  final String? pickupTime;
 
   const TruckLoad({
     required this.id,
@@ -51,6 +56,11 @@ class TruckLoad {
     required this.shipperRating,
     this.notes,
     required this.createdAt,
+    this.loadCode,
+    this.statusDisplay,
+    this.expectedFareMax,
+    this.pickupDate,
+    this.pickupTime,
   });
 
   TruckLoad copyWith({
@@ -73,6 +83,11 @@ class TruckLoad {
     double? shipperRating,
     String? notes,
     DateTime? createdAt,
+    String? loadCode,
+    String? statusDisplay,
+    double? expectedFareMax,
+    String? pickupDate,
+    String? pickupTime,
   }) {
     return TruckLoad(
       id: id ?? this.id,
@@ -94,6 +109,11 @@ class TruckLoad {
       shipperRating: shipperRating ?? this.shipperRating,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
+      loadCode: loadCode ?? this.loadCode,
+      statusDisplay: statusDisplay ?? this.statusDisplay,
+      expectedFareMax: expectedFareMax ?? this.expectedFareMax,
+      pickupDate: pickupDate ?? this.pickupDate,
+      pickupTime: pickupTime ?? this.pickupTime,
     );
   }
 }

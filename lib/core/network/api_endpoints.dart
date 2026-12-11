@@ -69,15 +69,14 @@ class ApiEndpoints {
       '/api/parcel-bookings/$id/in-transit/';
   static String verifyParcelReceiverPin(dynamic id) =>
       '/api/parcel-bookings/$id/verify-receiver-pin/';
-  static const String truckBookings = '/api/truck-bookings/';
+
   static String bookingById(dynamic id) => '/api/bookings/$id/';
   static const String driverAcceptRequest = '/api/driver/request/accept/';
   static String acceptBooking(dynamic id) => '/api/bookings/$id/accept/';
   static String rejectBooking(dynamic id) => '/api/bookings/$id/reject/';
   static String updateBookingStatus(dynamic id) =>
       '/api/bookings/$id/update_status/';
-  static String verifyBookingOtp(dynamic id) =>
-      '/api/bookings/$id/verify-otp/';
+  static String verifyBookingOtp(dynamic id) => '/api/bookings/$id/verify-otp/';
   static String completeBooking(dynamic id) => '/api/bookings/$id/complete/';
   static String bookingPaymentQr(dynamic id, {String upiId = ''}) =>
       '/api/bookings/$id/payment-qr/?upi_id=${Uri.encodeQueryComponent(upiId)}';
@@ -105,6 +104,7 @@ class ApiEndpoints {
 
   // Load & Quotations
   static const String loads = '/api/loads/';
+  static const String availableLoads = '/api/loads/available/';
   static String searchLoads({
     required String pickup,
     required String delivery,
@@ -141,4 +141,8 @@ class ApiEndpoints {
   static const String offers = '/api/offers/';
   static const String activeOffers = '/api/offers/active_offers/';
   static const String validatePromo = '/api/offers/validate_promo/';
+
+  //Truck / BlackBluck
+
+  static const String truckBookings = '/api/truck-bookings/';
 }

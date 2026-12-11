@@ -126,6 +126,7 @@ abstract class DriverApiRepository {
 
   // Loads & Quotations
   Future<List<LoadApiModel>> getLoads();
+  Future<List<LoadApiModel>> getAvailableLoads();
   Future<List<LoadApiModel>> searchLoads({
     required String pickup,
     required String delivery,
@@ -1144,16 +1145,34 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   // ──────────────────────── Loads & Quotations ───────────────────────────
+  List<LoadApiModel> _parseLoadsResponse(dynamic data) {
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => LoadApiModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } else if (data is Map<String, dynamic>) {
+      final listData = data['results'] ?? data['data'] ?? data['loads'];
+      if (listData is List) {
+        return listData
+            .whereType<Map>()
+            .map((e) => LoadApiModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+    }
+    return [];
+  }
+
   @override
   Future<List<LoadApiModel>> getLoads() async {
     final response = await _client.get(ApiEndpoints.loads);
-    final data = response.data;
-    if (data is List) {
-      return data
-          .map((e) => LoadApiModel.fromJson(e as Map<String, dynamic>))
-          .toList();
-    }
-    return [];
+    return _parseLoadsResponse(response.data);
+  }
+
+  @override
+  Future<List<LoadApiModel>> getAvailableLoads() async {
+    final response = await _client.get(ApiEndpoints.availableLoads);
+    return _parseLoadsResponse(response.data);
   }
 
   @override
