@@ -79,7 +79,8 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
   Future<void> toggleOnlineStatus() async {
     _hasUserToggledOnline = true;
     final nextStatus = !state.partner.isOnline;
-    state = state.copyWith(partner: state.partner.copyWith(isOnline: nextStatus));
+    state =
+        state.copyWith(partner: state.partner.copyWith(isOnline: nextStatus));
     try {
       await ref.read(profileRepositoryProvider).setOnlineStatus(nextStatus);
       if (nextStatus) {
@@ -94,7 +95,8 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
       }
       ref.read(jobsNotifierProvider.notifier).loadJobs();
     } catch (_) {
-      state = state.copyWith(partner: state.partner.copyWith(isOnline: !nextStatus));
+      state = state.copyWith(
+          partner: state.partner.copyWith(isOnline: !nextStatus));
     }
   }
 
@@ -112,20 +114,28 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
         await ref.read(profileRepositoryProvider).setOnlineStatus(false);
       } catch (_) {}
     }
-    await ref.read(vehicleNotifierProvider.notifier).loadVehicles(effectivePartner);
+    await ref
+        .read(vehicleNotifierProvider.notifier)
+        .loadVehicles(effectivePartner);
     if (effectivePartner.activeVehicleId != null) {
-      ref.read(vehicleNotifierProvider.notifier).setActiveVehicle(effectivePartner.activeVehicleId!);
+      ref
+          .read(vehicleNotifierProvider.notifier)
+          .setActiveVehicle(effectivePartner.activeVehicleId!);
     }
   }
 
   Future<void> setWorkPreference(WorkPreference pref) async {
-    state = state.copyWith(partner: state.partner.copyWith(workPreference: pref));
+    state =
+        state.copyWith(partner: state.partner.copyWith(workPreference: pref));
     try {
-      await ref.read(profileRepositoryProvider).updateProfile(workPreference: pref);
+      await ref
+          .read(profileRepositoryProvider)
+          .updateProfile(workPreference: pref);
     } catch (_) {}
   }
 
-  Future<void> updateProfile({String? name, String? email, String? city}) async {
+  Future<void> updateProfile(
+      {String? name, String? email, String? city}) async {
     state = state.copyWith(isLoading: true);
     try {
       final updated = await ref.read(profileRepositoryProvider).updateProfile(
@@ -135,12 +145,14 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
           );
       state = state.copyWith(partner: updated, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Could not update profile');
+      state =
+          state.copyWith(isLoading: false, error: 'Could not update profile');
     }
   }
 }
 
-final partnerNotifierProvider = StateNotifierProvider<PartnerNotifier, PartnerState>((ref) {
+final partnerNotifierProvider =
+    StateNotifierProvider<PartnerNotifier, PartnerState>((ref) {
   return PartnerNotifier(ref);
 });
 
@@ -152,10 +164,24 @@ final isOnlineProvider = Provider<bool>((ref) {
 // Backend-driven profile data providers
 final bankAccountProvider = FutureProvider<BankAccount>((ref) async {
   final partner = ref.read(partnerNotifierProvider).partner;
-  return ref.watch(profileRepositoryProvider).getBankAccount(
+  final account = await ref.watch(profileRepositoryProvider).getBankAccount(
         driverId: partner.id,
         isRider: partner.role == PartnerRole.rider,
+        isBlackbuck: partner.role == PartnerRole.truckDriver,
       );
+  if (account.accountHolderName.isEmpty && partner.name.isNotEmpty) {
+    return BankAccount(
+      id: account.id,
+      accountHolderName: partner.name,
+      bankName: account.bankName,
+      accountNumber: account.accountNumber,
+      fullAccountNumber: account.fullAccountNumber,
+      ifscCode: account.ifscCode,
+      isVerified: account.isVerified,
+      isPrimary: account.isPrimary,
+    );
+  }
+  return account;
 });
 
 final driverRatingsProvider =
@@ -164,6 +190,7 @@ final driverRatingsProvider =
   return ref.watch(profileRepositoryProvider).getDriverRatingsData(
         driverId: partner.id,
         isRider: partner.role == PartnerRole.rider,
+        isBlackbuck: partner.role == PartnerRole.truckDriver,
       );
 });
 
@@ -172,8 +199,7 @@ final ratingSummaryProvider = FutureProvider<RatingSummary>((ref) async {
   return ref.read(profileRepositoryProvider).mapRatingSummary(res);
 });
 
-final partnerReviewsProvider =
-    FutureProvider<List<PartnerReview>>((ref) async {
+final partnerReviewsProvider = FutureProvider<List<PartnerReview>>((ref) async {
   final res = await ref.watch(driverRatingsProvider.future);
   return ref.read(profileRepositoryProvider).mapPartnerReviews(res);
 });

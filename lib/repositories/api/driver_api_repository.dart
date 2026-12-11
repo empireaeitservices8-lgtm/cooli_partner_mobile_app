@@ -27,10 +27,27 @@ abstract class DriverApiRepository {
   Future<DriverProfileModel> getDriverProfile();
   Future<DriverProfileModel> getDriverProfileDetails({dynamic driverId});
   Future<DriverProfileModel> getRiderProfileDetails({dynamic driverId});
+  Future<DriverProfileModel> getBlackbuckProfileDetails({dynamic blackbuckId});
   Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId});
   Future<DriverDocumentsResponse> getRiderDocuments({dynamic driverId});
+  Future<DriverDocumentsResponse> getBlackbuckDocuments({dynamic blackbuckId});
   Future<DriverBankAccountResponse> getDriverBankAccount({dynamic driverId});
   Future<DriverBankAccountResponse> getRiderBankAccount({dynamic driverId});
+  Future<DriverBankAccountResponse> getBlackbuckBankAccount({
+    dynamic blackbuckId,
+  });
+  Future<DriverBankAccountResponse> updateDriverBankAccount({
+    required dynamic driverId,
+    required String bankName,
+    required String bankAccountNumber,
+    required String ifscCode,
+  });
+  Future<DriverBankAccountResponse> updateBlackbuckBankAccount({
+    required dynamic blackbuckId,
+    required String bankName,
+    required String bankAccountNumber,
+    required String ifscCode,
+  });
   Future<DriverBankAccountResponse> updateRiderBankAccount({
     required dynamic driverId,
     required String bankName,
@@ -39,6 +56,7 @@ abstract class DriverApiRepository {
   });
   Future<DriverRatingsResponse> getDriverRatings({dynamic driverId});
   Future<DriverRatingsResponse> getRiderRatings({dynamic driverId});
+  Future<DriverRatingsResponse> getBlackbuckRatings({dynamic blackbuckId});
   Future<DriverSafetySosResponse> getDriverSafetySos({dynamic driverId});
   Future<DriverSupportResponse> getDriverSupport({dynamic driverId});
   Future<DriverSupportResponse> getRiderSupport({dynamic driverId});
@@ -62,6 +80,7 @@ abstract class DriverApiRepository {
   Future<List<VehicleApiModel>> getVehicles();
   Future<List<VehicleApiModel>> getPorterVehicles({dynamic driverId});
   Future<List<VehicleApiModel>> getRiderVehicles({dynamic driverId});
+  Future<VehicleApiModel> getVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> getPorterVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> getRiderVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle);
@@ -144,6 +163,12 @@ abstract class DriverApiRepository {
     required int month,
     required int year,
     bool showAllMonth = true,
+  });
+  Future<PorterEarningsResponse> getBlackbuckEarnings({
+    required int userId,
+    required int month,
+    required int year,
+    required String date,
   });
   Future<List<WalletTransactionModel>> getWalletTransactions();
 
@@ -430,6 +455,19 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
+  Future<DriverProfileModel> getBlackbuckProfileDetails({
+    dynamic blackbuckId,
+  }) async {
+    final map = await _resolveAndFetchDriverMap(
+      ({dynamic driverId}) =>
+          ApiEndpoints.blackbuckProfile(blackbuckId: driverId),
+      driverId: blackbuckId,
+      errorMessage: 'Empty BlackBuck profile details response',
+    );
+    return DriverProfileModel.fromJson(map);
+  }
+
+  @override
   Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId}) async {
     final map = await _resolveAndFetchDriverMap(
       ApiEndpoints.driverDocuments,
@@ -445,6 +483,19 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       ApiEndpoints.riderDocuments,
       driverId: driverId,
       errorMessage: 'Empty rider documents response',
+    );
+    return DriverDocumentsResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverDocumentsResponse> getBlackbuckDocuments({
+    dynamic blackbuckId,
+  }) async {
+    final map = await _resolveAndFetchDriverMap(
+      ({dynamic driverId}) =>
+          ApiEndpoints.blackbuckDocuments(blackbuckId: driverId),
+      driverId: blackbuckId,
+      errorMessage: 'Empty BlackBuck documents response',
     );
     return DriverDocumentsResponse.fromJson(map);
   }
@@ -471,6 +522,76 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       errorMessage: 'Empty rider bank account response',
     );
     return DriverBankAccountResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverBankAccountResponse> getBlackbuckBankAccount({
+    dynamic blackbuckId,
+  }) async {
+    final map = await _resolveAndFetchDriverMap(
+      ({dynamic driverId}) =>
+          ApiEndpoints.blackbuckBankAccount(blackbuckId: driverId),
+      driverId: blackbuckId,
+      errorMessage: 'Empty BlackBuck bank account response',
+    );
+    return DriverBankAccountResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverBankAccountResponse> updateDriverBankAccount({
+    required dynamic driverId,
+    required String bankName,
+    required String bankAccountNumber,
+    required String ifscCode,
+  }) async {
+    final parsedDriverId =
+        int.tryParse(driverId?.toString() ?? '') ?? driverId;
+    final response = await _client.post(
+      ApiEndpoints.driverBankAccount(),
+      data: {
+        'driver_id': parsedDriverId,
+        'bank_name': bankName,
+        'bank_account_number': bankAccountNumber,
+        'ifsc_code': ifscCode,
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return DriverBankAccountResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return DriverBankAccountResponse.fromJson(
+        Map<String, dynamic>.from(data),
+      );
+    }
+    throw Exception('Empty driver bank account update response');
+  }
+
+  @override
+  Future<DriverBankAccountResponse> updateBlackbuckBankAccount({
+    required dynamic blackbuckId,
+    required String bankName,
+    required String bankAccountNumber,
+    required String ifscCode,
+  }) async {
+    final response = await _client.post(
+      ApiEndpoints.blackbuckBankAccount(blackbuckId: blackbuckId),
+      data: {
+        'bank_name': bankName,
+        'bank_account_number': bankAccountNumber,
+        'ifsc_code': ifscCode,
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return DriverBankAccountResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return DriverBankAccountResponse.fromJson(
+        Map<String, dynamic>.from(data),
+      );
+    }
+    throw Exception('Empty BlackBuck bank account update response');
   }
 
   @override
@@ -526,6 +647,19 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       ApiEndpoints.riderRatings,
       driverId: driverId,
       errorMessage: 'Empty rider ratings response',
+    );
+    return DriverRatingsResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverRatingsResponse> getBlackbuckRatings({
+    dynamic blackbuckId,
+  }) async {
+    final map = await _resolveAndFetchDriverMap(
+      ({dynamic driverId}) =>
+          ApiEndpoints.blackbuckRatings(blackbuckId: driverId),
+      driverId: blackbuckId,
+      errorMessage: 'Empty BlackBuck ratings response',
     );
     return DriverRatingsResponse.fromJson(map);
   }
@@ -776,6 +910,13 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       _fetchVehicleByEndpoint(
         ApiEndpoints.porterVehicleById(vehicleId),
         'Empty porter vehicle response',
+      );
+
+  @override
+  Future<VehicleApiModel> getVehicleById(dynamic vehicleId) =>
+      _fetchVehicleByEndpoint(
+        ApiEndpoints.vehicleById(vehicleId),
+        'Empty vehicle response',
       );
 
   @override
@@ -1368,6 +1509,32 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       return PorterEarningsResponse.fromJson(Map<String, dynamic>.from(data));
     }
     return const PorterEarningsResponse();
+  }
+
+  @override
+  Future<PorterEarningsResponse> getBlackbuckEarnings({
+    required int userId,
+    required int month,
+    required int year,
+    required String date,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.blackbuckEarnings,
+      queryParameters: {
+        'user_id': userId,
+        'month': month,
+        'year': year,
+        'date': date,
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return PorterEarningsResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return PorterEarningsResponse.fromJson(Map<String, dynamic>.from(data));
+    }
+    throw Exception('Empty BlackBuck earnings response');
   }
 
   @override

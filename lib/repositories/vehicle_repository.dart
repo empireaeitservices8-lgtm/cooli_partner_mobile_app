@@ -34,6 +34,7 @@ class ApiVehicleRepository implements VehicleRepository {
       _resolveSinglePartnerVehicleTarget(
     Partner? partner, {
     required bool isRider,
+    required bool isBlackbuck,
   }) async {
     final driverIdStr = partner?.id.trim() ?? '';
     final partnerVehId = partner?.activeVehicleId?.trim();
@@ -53,7 +54,11 @@ class ApiVehicleRepository implements VehicleRepository {
     try {
       final profile = isRider
           ? await _api.getRiderProfileDetails(driverId: partner?.id)
-          : await _api.getDriverProfileDetails(driverId: partner?.id);
+          : (isBlackbuck
+              ? await _api.getBlackbuckProfileDetails(
+                  blackbuckId: partner?.id,
+                )
+              : await _api.getDriverProfileDetails(driverId: partner?.id));
       if (profile.primaryVehicleId != null &&
           profile.primaryVehicleId!.trim().isNotEmpty) {
         return (
@@ -63,7 +68,10 @@ class ApiVehicleRepository implements VehicleRepository {
       }
     } catch (_) {}
 
-    VehicleApiModel? pickMatchingVehicle(List<VehicleApiModel> list) {
+    VehicleApiModel? pickMatchingVehicle(
+      List<VehicleApiModel> list, {
+      bool allowFirstFallback = true,
+    }) {
       if (list.isEmpty) return null;
       if (driverIdStr.isNotEmpty) {
         for (final v in list) {
@@ -72,14 +80,19 @@ class ApiVehicleRepository implements VehicleRepository {
           }
         }
       }
-      return list.first;
+      return allowFirstFallback ? list.first : null;
     }
 
     try {
       final partnerList = isRider
           ? await _api.getRiderVehicles(driverId: partner?.id)
-          : await _api.getPorterVehicles(driverId: partner?.id);
-      final match = pickMatchingVehicle(partnerList);
+          : (isBlackbuck
+              ? await _api.getVehicles()
+              : await _api.getPorterVehicles(driverId: partner?.id));
+      final match = pickMatchingVehicle(
+        partnerList,
+        allowFirstFallback: !isBlackbuck,
+      );
       final idStr = match?.id?.toString().trim();
       if (idStr != null && idStr.isNotEmpty) {
         return (vehicleId: idStr, fallbackModel: match);
@@ -88,7 +101,10 @@ class ApiVehicleRepository implements VehicleRepository {
 
     try {
       final apiList = await _api.getVehicles();
-      final match = pickMatchingVehicle(apiList);
+      final match = pickMatchingVehicle(
+        apiList,
+        allowFirstFallback: !isBlackbuck,
+      );
       final idStr = match?.id?.toString().trim();
       if (idStr != null && idStr.isNotEmpty) {
         return (vehicleId: idStr, fallbackModel: match);
@@ -98,7 +114,9 @@ class ApiVehicleRepository implements VehicleRepository {
     try {
       final docsRes = isRider
           ? await _api.getRiderDocuments(driverId: partner?.id)
-          : await _api.getDriverDocuments(driverId: partner?.id);
+          : (isBlackbuck
+              ? await _api.getBlackbuckDocuments(blackbuckId: partner?.id)
+              : await _api.getDriverDocuments(driverId: partner?.id));
       for (final docMap in docsRes.vehiclesDocuments) {
         final idStr = (docMap['id'] ?? docMap['vehicle_id'])?.toString().trim();
         if (idStr != null && idStr.isNotEmpty) {
@@ -123,10 +141,12 @@ class ApiVehicleRepository implements VehicleRepository {
 
     final isPorter = partner?.role == PartnerRole.porter;
     final isRider = partner?.role == PartnerRole.rider;
-    if (isPorter || isRider) {
+    final isBlackbuck = partner?.role == PartnerRole.truckDriver;
+    if (isPorter || isRider || isBlackbuck) {
       final target = await _resolveSinglePartnerVehicleTarget(
         partner,
         isRider: isRider,
+        isBlackbuck: isBlackbuck,
       );
       final vehicleId = target.vehicleId;
       if (vehicleId == null || vehicleId.isEmpty) {
@@ -137,7 +157,9 @@ class ApiVehicleRepository implements VehicleRepository {
       try {
         final vehicleDetails = isRider
             ? await _api.getRiderVehicleById(vehicleId)
-            : await _api.getPorterVehicleById(vehicleId);
+            : (isBlackbuck
+                ? await _api.getVehicleById(vehicleId)
+                : await _api.getPorterVehicleById(vehicleId));
         await UserPreferencesService.setActiveVehicleId(
           vehicleId,
           driverId: currentPartnerId,

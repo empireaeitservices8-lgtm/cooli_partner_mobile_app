@@ -67,7 +67,8 @@ class ConfirmationDialog extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDangerous ? AppColors.errorLight : AppColors.infoLight,
+                  color:
+                      isDangerous ? AppColors.errorLight : AppColors.infoLight,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -195,12 +196,18 @@ class CooliBottomSheet extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    title!,
-                    style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
+                  Expanded(
+                    child: Text(
+                      title!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.titleMedium
+                          .copyWith(fontWeight: FontWeight.w800),
+                    ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 22, color: AppColors.textSecondary),
+                    icon: const Icon(Icons.close_rounded,
+                        size: 22, color: AppColors.textSecondary),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],

@@ -64,7 +64,8 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
           : null;
 
       final isSingleVehiclePartner = partner.role == PartnerRole.porter ||
-          partner.role == PartnerRole.rider;
+          partner.role == PartnerRole.rider ||
+          partner.role == PartnerRole.truckDriver;
       state = state.copyWith(
         vehicles: vehicles,
         activeVehicle: active,

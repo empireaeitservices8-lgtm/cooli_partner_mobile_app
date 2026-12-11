@@ -84,14 +84,16 @@ class ProfileScreen extends ConsumerWidget {
     WidgetRef ref,
     Partner partner,
   ) async {
-    final isRider = partner.role == PartnerRole.rider;
     final profile = await _fetchWithLoading(
       context,
       () {
         final api = ref.read(driverApiRepositoryProvider);
-        return isRider
-            ? api.getRiderProfileDetails(driverId: partner.id)
-            : api.getDriverProfileDetails(driverId: partner.id);
+        return switch (partner.role) {
+          PartnerRole.rider => api.getRiderProfileDetails(driverId: partner.id),
+          PartnerRole.truckDriver =>
+            api.getBlackbuckProfileDetails(blackbuckId: partner.id),
+          _ => api.getDriverProfileDetails(driverId: partner.id),
+        };
       },
       errorMessage: 'Could not load personal information.',
     );
@@ -136,9 +138,11 @@ class ProfileScreen extends ConsumerWidget {
           InfoRow(
             label: 'Partner Type',
             value: roleLabel,
-            icon: isRider
-                ? Icons.local_taxi_outlined
-                : Icons.inventory_2_outlined,
+            icon: switch (partner.role) {
+              PartnerRole.rider => Icons.local_taxi_outlined,
+              PartnerRole.truckDriver => Icons.local_shipping_outlined,
+              _ => Icons.inventory_2_outlined,
+            },
           ),
           InfoRow(
             label: 'Verification Status',
@@ -283,7 +287,8 @@ class ProfileScreen extends ConsumerWidget {
                     subtitle: 'Name, phone, and profile credentials',
                     onTap: () {
                       if (partner.role == PartnerRole.porter ||
-                          partner.role == PartnerRole.rider) {
+                          partner.role == PartnerRole.rider ||
+                          partner.role == PartnerRole.truckDriver) {
                         _showPersonalInformation(context, ref, partner);
                         return;
                       }
@@ -343,7 +348,9 @@ class ProfileScreen extends ConsumerWidget {
                     },
                   ),
                   if (partner.role != PartnerRole.porter &&
-                      partner.role != PartnerRole.rider) ...[
+                      partner.role != PartnerRole.rider &&
+                      partner.role != PartnerRole.truckDriver &&
+                      partner.role != PartnerRole.fleetOwner) ...[
                     const Divider(indent: 56),
                     _buildMenuItem(
                       icon: Icons.shield_outlined,

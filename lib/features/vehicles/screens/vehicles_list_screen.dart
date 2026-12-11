@@ -137,14 +137,11 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
               final phone = phoneController.text.trim();
               if (name.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Please enter a driver name.')),
+                  const SnackBar(content: Text('Please enter a driver name.')),
                 );
                 return;
               }
-              await ref
-                  .read(vehicleNotifierProvider.notifier)
-                  .assignDriver(
+              await ref.read(vehicleNotifierProvider.notifier).assignDriver(
                     vehicleId: vehicle.id,
                     driverName: name,
                     driverPhone: phone,
@@ -304,7 +301,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('CANCEL / KEEP TRUCK',
-                style: TextStyle(fontWeight: FontWeight.w700, color: Colors.black54)),
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: Colors.black54)),
           ),
           ElevatedButton.icon(
             onPressed: () async {
@@ -324,7 +322,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Failed to delete vehicle/depot. Please try again.'),
+                      content: Text(
+                          'Failed to delete vehicle/depot. Please try again.'),
                     ),
                   );
                 }
@@ -575,14 +574,15 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
     final allVehicles = vehicleState.vehicles;
 
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
-    final isTruckDriver = partner.role == PartnerRole.truckDriver;
-    final isPorterOrRider =
-        partner.role == PartnerRole.porter || partner.role == PartnerRole.rider;
+    final isPorterOrRider = partner.role == PartnerRole.porter ||
+        partner.role == PartnerRole.rider ||
+        partner.role == PartnerRole.truckDriver;
 
     // Filter vehicles for fleet owner tabs (strictly commercial trucks and containers)
     final filteredVehicles = isFleetOwner
         ? allVehicles.where((v) {
-            if (v.type != VehicleType.heavyTruck && v.type != VehicleType.container) {
+            if (v.type != VehicleType.heavyTruck &&
+                v.type != VehicleType.container) {
               return false;
             }
             switch (_selectedFleetFilter) {
@@ -621,10 +621,9 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
         roleColor = const Color(0xFFD97706);
         break;
       case PartnerRole.truckDriver:
-        screenTitle = 'Heavy Freight Trucks';
-        screenSubtitle =
-            'Registered commercial freight truck linked under K.V. Logistics Fleet.';
-        roleColor = AppColors.secondaryPurple;
+        screenTitle = 'My Vehicle';
+        screenSubtitle = 'Vehicle details linked to your profile.';
+        roleColor = const Color(0xFFD97706);
         break;
       case PartnerRole.fleetOwner:
         screenTitle = 'Commercial Truck Fleet';
@@ -648,38 +647,42 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        screenTitle,
-                        style: AppTextStyles.headline
-                            .copyWith(fontWeight: FontWeight.w900),
-                      ),
-                      Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: roleColor.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          screenTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.headline
+                              .copyWith(fontWeight: FontWeight.w900),
                         ),
-                        child: Text(
-                          'REGISTERED: ${(isPorterOrRider && vehicleState.porterVehicleDetails?.partnerLabel?.trim().isNotEmpty == true ? vehicleState.porterVehicleDetails!.partnerLabel!.trim() : partner.role.title).toUpperCase()}',
-                          style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: roleColor),
+                        Container(
+                          margin: const EdgeInsets.only(top: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: roleColor.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'REGISTERED: ${(isPorterOrRider && vehicleState.porterVehicleDetails?.partnerLabel?.trim().isNotEmpty == true ? vehicleState.porterVehicleDetails!.partnerLabel!.trim() : partner.role.title).toUpperCase()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: roleColor),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   if (!isPorterOrRider)
                     IconButton(
-                      icon: Icon(
-                          Icons.add_circle_outline_rounded,
-                          color: roleColor,
-                          size: 28),
+                      icon: Icon(Icons.add_circle_outline_rounded,
+                          color: roleColor, size: 28),
                       tooltip: isFleetOwner ? 'Add Fleet Truck' : 'Add Vehicle',
                       onPressed: () => context.push('/vehicles/add'),
                     ),
@@ -715,43 +718,53 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(8),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(Icons.domain_rounded,
+                                      color: Colors.white, size: 20),
                                 ),
-                                child: const Icon(Icons.domain_rounded,
-                                    color: Colors.white, size: 20),
-                              ),
-                              const SizedBox(width: 8),
-                              const Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'K.V. Logistics Fleet Hub',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 15,
-                                    ),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'K.V. Logistics Fleet Hub',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Fleet Owner: Suresh Nair (CP50901)',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  Text(
-                                    'Fleet Owner: Suresh Nair (CP50901)',
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Container(
+                            constraints: const BoxConstraints(maxWidth: 105),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
@@ -760,6 +773,9 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                             ),
                             child: Text(
                               '${allVehicles.length} FLEET TRUCKS',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 9.5,
@@ -871,45 +887,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                       FilterChipWidget(
                         label: 'Unassigned Trucks ($unassignedCount)',
                         isSelected: _selectedFleetFilter == 'unassigned',
-                        onTap: () => setState(
-                            () => _selectedFleetFilter = 'unassigned'),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else if (isTruckDriver) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEDE9FE),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFC4B5FD)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.domain_rounded,
-                          color: Color(0xFF6D28D9), size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Fleet Affiliation: K.V. Logistics',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF5B21B6),
-                                  fontSize: 12.5),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Fleet Owner: Suresh Nair • Your assigned commercial carrier is displayed below.',
-                              style: const TextStyle(
-                                  color: Color(0xFF6D28D9), fontSize: 11),
-                            ),
-                          ],
-                        ),
+                        onTap: () =>
+                            setState(() => _selectedFleetFilter = 'unassigned'),
                       ),
                     ],
                   ),
@@ -936,8 +915,9 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                       ? 'No vehicle details added in registration.'
                       : 'Add a vehicle to start receiving job requests and managing dispatch.',
                   actionLabel: isPorterOrRider ? null : 'ADD VEHICLE',
-                  onAction:
-                      isPorterOrRider ? null : () => context.push('/vehicles/add'),
+                  onAction: isPorterOrRider
+                      ? null
+                      : () => context.push('/vehicles/add'),
                 )
               else if (isPorterOrRider &&
                   vehicleState.porterVehicleDetails != null &&
@@ -962,7 +942,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                           ? () => _showAssignDriverDialog(context, vehicle)
                           : null,
                       onDelete: isFleetOwner
-                          ? () => _showDeleteVehicleWarningDialog(context, vehicle)
+                          ? () =>
+                              _showDeleteVehicleWarningDialog(context, vehicle)
                           : null,
                       onViewDetails: () {
                         context.push('/vehicles/details', extra: vehicle);
@@ -973,7 +954,8 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                             .setActiveVehicle(vehicle.id);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('${vehicle.makeModel} set as active commercial vehicle.'),
+                            content: Text(
+                                '${vehicle.makeModel} set as active commercial vehicle.'),
                             backgroundColor: AppColors.success,
                           ),
                         );

@@ -28,14 +28,17 @@ class ApiLogEntry {
     this.errorMessage,
   });
 
-  bool get isSuccess => statusCode != null && statusCode! >= 200 && statusCode! < 300;
-  bool get isError => type == 'ERROR' || (statusCode != null && statusCode! >= 400);
+  bool get isSuccess =>
+      statusCode != null && statusCode! >= 200 && statusCode! < 300;
+  bool get isError =>
+      type == 'ERROR' || (statusCode != null && statusCode! >= 400);
 }
 
 /// Global stream/list of in-memory logs so the app UI can display them live
 class ApiLogBuffer {
   static final List<ApiLogEntry> _logs = [];
-  static final ValueNotifier<List<ApiLogEntry>> logsNotifier = ValueNotifier<List<ApiLogEntry>>([]);
+  static final ValueNotifier<List<ApiLogEntry>> logsNotifier =
+      ValueNotifier<List<ApiLogEntry>>([]);
 
   static List<ApiLogEntry> get logs => List.unmodifiable(_logs);
 
@@ -58,32 +61,20 @@ class ApiLogBuffer {
 class ApiConsoleLogger extends Interceptor {
   final bool enableConsoleLog;
 
+  static bool isPorterMode = false;
+
   ApiConsoleLogger({this.enableConsoleLog = true});
 
-  static const List<String> _suppressedRidePathPrefixes = [
-    '/api/ride',
-    '/api/rider-bookings',
-    '/api/truck-bookings',
-    '/api/bookings',
-    '/api/driver/request',
-    '/api/trips',
-    '/api/drivers/update_location',
-    '/api/drivers/match_drivers',
-    '/api/drivers/toggle_online',
-    '/api/drivers/dashboard',
-    '/api/ratings',
-  ];
-
-  bool _shouldLogToConsole(RequestOptions options) {
-    if (!enableConsoleLog) return false;
-    if (options.extra['forceConsoleLog'] == true) return true;
+  String? _consoleApiLabel(RequestOptions options) {
+    if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
-    for (final prefix in _suppressedRidePathPrefixes) {
-      if (path == prefix || path.startsWith('$prefix/')) {
-        return false;
-      }
+    if (path.startsWith('/api/fleet-management/')) return 'FLEET';
+    if (isPorterMode ||
+        path.startsWith('/api/porter/') ||
+        path.startsWith('/api/parcel-bookings/')) {
+      return 'PORTER';
     }
-    return true;
+    return null;
   }
 
   static const String _lineSeparator =
@@ -122,35 +113,10 @@ class ApiConsoleLogger extends Interceptor {
       ),
     );
 
-    if (_shouldLogToConsole(options)) {
+    final apiLabel = _consoleApiLabel(options);
+    if (apiLabel != null) {
       debugPrint('\n┌$_lineSeparator');
-      debugPrint('│ 🚀 [DIO REQUEST] ── $method $url');
-      debugPrint('├$_lineSeparator');
-
-      if (options.queryParameters.isNotEmpty) {
-        debugPrint('│ 🔍 Query Params:');
-        debugPrint('│   ${_formatJson(options.queryParameters).replaceAll('\n', '\n│   ')}');
-      }
-
-      if (options.headers.isNotEmpty) {
-        final safeHeaders = Map<String, dynamic>.from(options.headers);
-        if (safeHeaders.containsKey('Authorization')) {
-          final auth = safeHeaders['Authorization'].toString();
-          if (auth.length > 25) {
-            safeHeaders['Authorization'] = '${auth.substring(0, 15)}...${auth.substring(auth.length - 8)}';
-          }
-        }
-        debugPrint('│ 📋 Headers:');
-        debugPrint('│   ${_formatJson(safeHeaders).replaceAll('\n', '\n│   ')}');
-      }
-
-      if (options.data != null) {
-        debugPrint('│ 📦 Request Payload:');
-        debugPrint('│   ${_formatJson(options.data).replaceAll('\n', '\n│   ')}');
-      } else {
-        debugPrint('│ 📦 Request Payload: <EMPTY>');
-      }
-
+      debugPrint('│ 🚀 [$apiLabel API] ── $method $url');
       debugPrint('└$_lineSeparator\n');
     }
 
@@ -159,7 +125,8 @@ class ApiConsoleLogger extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    final startTime = response.requestOptions.extra['request_start_time'] as int?;
+    final startTime =
+        response.requestOptions.extra['request_start_time'] as int?;
     final durationMs = startTime != null
         ? DateTime.now().millisecondsSinceEpoch - startTime
         : null;
@@ -182,18 +149,20 @@ class ApiConsoleLogger extends Interceptor {
       ),
     );
 
-    if (_shouldLogToConsole(response.requestOptions)) {
+    final apiLabel = _consoleApiLabel(response.requestOptions);
+    if (apiLabel != null) {
       final statusIcon = (statusCode >= 200 && statusCode < 300) ? '✅' : '⚠️';
 
       debugPrint('\n┌$_lineSeparator');
       debugPrint(
-        '│ $statusIcon [DIO RESPONSE: $statusCode] ── $method $url (${durationMs ?? '?'} ms)',
+        '│ $statusIcon [$apiLabel RESPONSE: $statusCode] ── $method $url (${durationMs ?? '?'} ms)',
       );
       debugPrint('├$_lineSeparator');
 
       if (response.data != null) {
         debugPrint('│ 📥 Response Body:');
-        debugPrint('│   ${_formatJson(response.data).replaceAll('\n', '\n│   ')}');
+        debugPrint(
+            '│   ${_formatJson(response.data).replaceAll('\n', '\n│   ')}');
       } else {
         debugPrint('│ 📥 Response Body: <EMPTY>');
       }
@@ -230,10 +199,11 @@ class ApiConsoleLogger extends Interceptor {
       ),
     );
 
-    if (_shouldLogToConsole(err.requestOptions)) {
+    final apiLabel = _consoleApiLabel(err.requestOptions);
+    if (apiLabel != null) {
       debugPrint('\n┌$_lineSeparator');
       debugPrint(
-        '│ ❌ [DIO ERROR: ${statusCode ?? 'NETWORK/TIMEOUT'}] ── $method $url (${durationMs ?? '?'} ms)',
+        '│ ❌ [$apiLabel API ERROR: ${statusCode ?? 'NETWORK/TIMEOUT'}] ── $method $url (${durationMs ?? '?'} ms)',
       );
       debugPrint('├$_lineSeparator');
       debugPrint('│ ❗ Error Type: ${err.type}');
@@ -241,12 +211,16 @@ class ApiConsoleLogger extends Interceptor {
 
       if (err.response?.data != null) {
         final dataStr = err.response!.data.toString().trim();
-        final isHtml = dataStr.startsWith('<!DOCTYPE') || dataStr.startsWith('<html') || dataStr.contains('</html>');
+        final isHtml = dataStr.startsWith('<!DOCTYPE') ||
+            dataStr.startsWith('<html') ||
+            dataStr.contains('</html>');
         debugPrint('│ 📥 Error Response:');
         if (isHtml) {
-          debugPrint('│   [HTML ${statusCode ?? 404} Page - Endpoint route not registered in Django backend URLconf]');
+          debugPrint(
+              '│   [HTML ${statusCode ?? 404} Page - Endpoint route not registered in Django backend URLconf]');
         } else {
-          debugPrint('│   ${_formatJson(err.response?.data).replaceAll('\n', '\n│   ')}');
+          debugPrint(
+              '│   ${_formatJson(err.response?.data).replaceAll('\n', '\n│   ')}');
         }
       }
 

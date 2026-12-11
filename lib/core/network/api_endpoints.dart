@@ -16,29 +16,43 @@ class ApiEndpoints {
 
   // Driver Management
   static const String drivers = '/api/drivers/';
-  static String _driverQueryEndpoint(String path, {dynamic driverId}) {
-    final idStr = driverId?.toString().trim() ?? '';
+  static String _driverQueryEndpoint(String path, {dynamic driverId}) =>
+      _queryEndpoint(path, 'driver_id', id: driverId);
+
+  static String _queryEndpoint(String path, String paramName, {dynamic id}) {
+    final idStr = id?.toString().trim() ?? '';
     if (idStr.isEmpty) return path;
-    return '$path?driver_id=${Uri.encodeQueryComponent(idStr)}';
+    return '$path?$paramName=${Uri.encodeQueryComponent(idStr)}';
   }
 
   static String driverProfile({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/profile/', driverId: driverId);
   static String riderProfile({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/profile/', driverId: driverId);
+  static String blackbuckProfile({dynamic blackbuckId}) =>
+      _queryEndpoint('/api/blackbuck/profile/', 'blackbuck_id', id: blackbuckId);
   static String driverDocuments({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/documents/', driverId: driverId);
   static String riderDocuments({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/documents/', driverId: driverId);
+  static String blackbuckDocuments({dynamic blackbuckId}) =>
+      _queryEndpoint('/api/blackbuck/documents/', 'blackbuck_id', id: blackbuckId);
   static String driverBankAccount({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/bank-account/', driverId: driverId);
   static String riderBankAccount({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/bank-account/', driverId: driverId);
+  static String blackbuckBankAccount({dynamic blackbuckId}) => _queryEndpoint(
+        '/api/blackbuck/bank-account/',
+        'blackbuck_id',
+        id: blackbuckId,
+      );
   static const String updateRiderBankAccount = '/api/rider/bank-account/';
   static String driverRatings({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/ratings/', driverId: driverId);
   static String riderRatings({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/ratings/', driverId: driverId);
+  static String blackbuckRatings({dynamic blackbuckId}) =>
+      _queryEndpoint('/api/blackbuck/ratings/', 'blackbuck_id', id: blackbuckId);
   static String driverSafetySos({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/safety-sos/', driverId: driverId);
   static String driverSupport({dynamic driverId}) =>
@@ -112,6 +126,7 @@ class ApiEndpoints {
   static const String earnings = '/api/earnings/';
   static const String earningsSummary = '/api/earnings/summary/';
   static const String porterEarnings = '/api/porter/earnings/';
+  static const String blackbuckEarnings = '/api/blackbuck/earnings/';
   static const String myWallet = '/api/wallets/my_wallet/';
   static const String withdrawWallet = '/api/wallets/withdraw/';
   static const String walletTransactions = '/api/wallet-transactions/';

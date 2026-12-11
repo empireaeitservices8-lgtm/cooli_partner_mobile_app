@@ -15,17 +15,20 @@ abstract class ProfileRepository {
   Future<BankAccount> getBankAccount({
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   });
   Future<BankAccount> updateBankAccount(
     BankAccount account, {
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   });
   Future<RatingSummary> getRatingSummary({dynamic driverId});
   Future<List<PartnerReview>> getReviews({dynamic driverId});
   Future<DriverRatingsResponse> getDriverRatingsData({
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   });
   RatingSummary mapRatingSummary(DriverRatingsResponse response);
   List<PartnerReview> mapPartnerReviews(DriverRatingsResponse response);
@@ -124,8 +127,9 @@ class ApiProfileRepository implements ProfileRepository {
             : fullAcc);
     final fallbackLabel =
         bank.displayLabel.isNotEmpty ? bank.displayLabel : 'Not added';
-    final hasBankDetails =
-        bank.bankName.isNotEmpty && fullAcc.isNotEmpty && bank.ifscCode.isNotEmpty;
+    final hasBankDetails = bank.bankName.isNotEmpty &&
+        fullAcc.isNotEmpty &&
+        bank.ifscCode.isNotEmpty;
 
     return BankAccount(
       id: bank.driverId?.toString() ?? '',
@@ -143,10 +147,13 @@ class ApiProfileRepository implements ProfileRepository {
   Future<BankAccount> getBankAccount({
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   }) async {
-    final bank = isRider
-        ? await _api.getRiderBankAccount(driverId: driverId)
-        : await _api.getDriverBankAccount(driverId: driverId);
+    final bank = isBlackbuck
+        ? await _api.getBlackbuckBankAccount(blackbuckId: driverId)
+        : (isRider
+            ? await _api.getRiderBankAccount(driverId: driverId)
+            : await _api.getDriverBankAccount(driverId: driverId));
     return _mapBankAccountResponse(bank);
   }
 
@@ -155,7 +162,17 @@ class ApiProfileRepository implements ProfileRepository {
     BankAccount account, {
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   }) async {
+    if (isBlackbuck) {
+      final updated = await _api.updateBlackbuckBankAccount(
+        blackbuckId: driverId,
+        bankName: account.bankName,
+        bankAccountNumber: account.fullAccountNumber,
+        ifscCode: account.ifscCode,
+      );
+      return _mapBankAccountResponse(updated);
+    }
     if (isRider) {
       final updated = await _api.updateRiderBankAccount(
         driverId: driverId,
@@ -165,22 +182,24 @@ class ApiProfileRepository implements ProfileRepository {
       );
       return _mapBankAccountResponse(updated);
     }
-    final current = _cachedProfile ?? await _api.getDriverProfile();
-    if (current.id != null) {
-      await _api.updateDriverProfile(current.id, {
-        'bank_name': account.bankName,
-        'bank_account_number': account.fullAccountNumber,
-        'ifsc_code': account.ifscCode,
-      });
-    }
-    return account;
+    final updated = await _api.updateDriverBankAccount(
+      driverId: driverId,
+      bankName: account.bankName,
+      bankAccountNumber: account.fullAccountNumber,
+      ifscCode: account.ifscCode,
+    );
+    return _mapBankAccountResponse(updated);
   }
 
   @override
   Future<DriverRatingsResponse> getDriverRatingsData({
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   }) {
+    if (isBlackbuck) {
+      return _api.getBlackbuckRatings(blackbuckId: driverId);
+    }
     return isRider
         ? _api.getRiderRatings(driverId: driverId)
         : _api.getDriverRatings(driverId: driverId);
@@ -203,8 +222,7 @@ class ApiProfileRepository implements ProfileRepository {
 
       final customerData = r['customer'];
       final customer = customerData is Map
-          ? (customerData['username'] ?? customerData['name'] ?? '')
-              .toString()
+          ? (customerData['username'] ?? customerData['name'] ?? '').toString()
           : (r['customer_name'] ?? r['reviewer_name'] ?? '').toString();
       final serviceStr =
           (r['service_type'] ?? r['job_type'] ?? '').toString().toLowerCase();

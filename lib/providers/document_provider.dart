@@ -43,6 +43,7 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
       final docs = await repo.getDocuments(
         driverId: resolvedDriverId,
         isRider: partner.role == PartnerRole.rider,
+        isBlackbuck: partner.role == PartnerRole.truckDriver,
       );
       state = state.copyWith(documents: docs, isLoading: false);
     } catch (e) {

@@ -103,7 +103,9 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
   Widget build(BuildContext context) {
     final role = ref.watch(partnerNotifierProvider).partner.role;
     final isCompactSupportView =
-        role == PartnerRole.porter || role == PartnerRole.rider;
+        role == PartnerRole.porter ||
+            role == PartnerRole.rider ||
+            role == PartnerRole.truckDriver;
     final supportAsync = ref.watch(driverSupportProvider);
     final supportData = supportAsync.valueOrNull;
     final helpline = (supportData?.supportHelpline.isNotEmpty == true)

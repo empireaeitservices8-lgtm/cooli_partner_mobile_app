@@ -571,7 +571,7 @@ class DriverDocumentsResponse {
   });
 
   factory DriverDocumentsResponse.fromJson(Map<String, dynamic> json) {
-    final rawVehicles = json['vehicles_documents'];
+    final rawVehicles = json['vehicles_documents'] ?? json['vehicles'];
     final vehicleDocs = rawVehicles is List
         ? rawVehicles
             .whereType<Map>()
@@ -580,7 +580,7 @@ class DriverDocumentsResponse {
         : const <Map<String, dynamic>>[];
 
     return DriverDocumentsResponse(
-      driverId: json['driver_id'],
+      driverId: json['driver_id'] ?? json['blackbuck_id'],
       verificationStatus: json['verification_status']?.toString() ?? 'pending',
       drivingLicence: json['driving_licence']?.toString().trim() ?? '',
       idProof: json['id_proof']?.toString().trim() ?? '',
@@ -616,7 +616,7 @@ class DriverBankAccountResponse {
 
   factory DriverBankAccountResponse.fromJson(Map<String, dynamic> json) {
     return DriverBankAccountResponse(
-      driverId: json['driver_id'],
+      driverId: json['driver_id'] ?? json['blackbuck_id'],
       accountHolderName: json['account_holder_name']?.toString().trim() ?? '',
       bankName: json['bank_name']?.toString().trim() ?? '',
       bankAccountNumber: json['bank_account_number']?.toString().trim() ?? '',

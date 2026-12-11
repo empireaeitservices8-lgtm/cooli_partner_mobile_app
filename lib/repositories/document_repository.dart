@@ -5,6 +5,7 @@ abstract class DocumentRepository {
   Future<List<PartnerDocument>> getDocuments({
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   });
   Future<PartnerDocument> uploadDocument({
     required DocumentType type,
@@ -33,14 +34,17 @@ class ApiDocumentRepository implements DocumentRepository {
   Future<List<PartnerDocument>> getDocuments({
     dynamic driverId,
     bool isRider = false,
+    bool isBlackbuck = false,
   }) async {
     final List<PartnerDocument> docs = [];
     String partnerId = driverId?.toString() ?? '';
 
     try {
-      final response = isRider
-          ? await _api.getRiderDocuments(driverId: driverId)
-          : await _api.getDriverDocuments(driverId: driverId);
+      final response = isBlackbuck
+          ? await _api.getBlackbuckDocuments(blackbuckId: driverId)
+          : (isRider
+              ? await _api.getRiderDocuments(driverId: driverId)
+              : await _api.getDriverDocuments(driverId: driverId));
       partnerId = response.driverId?.toString() ?? partnerId;
       final docStatus = _mapStatus(response.verificationStatus);
 

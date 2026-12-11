@@ -12,7 +12,9 @@ abstract class EarningsRepository {
     required DateTime selectedMonth,
     required DateTime selectedDate,
     bool isPorter = false,
+    bool isBlackbuck = false,
     dynamic driverId,
+    int? userId,
   });
 }
 
@@ -394,14 +396,24 @@ class ApiEarningsRepository implements EarningsRepository {
   Future<EarningsDashboardData> _getPorterEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isBlackbuck = false,
     dynamic driverId,
+    int? userId,
   }) async {
-    final porterRes = await _api.getPorterEarnings(
-      driverId: driverId,
-      month: selectedMonth.month,
-      year: selectedMonth.year,
-      showAllMonth: true,
-    );
+    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
+    final porterRes = isBlackbuck
+        ? await _api.getBlackbuckEarnings(
+            userId: userId!,
+            month: selectedMonth.month,
+            year: selectedMonth.year,
+            date: dateStr,
+          )
+        : await _api.getPorterEarnings(
+            driverId: driverId,
+            month: selectedMonth.month,
+            year: selectedMonth.year,
+            showAllMonth: true,
+          );
 
     final Map<String, CompletedTripEarning> deduped = {};
     for (final rawTrip in porterRes.trips) {
@@ -451,7 +463,6 @@ class ApiEarningsRepository implements EarningsRepository {
               : monthlyMinutesFromTrips,
     );
 
-    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
     final dailySummary = porterRes.dailySummary;
     final matchesSelectedDate = dailySummary.date == dateStr;
     final dailyTotalFromTrips =
@@ -503,13 +514,17 @@ class ApiEarningsRepository implements EarningsRepository {
     required DateTime selectedMonth,
     required DateTime selectedDate,
     bool isPorter = false,
+    bool isBlackbuck = false,
     dynamic driverId,
+    int? userId,
   }) async {
-    if (isPorter) {
+    if (isPorter || isBlackbuck) {
       return _getPorterEarningsDashboardData(
         selectedMonth: selectedMonth,
         selectedDate: selectedDate,
+        isBlackbuck: isBlackbuck,
         driverId: driverId,
+        userId: userId,
       );
     }
     final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);

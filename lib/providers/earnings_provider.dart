@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
+import '../services/user_preferences_service.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 
@@ -84,8 +85,7 @@ class EarningsState {
 class EarningsNotifier extends StateNotifier<EarningsState> {
   final Ref ref;
 
-  EarningsNotifier(this.ref)
-      : super(_initialState()) {
+  EarningsNotifier(this.ref) : super(_initialState()) {
     ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
       if (prev?.partner.id != next.partner.id ||
           prev?.partner.role != next.partner.role) {
@@ -117,11 +117,24 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
     try {
       final partner = ref.read(partnerNotifierProvider).partner;
       final repo = ref.read(earningsRepositoryProvider);
+      int? userId;
+      if (partner.role == PartnerRole.truckDriver) {
+        final savedAuth = await UserPreferencesService.getSavedAuthDetails();
+        userId = int.tryParse(savedAuth['user_id']?.toString() ?? '');
+        userId ??=
+            (await ref.read(driverApiRepositoryProvider).getDriverProfile())
+                .userId;
+        if (userId == null) {
+          throw Exception('BlackBuck user ID not found. Please log in again.');
+        }
+      }
       final dashboard = await repo.getEarningsDashboardData(
         selectedMonth: targetMonth,
         selectedDate: targetDate,
         isPorter: partner.role == PartnerRole.porter,
+        isBlackbuck: partner.role == PartnerRole.truckDriver,
         driverId: partner.id,
+        userId: userId,
       );
       if (!mounted ||
           state.selectedMonth != targetMonth ||
@@ -187,6 +200,7 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
   }
 }
 
-final earningsNotifierProvider = StateNotifierProvider<EarningsNotifier, EarningsState>((ref) {
+final earningsNotifierProvider =
+    StateNotifierProvider<EarningsNotifier, EarningsState>((ref) {
   return EarningsNotifier(ref);
 });
