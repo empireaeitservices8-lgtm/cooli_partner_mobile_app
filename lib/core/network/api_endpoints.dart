@@ -27,18 +27,21 @@ class ApiEndpoints {
 
   static String driverProfile({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/profile/', driverId: driverId);
+  static const String fleetProfile = '/driver/profile/';
   static String riderProfile({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/profile/', driverId: driverId);
   static String blackbuckProfile({dynamic blackbuckId}) =>
       _queryEndpoint('/api/blackbuck/profile/', 'blackbuck_id', id: blackbuckId);
   static String driverDocuments({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/documents/', driverId: driverId);
+  static const String fleetDocuments = '/driver/documents/';
   static String riderDocuments({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/documents/', driverId: driverId);
   static String blackbuckDocuments({dynamic blackbuckId}) =>
       _queryEndpoint('/api/blackbuck/documents/', 'blackbuck_id', id: blackbuckId);
   static String driverBankAccount({dynamic driverId}) =>
       _driverQueryEndpoint('/api/driver/bank-account/', driverId: driverId);
+  static const String fleetBankAccount = '/driver/bank-account/';
   static String riderBankAccount({dynamic driverId}) =>
       _driverQueryEndpoint('/api/rider/bank-account/', driverId: driverId);
   static String blackbuckBankAccount({dynamic blackbuckId}) => _queryEndpoint(
@@ -64,6 +67,7 @@ class ApiEndpoints {
   static const String riderPrivacyPolicy = '/api/rider/privacy-policy/';
   static const String driverLogout = '/api/driver/logout/';
   static const String riderLogout = '/api/rider/logout/';
+  static const String fleetLogout = '/logout/';
   static String driverById(dynamic id) => '/api/drivers/$id/';
   static const String updateLocation = '/api/drivers/update_location/';
   static const String toggleOnline = '/api/drivers/toggle_online/';
@@ -73,6 +77,7 @@ class ApiEndpoints {
 
   // Vehicle Management
   static const String vehicles = '/api/vehicles/';
+  static const String addFleetVehicle = '/vehicles/add/';
   static const String rideVehicleTypes = '/api/ride/vehicle-types/';
   static const String transportVehicleTypes = '/api/transport/vehicle-types/';
   static String vehicleById(dynamic id) => '/api/vehicles/$id/';

@@ -62,7 +62,8 @@ class ProfileScreen extends ConsumerWidget {
       result = null;
     }
 
-    if (context.mounted && Navigator.of(context, rootNavigator: true).canPop()) {
+    if (context.mounted &&
+        Navigator.of(context, rootNavigator: true).canPop()) {
       Navigator.of(context, rootNavigator: true).pop();
     }
     if (!context.mounted) return null;
@@ -92,6 +93,7 @@ class ProfileScreen extends ConsumerWidget {
           PartnerRole.rider => api.getRiderProfileDetails(driverId: partner.id),
           PartnerRole.truckDriver =>
             api.getBlackbuckProfileDetails(blackbuckId: partner.id),
+          PartnerRole.fleetOwner => api.getFleetProfileDetails(),
           _ => api.getDriverProfileDetails(driverId: partner.id),
         };
       },
@@ -99,10 +101,10 @@ class ProfileScreen extends ConsumerWidget {
     );
     if (profile == null || !context.mounted) return;
 
-    final displayName = (profile.fullName != null &&
-            profile.fullName!.trim().isNotEmpty)
-        ? profile.fullName!.trim()
-        : (profile.username.isNotEmpty ? profile.username : partner.name);
+    final displayName =
+        (profile.fullName != null && profile.fullName!.trim().isNotEmpty)
+            ? profile.fullName!.trim()
+            : (profile.username.isNotEmpty ? profile.username : partner.name);
     final roleLabel = (profile.partnerLabel != null &&
             profile.partnerLabel!.trim().isNotEmpty)
         ? profile.partnerLabel!.trim()
@@ -151,10 +153,10 @@ class ProfileScreen extends ConsumerWidget {
           ),
           InfoRow(
             label: 'Address',
-            value: (profile.address != null &&
-                    profile.address!.trim().isNotEmpty)
-                ? profile.address!.trim()
-                : 'Not added',
+            value:
+                (profile.address != null && profile.address!.trim().isNotEmpty)
+                    ? profile.address!.trim()
+                    : 'Not added',
             icon: Icons.location_on_outlined,
           ),
           InfoRow(
@@ -208,7 +210,8 @@ class ProfileScreen extends ConsumerWidget {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     [
-                      if (policy.version.isNotEmpty) 'Version ${policy.version}',
+                      if (policy.version.isNotEmpty)
+                        'Version ${policy.version}',
                       if (policy.lastUpdated.isNotEmpty)
                         'Updated ${policy.lastUpdated}',
                     ].join(' • '),
@@ -288,7 +291,8 @@ class ProfileScreen extends ConsumerWidget {
                     onTap: () {
                       if (partner.role == PartnerRole.porter ||
                           partner.role == PartnerRole.rider ||
-                          partner.role == PartnerRole.truckDriver) {
+                          partner.role == PartnerRole.truckDriver ||
+                          partner.role == PartnerRole.fleetOwner) {
                         _showPersonalInformation(context, ref, partner);
                         return;
                       }

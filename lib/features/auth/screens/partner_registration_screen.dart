@@ -2361,7 +2361,8 @@ class _PartnerRegistrationScreenState
 
   bool _validateCurrentStep() {
     if (_selectedRole == PartnerRole.rider ||
-        _selectedRole == PartnerRole.porter) {
+        _selectedRole == PartnerRole.porter ||
+        _selectedRole == PartnerRole.fleetOwner) {
       return true;
     }
     String? message;

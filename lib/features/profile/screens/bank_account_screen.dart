@@ -122,6 +122,8 @@ class BankAccountScreen extends ConsumerWidget {
                                   driverId: partner.id,
                                   isRider: partner.role == PartnerRole.rider,
                                   isBlackbuck: isBlackbuck,
+                                  isFleetOwner:
+                                      partner.role == PartnerRole.fleetOwner,
                                 );
                             if (sheetCtx.mounted) {
                               Navigator.of(sheetCtx).pop();
@@ -165,7 +167,8 @@ class BankAccountScreen extends ConsumerWidget {
     final role = partner.role;
     final isCompactSettlementView = role == PartnerRole.porter ||
         role == PartnerRole.rider ||
-        role == PartnerRole.truckDriver;
+        role == PartnerRole.truckDriver ||
+        role == PartnerRole.fleetOwner;
 
     return AppScaffold(
       header: BackHeader(
@@ -347,7 +350,8 @@ class BankAccountScreen extends ConsumerWidget {
                     );
                     return;
                   }
-                  if (role == PartnerRole.porter) {
+                  if (role == PartnerRole.porter ||
+                      role == PartnerRole.fleetOwner) {
                     _showEditRiderBankSheet(
                       context,
                       ref,

@@ -119,10 +119,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final prefAccessToken = savedPrefs['access_token'] as String?;
     final dioAccessToken =
         await ref.read(dioClientProvider).getStoredAccessToken();
-    final accessToken =
-        (prefAccessToken != null && prefAccessToken.isNotEmpty)
-            ? prefAccessToken
-            : dioAccessToken;
+    final accessToken = (prefAccessToken != null && prefAccessToken.isNotEmpty)
+        ? prefAccessToken
+        : dioAccessToken;
     final prefRefreshToken = savedPrefs['refresh_token'] as String?;
     final dioRefreshToken =
         await ref.read(dioClientProvider).getStoredRefreshToken();
@@ -177,7 +176,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           await UserPreferencesService.clearAuthDetails();
           state = state.copyWith(
             isAuthenticated: false,
-            errorMessage: 'Could not load your profile from the backend: $error',
+            errorMessage:
+                'Could not load your profile from the backend: $error',
             pendingPhone: savedPhone,
           );
         }
@@ -200,7 +200,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final cleanDigits = _cleanDigits(phone);
       final res = await ref
           .read(driverApiRepositoryProvider)
-          .sendOtp(mobile: cleanDigits);
+          .sendOtp(mobile: cleanDigits, otpType: 'login');
       state = state.copyWith(isLoading: false, pendingPhone: phone);
       return res.success;
     } catch (e) {
@@ -282,8 +282,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (apiTokenRes == null) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: backendErrorMessage ??
-              'Invalid OTP. Please check and try again.',
+          errorMessage:
+              backendErrorMessage ?? 'Invalid OTP. Please check and try again.',
         );
         return null;
       }
@@ -388,9 +388,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final rawPhone = _cleanDigits(phone).isNotEmpty
-          ? phone
-          : (state.pendingPhone ?? '');
+      final rawPhone =
+          _cleanDigits(phone).isNotEmpty ? phone : (state.pendingPhone ?? '');
       final cleanDigits = _cleanDigits(rawPhone);
       final partnerTypeStr = switch (role) {
         PartnerRole.rider => 'rider',
@@ -512,6 +511,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final res = partner.role == PartnerRole.rider
             ? await api.riderLogout(driverId: partner.id)
             : await api.driverLogout(driverId: partner.id);
+        logoutMessage = res?.message;
+      } catch (_) {
+        await ref.read(driverApiRepositoryProvider).logout();
+      }
+    } else if (partner.role == PartnerRole.fleetOwner) {
+      try {
+        final res =
+            await ref.read(driverApiRepositoryProvider).fleetLogout();
         logoutMessage = res?.message;
       } catch (_) {
         await ref.read(driverApiRepositoryProvider).logout();

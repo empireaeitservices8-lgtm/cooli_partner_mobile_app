@@ -204,7 +204,9 @@ class ApiVehicleRepository implements VehicleRepository {
   Future<Vehicle> addVehicle(Vehicle vehicle) async {
     final driverId = int.tryParse(vehicle.partnerId);
     final apiModel = VehicleApiModel.fromVehicle(vehicle, driverId: driverId);
-    final created = await _api.addVehicle(apiModel);
+    final created = vehicle.fleetOwnerId != null
+        ? await _api.addFleetVehicle(apiModel)
+        : await _api.addVehicle(apiModel);
     final createdId = created.id?.toString().trim();
     if (createdId != null && createdId.isNotEmpty) {
       _activeVehicleId = createdId;

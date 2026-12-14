@@ -69,6 +69,41 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
     final isTruckOnly = partner.role == PartnerRole.fleetOwner ||
         partner.role == PartnerRole.truckDriver;
 
+    if (partner.role == PartnerRole.fleetOwner) {
+      final newVeh = Vehicle(
+        id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
+        partnerId: partner.id,
+        fleetOwnerId: partner.id,
+        type: _selectedType,
+        makeModel: model,
+        registrationNumber: reg.toUpperCase(),
+        capacity: cap,
+        fuelType: _fuelType,
+        verificationState: VehicleVerificationState.pending,
+        rcNumber: rcNum.toUpperCase(),
+        rcDocument: _rcDocFileName,
+        rcDocumentBytes: _rcDocBytes,
+        pollutionCertificate: _pollutionDocFileName,
+        pollutionCertificateBytes: _pollutionDocBytes,
+        insuranceDocument: _insuranceDocFileName,
+        insuranceDocumentBytes: _insuranceDocBytes,
+      );
+
+      final success =
+          await ref.read(vehicleNotifierProvider.notifier).addVehicle(newVeh);
+      if (success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Vehicle & supporting documents submitted successfully for RTO verification!'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        context.pop();
+      }
+      return;
+    }
+
     if (model.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

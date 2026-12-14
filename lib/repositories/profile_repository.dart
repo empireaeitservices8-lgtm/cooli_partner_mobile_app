@@ -22,6 +22,7 @@ abstract class ProfileRepository {
     dynamic driverId,
     bool isRider = false,
     bool isBlackbuck = false,
+    bool isFleetOwner = false,
   });
   Future<RatingSummary> getRatingSummary({dynamic driverId});
   Future<List<PartnerReview>> getReviews({dynamic driverId});
@@ -163,7 +164,16 @@ class ApiProfileRepository implements ProfileRepository {
     dynamic driverId,
     bool isRider = false,
     bool isBlackbuck = false,
+    bool isFleetOwner = false,
   }) async {
+    if (isFleetOwner) {
+      final updated = await _api.updateFleetBankAccount(
+        bankName: account.bankName,
+        bankAccountNumber: account.fullAccountNumber,
+        ifscCode: account.ifscCode,
+      );
+      return _mapBankAccountResponse(updated);
+    }
     if (isBlackbuck) {
       final updated = await _api.updateBlackbuckBankAccount(
         blackbuckId: driverId,

@@ -44,10 +44,12 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
         driverId: resolvedDriverId,
         isRider: partner.role == PartnerRole.rider,
         isBlackbuck: partner.role == PartnerRole.truckDriver,
+        isFleetOwner: partner.role == PartnerRole.fleetOwner,
       );
       state = state.copyWith(documents: docs, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Could not load documents.');
+      state =
+          state.copyWith(isLoading: false, error: 'Could not load documents.');
     }
   }
 
@@ -76,6 +78,7 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
   }
 }
 
-final documentNotifierProvider = StateNotifierProvider<DocumentNotifier, DocumentState>((ref) {
+final documentNotifierProvider =
+    StateNotifierProvider<DocumentNotifier, DocumentState>((ref) {
   return DocumentNotifier(ref);
 });

@@ -21,14 +21,17 @@ abstract class DriverApiRepository {
   Future<dynamic> rejectDriver(dynamic driverId, {String? reason});
   Future<DriverLogoutResponse?> driverLogout({dynamic driverId});
   Future<DriverLogoutResponse?> riderLogout({dynamic driverId});
+  Future<DriverLogoutResponse?> fleetLogout();
   Future<void> logout();
 
   // Driver Management
   Future<DriverProfileModel> getDriverProfile();
   Future<DriverProfileModel> getDriverProfileDetails({dynamic driverId});
+  Future<DriverProfileModel> getFleetProfileDetails();
   Future<DriverProfileModel> getRiderProfileDetails({dynamic driverId});
   Future<DriverProfileModel> getBlackbuckProfileDetails({dynamic blackbuckId});
   Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId});
+  Future<DriverDocumentsResponse> getFleetDocuments();
   Future<DriverDocumentsResponse> getRiderDocuments({dynamic driverId});
   Future<DriverDocumentsResponse> getBlackbuckDocuments({dynamic blackbuckId});
   Future<DriverBankAccountResponse> getDriverBankAccount({dynamic driverId});
@@ -38,6 +41,11 @@ abstract class DriverApiRepository {
   });
   Future<DriverBankAccountResponse> updateDriverBankAccount({
     required dynamic driverId,
+    required String bankName,
+    required String bankAccountNumber,
+    required String ifscCode,
+  });
+  Future<DriverBankAccountResponse> updateFleetBankAccount({
     required String bankName,
     required String bankAccountNumber,
     required String ifscCode,
@@ -84,6 +92,7 @@ abstract class DriverApiRepository {
   Future<VehicleApiModel> getPorterVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> getRiderVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle);
+  Future<VehicleApiModel> addFleetVehicle(VehicleApiModel vehicle);
   Future<VehicleApiModel> updateVehicle(dynamic id, Map<String, dynamic> data);
   Future<bool> updateVehicleStatus(dynamic id, String status);
   Future<bool> deleteVehicle(dynamic id);
@@ -344,26 +353,32 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   Future<DriverLogoutResponse?> _performLogout(
     String endpoint, {
     dynamic driverId,
+    bool sendDriverId = true,
   }) async {
     dynamic resolvedDriverId = driverId;
-    if (resolvedDriverId == null || resolvedDriverId.toString().trim().isEmpty) {
+    if (sendDriverId &&
+        (resolvedDriverId == null ||
+            resolvedDriverId.toString().trim().isEmpty)) {
       try {
         final fallback = await getDriverProfile();
         resolvedDriverId = fallback.id;
       } catch (_) {}
     }
-    final parsedDriverId =
-        int.tryParse(resolvedDriverId?.toString() ?? '') ?? resolvedDriverId;
+    final parsedDriverId = sendDriverId
+        ? int.tryParse(resolvedDriverId?.toString() ?? '') ?? resolvedDriverId
+        : null;
     DriverLogoutResponse? logoutRes;
     try {
-      final response = await _client.post(
-        endpoint,
-        data: {
-          if (parsedDriverId != null &&
-              parsedDriverId.toString().trim().isNotEmpty)
-            'driver_id': parsedDriverId,
-        },
-      );
+      final response = sendDriverId
+          ? await _client.post(
+              endpoint,
+              data: {
+                if (parsedDriverId != null &&
+                    parsedDriverId.toString().trim().isNotEmpty)
+                  'driver_id': parsedDriverId,
+              },
+            )
+          : await _client.post(endpoint);
       final data = response.data;
       if (data is Map<String, dynamic>) {
         logoutRes = DriverLogoutResponse.fromJson(data);
@@ -384,6 +399,10 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   @override
   Future<DriverLogoutResponse?> riderLogout({dynamic driverId}) =>
       _performLogout(ApiEndpoints.riderLogout, driverId: driverId);
+
+  @override
+  Future<DriverLogoutResponse?> fleetLogout() =>
+      _performLogout(ApiEndpoints.fleetLogout, sendDriverId: false);
 
   @override
   Future<void> logout() async {
@@ -446,6 +465,19 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
+  Future<DriverProfileModel> getFleetProfileDetails() async {
+    final response = await _client.get(ApiEndpoints.fleetProfile);
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return DriverProfileModel.fromJson(data);
+    }
+    if (data is Map) {
+      return DriverProfileModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    throw Exception('Empty fleet profile details response');
+  }
+
+  @override
   Future<DriverProfileModel> getRiderProfileDetails({dynamic driverId}) async {
     final map = await _resolveAndFetchDriverMap(
       ApiEndpoints.riderProfile,
@@ -476,6 +508,19 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       errorMessage: 'Empty driver documents response',
     );
     return DriverDocumentsResponse.fromJson(map);
+  }
+
+  @override
+  Future<DriverDocumentsResponse> getFleetDocuments() async {
+    final response = await _client.get(ApiEndpoints.fleetDocuments);
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return DriverDocumentsResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return DriverDocumentsResponse.fromJson(Map<String, dynamic>.from(data));
+    }
+    throw Exception('Empty fleet documents response');
   }
 
   @override
@@ -566,6 +611,32 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       );
     }
     throw Exception('Empty driver bank account update response');
+  }
+
+  @override
+  Future<DriverBankAccountResponse> updateFleetBankAccount({
+    required String bankName,
+    required String bankAccountNumber,
+    required String ifscCode,
+  }) async {
+    final response = await _client.post(
+      ApiEndpoints.fleetBankAccount,
+      data: {
+        'bank_account_number': bankAccountNumber,
+        'bank_name': bankName,
+        'ifsc_code': ifscCode,
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return DriverBankAccountResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return DriverBankAccountResponse.fromJson(
+        Map<String, dynamic>.from(data),
+      );
+    }
+    throw Exception('Empty fleet bank account update response');
   }
 
   @override
@@ -976,6 +1047,37 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<VehicleApiModel> addFleetVehicle(VehicleApiModel vehicle) async {
+    final category = switch (vehicle.vehicleType.toLowerCase().trim()) {
+      'heavytruck' || 'heavy_truck' => 'heavy_truck',
+      'container' => 'container',
+      _ => vehicle.vehicleType,
+    };
+    final makeModel = [vehicle.brand, vehicle.model]
+        .where((part) => part.trim().isNotEmpty)
+        .join(' ');
+    final response = await _client.post(
+      ApiEndpoints.addFleetVehicle,
+      data: {
+        'vehicle_category': category,
+        'make_model_name': makeModel,
+        'registration_number': vehicle.vehicleNumber,
+        'payload_capacity': vehicle.capacity,
+        'fuel_type': vehicle.fuelType.toLowerCase(),
+        'rc_book_number': vehicle.rcBookNumber ?? '',
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return VehicleApiModel.fromJson(data);
+    }
+    if (data is Map) {
+      return VehicleApiModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    throw Exception('Empty fleet vehicle creation response');
   }
 
   @override

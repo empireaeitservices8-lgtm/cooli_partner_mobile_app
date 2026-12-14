@@ -679,7 +679,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                       ],
                     ),
                   ),
-                  if (!isPorterOrRider)
+                  if (!isPorterOrRider && !isFleetOwner)
                     IconButton(
                       icon: Icon(Icons.add_circle_outline_rounded,
                           color: roleColor, size: 28),
