@@ -63,8 +63,11 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final jobsState = ref.watch(jobsNotifierProvider);
+    final truckState = ref.watch(truckNotifierProvider);
     final partnerState = ref.watch(partnerNotifierProvider);
     final partner = partnerState.partner;
+    final isTruckPartner = partner.role == PartnerRole.truckDriver ||
+        partner.role == PartnerRole.fleetOwner;
 
     return AppScaffold(
       body: Column(
@@ -96,12 +99,29 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                     ),
                   ],
                 ),
-                IconButton(
-                  tooltip: 'Refresh API Jobs Feed',
-                  icon: const Icon(Icons.refresh_rounded,
-                      color: AppColors.primaryBlue),
-                  onPressed: () =>
-                      ref.read(jobsNotifierProvider.notifier).loadJobs(),
+                Row(
+                  children: [
+                    if (isTruckPartner)
+                      IconButton(
+                        tooltip: 'My Bids & Counters',
+                        icon: const Icon(Icons.gavel_rounded,
+                            color: AppColors.primaryBlue),
+                        onPressed: () => context.push('/truck/bids'),
+                      ),
+                    IconButton(
+                      tooltip: 'Refresh API Jobs Feed',
+                      icon: const Icon(Icons.refresh_rounded,
+                          color: AppColors.primaryBlue),
+                      onPressed: () {
+                        if (isTruckPartner) {
+                          ref
+                              .read(truckNotifierProvider.notifier)
+                              .loadTruckData();
+                        }
+                        ref.read(jobsNotifierProvider.notifier).loadJobs();
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -118,6 +138,11 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                 setState(() {
                   _selectedTabIndex = index;
                 });
+                if (isTruckPartner && index == 0) {
+                  ref.read(truckNotifierProvider.notifier).loadTruckData();
+                } else if (isTruckPartner && index > 0) {
+                  ref.read(jobsNotifierProvider.notifier).loadJobs();
+                }
               },
             ),
           ),
@@ -127,9 +152,115 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
           // Content List
           Expanded(
-            child: _buildJobsList(jobsState),
+            child: isTruckPartner && _selectedTabIndex == 0
+                ? _buildTruckLoadsList(truckState)
+                : _buildJobsList(jobsState),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTruckLoadsList(TruckState state) {
+    if (state.isLoading) {
+      return const LoadingState(
+          message: 'Fetching available truck loads...');
+    }
+
+    if (state.error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded,
+                  size: 48, color: AppColors.error),
+              const SizedBox(height: 12),
+              Text(
+                'Could Not Load Freight',
+                style: AppTextStyles.titleMedium
+                    .copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                state.error!,
+                style: AppTextStyles.bodyMedium
+                    .copyWith(color: AppColors.textSecondary),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              CooliPrimaryButton(
+                label: 'RETRY API',
+                icon: Icons.refresh_rounded,
+                width: 160,
+                onPressed: () =>
+                    ref.read(truckNotifierProvider.notifier).loadTruckData(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final loads = state.loads;
+    if (loads.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () =>
+            ref.read(truckNotifierProvider.notifier).loadTruckData(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.5,
+              child: EmptyState(
+                icon: Icons.local_shipping_outlined,
+                title: 'No Available Loads Found',
+                message:
+                    'No active truck loads available for bidding at this moment.',
+                actionLabel: 'Refresh Feed',
+                onAction: () =>
+                    ref.read(truckNotifierProvider.notifier).loadTruckData(),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () =>
+          ref.read(truckNotifierProvider.notifier).loadTruckData(),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        itemCount: loads.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 14),
+        itemBuilder: (context, index) {
+          final load = loads[index];
+          return CooliLoadCard(
+            load: load,
+            onTap: () => context.push('/truck/details', extra: load),
+            onBid: () => context.push('/truck/bid', extra: load),
+            onAccept: () async {
+              await ref.read(jobsNotifierProvider.notifier).acceptJob(load.id);
+              ref.read(truckNotifierProvider.notifier).loadTruckData();
+              if (context.mounted) {
+                final bookedLoad = load.copyWith(
+                  status: TruckLoadStatus.booked,
+                );
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                        '✓ Accepted load for ${load.material} at ₹${load.customerOfferedPrice.toStringAsFixed(0)}! Ready for dispatch.'),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+                context.push('/truck/details', extra: bookedLoad);
+              }
+            },
+          );
+        },
       ),
     );
   }

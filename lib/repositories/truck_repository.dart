@@ -8,7 +8,7 @@ abstract class TruckRepository {
 }
 
 /// Production API Implementation of TruckRepository
-/// Directly queries https://cooliedriver.pythonanywhere.com/api/truck-bookings/
+/// Directly queries https://cooliedriver.pythonanywhere.com/api/loads/available/
 class ApiTruckRepository implements TruckRepository {
   final DriverApiRepository _api;
 
@@ -16,64 +16,17 @@ class ApiTruckRepository implements TruckRepository {
 
   @override
   Future<List<TruckLoad>> getAvailableLoads() async {
+    final loads = await _api.getAvailableLoads();
     final List<TruckLoad> results = [];
     final Set<String> seenIds = {};
 
-    // 1. Fetch live truck bookings from /api/truck-bookings/
-    try {
-      final List<BookingApiModel> bookings = await _api.getTruckBookings();
-      for (final b in bookings) {
-        final load = b.toTruckLoad();
-        if (!seenIds.contains(load.id)) {
-          seenIds.add(load.id);
-          results.add(load);
-        }
+    for (final load in loads) {
+      final truckLoad = load.toTruckLoad();
+      if (!seenIds.contains(truckLoad.id)) {
+        seenIds.add(truckLoad.id);
+        results.add(truckLoad);
       }
-    } catch (_) {}
-
-    // 2. Also fetch from /api/loads/ if available
-    try {
-      final loads = await _api.getLoads();
-      for (final l in loads) {
-        final id = '${l.id}';
-        if (!seenIds.contains(id)) {
-          seenIds.add(id);
-          const dist = 100.0;
-          final price = l.expectedPrice > 0 ? l.expectedPrice : 20000.0;
-          results.add(TruckLoad(
-            id: id,
-            material: l.loadType,
-            weightDescription: l.weight,
-            weightTons: double.tryParse(l.weight.replaceAll(RegExp(r'[^\d.]'), '')) ?? 10.0,
-            vehicleRequired: '${l.vehicleRequirement} ${l.bodyType}'.trim(),
-            pickup: LocationPoint(
-              latitude: l.pickupLat ?? 9.9312,
-              longitude: l.pickupLng ?? 76.2673,
-              title: l.pickupLocation.split(',').first,
-              address: l.pickupLocation,
-            ),
-            destination: LocationPoint(
-              latitude: l.deliveryLat ?? 11.2588,
-              longitude: l.deliveryLng ?? 75.7804,
-              title: l.deliveryLocation.split(',').first,
-              address: l.deliveryLocation,
-            ),
-            distanceKm: dist,
-            loadingType: 'Shipper Loading',
-            deliveryDeadline: DateTime.tryParse(l.deliveryDate ?? '') ?? DateTime.now().add(const Duration(days: 1)),
-            customerOfferedPrice: price,
-            suggestedPrice: price * 1.1,
-            estimatedDriverEarnings: price * 0.85,
-            status: TruckLoadStatus.openForBidding,
-            shipperName: 'Verified Shipper',
-            shipperPhone: '+91 98765 43210',
-            shipperRating: 4.8,
-            notes: l.specialRequirements,
-            createdAt: DateTime.now(),
-          ));
-        }
-      }
-    } catch (_) {}
+    }
 
     return results;
   }
