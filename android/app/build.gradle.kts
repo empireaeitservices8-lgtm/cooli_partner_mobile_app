@@ -10,6 +10,12 @@ android {
     compileSdk = flutter.compileSdkVersion
     // ndkVersion = flutter.ndkVersion
 
+    lint {
+        // Android Lint's release analysis can crash on the current JDK/plugin
+        // combination while analyzing Flutter plugin sources.
+        checkReleaseBuilds = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
