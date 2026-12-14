@@ -84,6 +84,7 @@ abstract class DriverApiRepository {
 
   // Vehicle Management
   Future<List<RideVehicleType>> getRideVehicleTypes();
+  Future<List<RideVehicleType>> getPorterVehicleTypes();
   Future<List<RideVehicleType>> getTransportVehicleTypes();
   Future<List<VehicleApiModel>> getVehicles();
   Future<List<VehicleApiModel>> getPorterVehicles({dynamic driverId});
@@ -264,12 +265,13 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       fcmToken: fcmToken,
     ).toJson();
     debugPrint(
-        'VerifyOtp Request Body (${ApiEndpoints.verifyOtp}): ${jsonEncode(requestData)}');
+        'Verify Otp Request Body (${ApiEndpoints.verifyOtp}): ${jsonEncode(requestData)}');
 
     final response = await _client.post(
       ApiEndpoints.verifyOtp,
       data: requestData,
     );
+    debugPrint('Verify Otp Response (${response.data}');
 
     final resData = response.data;
     final tokenRes = AuthTokenResponse.fromJson(
@@ -383,8 +385,8 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       if (data is Map<String, dynamic>) {
         logoutRes = DriverLogoutResponse.fromJson(data);
       } else if (data is Map) {
-        logoutRes = DriverLogoutResponse.fromJson(
-            Map<String, dynamic>.from(data));
+        logoutRes =
+            DriverLogoutResponse.fromJson(Map<String, dynamic>.from(data));
       }
     } finally {
       await _client.clearTokens();
@@ -435,7 +437,8 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     required String errorMessage,
   }) async {
     dynamic resolvedDriverId = driverId;
-    if (resolvedDriverId == null || resolvedDriverId.toString().trim().isEmpty) {
+    if (resolvedDriverId == null ||
+        resolvedDriverId.toString().trim().isEmpty) {
       try {
         final fallback = await getDriverProfile();
         resolvedDriverId = fallback.id;
@@ -590,8 +593,7 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     required String bankAccountNumber,
     required String ifscCode,
   }) async {
-    final parsedDriverId =
-        int.tryParse(driverId?.toString() ?? '') ?? driverId;
+    final parsedDriverId = int.tryParse(driverId?.toString() ?? '') ?? driverId;
     final response = await _client.post(
       ApiEndpoints.driverBankAccount(),
       data: {
@@ -774,7 +776,8 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     required String description,
   }) async {
     dynamic resolvedDriverId = driverId;
-    if (resolvedDriverId == null || resolvedDriverId.toString().trim().isEmpty) {
+    if (resolvedDriverId == null ||
+        resolvedDriverId.toString().trim().isEmpty) {
       try {
         final fallback = await getDriverProfile();
         resolvedDriverId = fallback.id;
@@ -804,7 +807,8 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     );
   }
 
-  Future<DriverPrivacyPolicyResponse> _fetchPrivacyPolicy(String endpoint) async {
+  Future<DriverPrivacyPolicyResponse> _fetchPrivacyPolicy(
+      String endpoint) async {
     final response = await _client.get(endpoint);
     final data = response.data;
     if (data is Map<String, dynamic>) {
@@ -894,6 +898,10 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   @override
   Future<List<RideVehicleType>> getRideVehicleTypes() =>
       _fetchVehicleTypes(ApiEndpoints.rideVehicleTypes);
+
+  @override
+  Future<List<RideVehicleType>> getPorterVehicleTypes() =>
+      _fetchVehicleTypes(ApiEndpoints.porterVehicleTypes);
 
   @override
   Future<List<RideVehicleType>> getTransportVehicleTypes() =>
@@ -1593,8 +1601,7 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     final parsedDriverId =
         int.tryParse(resolvedDriverId?.toString() ?? '') ?? resolvedDriverId;
     final query = <String, dynamic>{
-      if (parsedDriverId != null &&
-          parsedDriverId.toString().trim().isNotEmpty)
+      if (parsedDriverId != null && parsedDriverId.toString().trim().isNotEmpty)
         'driver_id': parsedDriverId,
       'month': month,
       'year': year,

@@ -41,6 +41,7 @@ class DioClient {
         onRequest: (options, handler) {
           // Check if this endpoint should NOT pass Bearer token
           final isPublic = options.path == ApiEndpoints.rideVehicleTypes ||
+              options.path == ApiEndpoints.porterVehicleTypes ||
               options.path == ApiEndpoints.transportVehicleTypes ||
               options.path == ApiEndpoints.sendOtp ||
               options.path == ApiEndpoints.verifyOtp ||

@@ -106,7 +106,7 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const MainShellScreen(initialTab: 0),
     ),
     GoRoute(
-      path: '/jobs',
+      path: '/bookings',
       builder: (context, state) => const MainShellScreen(initialTab: 1),
     ),
     GoRoute(

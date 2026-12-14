@@ -112,9 +112,13 @@ class _PartnerRegistrationScreenState
     setState(() => _isLoadingVehicleTypes = true);
     try {
       final repo = ref.read(driverApiRepositoryProvider);
-      final types = targetRole == PartnerRole.rider
-          ? await repo.getRideVehicleTypes()
-          : await repo.getTransportVehicleTypes();
+      final types = switch (targetRole) {
+        PartnerRole.rider => await repo.getRideVehicleTypes(),
+        PartnerRole.porter => await repo.getPorterVehicleTypes(),
+        PartnerRole.truckDriver ||
+        PartnerRole.fleetOwner =>
+          await repo.getTransportVehicleTypes(),
+      };
       if (mounted && _selectedRole == targetRole) {
         final activeTypes =
             types.where((type) => type.isActive).toList(growable: false);
@@ -135,6 +139,10 @@ class _PartnerRegistrationScreenState
                       : (_rideVehicleTypes.isEmpty
                           ? ''
                           : _rideVehicleTypes.first.name);
+            } else if (_selectedRole == PartnerRole.porter) {
+              if (_rideVehicleTypes.isNotEmpty) {
+                _vehicleType = _rideVehicleTypes.first.name;
+              }
             } else if (_selectedRole == PartnerRole.truckDriver ||
                 _selectedRole == PartnerRole.fleetOwner) {
               _vehicleType = '';

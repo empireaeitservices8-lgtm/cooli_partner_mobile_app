@@ -32,7 +32,8 @@ class CooliBottomNavigation extends StatelessWidget {
             offset: const Offset(0, 2),
           ),
         ],
-        border: Border.all(color: AppColors.cardBorder.withOpacity(0.6), width: 1),
+        border:
+            Border.all(color: AppColors.cardBorder.withOpacity(0.6), width: 1),
       ),
       child: SafeArea(
         top: false,
@@ -41,15 +42,21 @@ class CooliBottomNavigation extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildNavItem(context, 0, 'Home', Icons.grid_view_rounded, Icons.grid_view_outlined),
+              _buildNavItem(context, 0, 'Home', Icons.grid_view_rounded,
+                  Icons.grid_view_outlined),
               _buildNavItem(
                 context,
                 1,
-                'Jobs',
+                'Bookings',
                 Icons.work_rounded,
                 Icons.work_outline_rounded,
               ),
-              _buildNavItem(context, 2, 'Earnings', Icons.account_balance_wallet_rounded, Icons.account_balance_wallet_outlined),
+              _buildNavItem(
+                  context,
+                  2,
+                  'Earnings',
+                  Icons.account_balance_wallet_rounded,
+                  Icons.account_balance_wallet_outlined),
               _buildNavItem(
                 context,
                 3,
@@ -57,7 +64,8 @@ class CooliBottomNavigation extends StatelessWidget {
                 Icons.local_shipping_rounded,
                 Icons.local_shipping_outlined,
               ),
-              _buildNavItem(context, 4, 'Profile', Icons.person_rounded, Icons.person_outline_rounded),
+              _buildNavItem(context, 4, 'Profile', Icons.person_rounded,
+                  Icons.person_outline_rounded),
             ],
           ),
         ),
@@ -65,7 +73,8 @@ class CooliBottomNavigation extends StatelessWidget {
     );
   }
 
-  Widget _buildNavItem(BuildContext context, int index, String label, IconData activeIcon, IconData inactiveIcon) {
+  Widget _buildNavItem(BuildContext context, int index, String label,
+      IconData activeIcon, IconData inactiveIcon) {
     final isSelected = currentIndex == index;
     final isSmall = MediaQuery.of(context).size.width < 360;
 
@@ -74,7 +83,8 @@ class CooliBottomNavigation extends StatelessWidget {
       onTap: () => onTap(index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: EdgeInsets.symmetric(horizontal: isSmall ? 6 : 10, vertical: 6),
+        padding:
+            EdgeInsets.symmetric(horizontal: isSmall ? 6 : 10, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.infoLight : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
@@ -85,7 +95,8 @@ class CooliBottomNavigation extends StatelessWidget {
             Icon(
               isSelected ? activeIcon : inactiveIcon,
               size: isSmall ? 20 : 22,
-              color: isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
+              color:
+                  isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
             ),
             const SizedBox(height: 3),
             Text(
@@ -93,7 +104,9 @@ class CooliBottomNavigation extends StatelessWidget {
               style: AppTextStyles.caption.copyWith(
                 fontSize: isSmall ? 9.5 : 11,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                color: isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
+                color: isSelected
+                    ? AppColors.primaryBlue
+                    : AppColors.textSecondary,
               ),
             ),
           ],
