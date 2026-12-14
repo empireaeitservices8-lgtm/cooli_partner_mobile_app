@@ -569,35 +569,37 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 ),
 
               // Online / Offline Status Toggle Banner
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
-                child: OnlineStatusToggle(
-                  isOnline: isOnline && partner.status == PartnerStatus.active,
-                  onToggle: (val) {
-                    if (partner.status != PartnerStatus.active) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text(
-                              'Cannot go online: Account verification is pending review.'),
-                          backgroundColor: const Color(0xFFD97706),
-                          action: SnackBarAction(
-                            label: 'VIEW STATUS',
-                            textColor: Colors.white,
-                            onPressed: () => context.push(
-                                '/verification-status',
-                                extra: partner.phone),
+              if (partner.role != PartnerRole.fleetOwner)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0, vertical: 6.0),
+                  child: OnlineStatusToggle(
+                    isOnline:
+                        isOnline && partner.status == PartnerStatus.active,
+                    onToggle: (val) {
+                      if (partner.status != PartnerStatus.active) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                                'Cannot go online: Account verification is pending review.'),
+                            backgroundColor: const Color(0xFFD97706),
+                            action: SnackBarAction(
+                              label: 'VIEW STATUS',
+                              textColor: Colors.white,
+                              onPressed: () => context.push(
+                                  '/verification-status',
+                                  extra: partner.phone),
+                            ),
                           ),
-                        ),
-                      );
-                      return;
-                    }
-                    ref
-                        .read(partnerNotifierProvider.notifier)
-                        .toggleOnlineStatus();
-                  },
+                        );
+                        return;
+                      }
+                      ref
+                          .read(partnerNotifierProvider.notifier)
+                          .toggleOnlineStatus();
+                    },
+                  ),
                 ),
-              ),
 
               // Today's Performance Stat Row (Today's Earnings & Trips Done)
               Padding(

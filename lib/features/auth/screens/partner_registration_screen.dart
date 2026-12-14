@@ -129,16 +129,15 @@ class _PartnerRegistrationScreenState
           _vehicleTypesError = activeTypes.isEmpty
               ? 'The backend did not return any active vehicle types.'
               : null;
-          final matchesExisting = _rideVehicleTypes.any(
-              (t) => t.name.toLowerCase() == _vehicleType.toLowerCase());
+          final matchesExisting = _rideVehicleTypes
+              .any((t) => t.name.toLowerCase() == _vehicleType.toLowerCase());
           if (!matchesExisting) {
             if (_selectedRole == PartnerRole.rider) {
-              _vehicleType =
-                  _rideVehicleTypes.any((t) => t.name == 'Car')
-                      ? 'Car'
-                      : (_rideVehicleTypes.isEmpty
-                          ? ''
-                          : _rideVehicleTypes.first.name);
+              _vehicleType = _rideVehicleTypes.any((t) => t.name == 'Car')
+                  ? 'Car'
+                  : (_rideVehicleTypes.isEmpty
+                      ? ''
+                      : _rideVehicleTypes.first.name);
             } else if (_selectedRole == PartnerRole.porter) {
               if (_rideVehicleTypes.isNotEmpty) {
                 _vehicleType = _rideVehicleTypes.first.name;
@@ -186,12 +185,12 @@ class _PartnerRegistrationScreenState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Step ${_currentStep + 1} of 7: ${_getStepTitle(_currentStep)}',
+                      'Step ${_currentStep + 1} of ${_selectedRole == PartnerRole.fleetOwner ? 5 : 7}: ${_getStepTitle(_currentStep)}',
                       style: AppTextStyles.captionBold
                           .copyWith(color: AppColors.primaryBlue),
                     ),
                     Text(
-                      '${((_currentStep + 1) / 7 * 100).toInt()}%',
+                      '${((_currentStep + 1) / (_selectedRole == PartnerRole.fleetOwner ? 5 : 7) * 100).toInt()}%',
                       style: AppTextStyles.captionBold
                           .copyWith(color: AppColors.textSecondary),
                     ),
@@ -201,7 +200,8 @@ class _PartnerRegistrationScreenState
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: (_currentStep + 1) / 7,
+                    value: (_currentStep + 1) /
+                        (_selectedRole == PartnerRole.fleetOwner ? 5 : 7),
                     minHeight: 6,
                     backgroundColor: AppColors.cardBorder,
                     valueColor: const AlwaysStoppedAnimation<Color>(
@@ -236,7 +236,10 @@ class _PartnerRegistrationScreenState
             ),
             child: Row(
               children: [
-                if (_currentStep > 0 && _currentStep < 6) ...[
+                if (_currentStep > 0 &&
+                    (_selectedRole == PartnerRole.fleetOwner
+                        ? _currentStep < 4
+                        : _currentStep < 6)) ...[
                   Expanded(
                     flex: 1,
                     child: CooliSecondaryButton(
@@ -250,12 +253,18 @@ class _PartnerRegistrationScreenState
                 Expanded(
                   flex: 2,
                   child: CooliPrimaryButton(
-                    label: _currentStep == 6
+                    label: (_selectedRole == PartnerRole.fleetOwner
+                            ? _currentStep == 4
+                            : _currentStep == 6)
                         ? 'VIEW VERIFICATION STATUS'
-                        : _currentStep == 5
+                        : (_selectedRole == PartnerRole.fleetOwner
+                                ? _currentStep == 3
+                                : _currentStep == 5)
                             ? 'SUBMIT REGISTRATION'
                             : 'NEXT STEP',
-                    icon: _currentStep == 6
+                    icon: (_selectedRole == PartnerRole.fleetOwner
+                            ? _currentStep == 4
+                            : _currentStep == 6)
                         ? Icons.pending_actions_rounded
                         : Icons.arrow_forward_rounded,
                     height: 50,
@@ -1671,8 +1680,8 @@ class _PartnerRegistrationScreenState
     final isFleetOwner = _selectedRole == PartnerRole.fleetOwner;
 
     // Load vehicle types when viewing the vehicle category step if not loaded yet
-    if ((!_hasLoadedVehicleTypes ||
-            _loadedVehicleTypesRole != _selectedRole) &&
+    if (!isFleetOwner &&
+        (!_hasLoadedVehicleTypes || _loadedVehicleTypesRole != _selectedRole) &&
         !_isLoadingVehicleTypes) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
@@ -1720,112 +1729,113 @@ class _PartnerRegistrationScreenState
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              isTruckOnly ? 'Truck Category' : 'Vehicle Category',
-              style: AppTextStyles.bodyMedium
-                  .copyWith(fontWeight: FontWeight.w600),
-            ),
-            if (_isLoadingVehicleTypes)
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
-        if (isTruckOnly)
-          _buildTruckCategoryDropdown(matchedType)
-        else
-          // ── Clickable Box that calls API & opens vehicle types picker ──
-          InkWell(
-            onTap: _showVehicleTypeBottomSheet,
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.cardBorder, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      displayIcon,
-                      size: 20,
-                      color: AppColors.primaryBlue,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayCategory,
-                          style: AppTextStyles.body.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
-                        ),
-                        Text(
-                          matchedType?.description ??
-                              'Tap to choose vehicle category',
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textTertiary,
-                            fontSize: 11.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.arrow_drop_down_rounded,
-                    color: AppColors.textSecondary,
-                    size: 28,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (_vehicleTypesError != null) ...[
-          const SizedBox(height: 8),
+        if (!isFleetOwner) ...[
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  _vehicleTypesError!,
-                  style: AppTextStyles.caption.copyWith(color: AppColors.error),
+              Text(
+                isTruckOnly ? 'Truck Category' : 'Vehicle Category',
+                style: AppTextStyles.bodyMedium
+                    .copyWith(fontWeight: FontWeight.w600),
+              ),
+              if (_isLoadingVehicleTypes)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-              ),
-              TextButton(
-                onPressed: _isLoadingVehicleTypes
-                    ? null
-                    : () => _loadRideVehicleTypes(force: true),
-                child: const Text('Retry'),
-              ),
             ],
           ),
+          const SizedBox(height: 8),
+          if (isTruckOnly)
+            _buildTruckCategoryDropdown(matchedType)
+          else
+            InkWell(
+              onTap: _showVehicleTypeBottomSheet,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.02),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        displayIcon,
+                        size: 20,
+                        color: AppColors.primaryBlue,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayCategory,
+                            style: AppTextStyles.body.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          Text(
+                            matchedType?.description ??
+                                'Tap to choose vehicle category',
+                            style: AppTextStyles.caption.copyWith(
+                              color: AppColors.textTertiary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_drop_down_rounded,
+                      color: AppColors.textSecondary,
+                      size: 28,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (_vehicleTypesError != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _vehicleTypesError!,
+                    style:
+                        AppTextStyles.caption.copyWith(color: AppColors.error),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _isLoadingVehicleTypes
+                      ? null
+                      : () => _loadRideVehicleTypes(force: true),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
         ],
-
-        const SizedBox(height: 16),
         CooliTextField(
           controller: _vehicleModelController,
           label: isTruckOnly ? 'Truck Make & Model' : 'Make & Model',
@@ -1960,7 +1970,6 @@ class _PartnerRegistrationScreenState
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
-
         if (!isFleetOwner) ...[
           CooliTextField(
             controller: _dlNumberController,
@@ -2181,9 +2190,13 @@ class _PartnerRegistrationScreenState
       case 2:
         return _buildStep3Address();
       case 3:
-        return _buildStep4Vehicle();
+        return _selectedRole == PartnerRole.fleetOwner
+            ? _buildStep6Bank()
+            : _buildStep4Vehicle();
       case 4:
-        return _buildStep5Documents();
+        return _selectedRole == PartnerRole.fleetOwner
+            ? _buildStep7Verification()
+            : _buildStep5Documents();
       case 5:
         return _buildStep6Bank();
       case 6:
@@ -2203,11 +2216,11 @@ class _PartnerRegistrationScreenState
         return 'Address';
       case 3:
         return _selectedRole == PartnerRole.fleetOwner
-            ? 'Fleet Trucks Setup'
+            ? 'Bank Details'
             : 'Vehicle Setup';
       case 4:
         return _selectedRole == PartnerRole.fleetOwner
-            ? 'Fleet Documents'
+            ? 'Verification Pending'
             : 'Documents';
       case 5:
         return 'Bank Details';
@@ -2219,7 +2232,8 @@ class _PartnerRegistrationScreenState
   }
 
   void _onBack() {
-    if (_currentStep == 6) {
+    if (_currentStep == 6 ||
+        (_selectedRole == PartnerRole.fleetOwner && _currentStep == 4)) {
       context.go('/login');
       return;
     }
@@ -2233,18 +2247,21 @@ class _PartnerRegistrationScreenState
   }
 
   Future<void> _onNext() async {
-    if (_currentStep == 6) {
+    if (_currentStep == 6 ||
+        (_selectedRole == PartnerRole.fleetOwner && _currentStep == 4)) {
       context.go('/home');
       return;
     }
 
     if (!_validateCurrentStep()) return;
 
-    if (_currentStep < 5) {
+    if ((_selectedRole == PartnerRole.fleetOwner && _currentStep < 3) ||
+        (_selectedRole != PartnerRole.fleetOwner && _currentStep < 5)) {
       setState(() {
         _currentStep++;
       });
       if (_currentStep == 3 &&
+          _selectedRole != PartnerRole.fleetOwner &&
           (!_hasLoadedVehicleTypes ||
               _loadedVehicleTypesRole != _selectedRole)) {
         _loadRideVehicleTypes();
@@ -2348,7 +2365,8 @@ class _PartnerRegistrationScreenState
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Partner registered, but vehicle save failed: $error'),
+              content:
+                  Text('Partner registered, but vehicle save failed: $error'),
               backgroundColor: AppColors.error,
             ),
           );
@@ -2364,6 +2382,10 @@ class _PartnerRegistrationScreenState
         duration: Duration(seconds: 2),
       ),
     );
+    if (_selectedRole == PartnerRole.fleetOwner) {
+      setState(() => _currentStep = 4);
+      return;
+    }
     context.go('/home');
   }
 
