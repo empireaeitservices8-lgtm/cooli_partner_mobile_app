@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_logger.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
+import '../services/user_preferences_service.dart';
 import 'app_providers.dart';
 import 'vehicle_provider.dart';
 import 'job_provider.dart';
@@ -60,7 +61,20 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
 
   Future<void> loadProfile() async {
     try {
-      final profile = await ref.read(profileRepositoryProvider).getProfile();
+      var profile = await ref.read(profileRepositoryProvider).getProfile();
+      if (profile.vehicleType == null || profile.vehicleType!.trim().isEmpty) {
+        final existingType = state.partner.vehicleType?.trim();
+        if (existingType != null && existingType.isNotEmpty) {
+          profile = profile.copyWith(vehicleType: existingType);
+        } else {
+          final savedAuth = await UserPreferencesService.getSavedAuthDetails();
+          final savedType =
+              savedAuth['partner_vehicle_type']?.toString().trim();
+          if (savedType != null && savedType.isNotEmpty) {
+            profile = profile.copyWith(vehicleType: savedType);
+          }
+        }
+      }
       final effectiveProfile = _hasUserToggledOnline
           ? profile.copyWith(isOnline: state.partner.isOnline)
           : profile.copyWith(isOnline: false);

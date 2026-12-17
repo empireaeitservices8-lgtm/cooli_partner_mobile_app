@@ -113,6 +113,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       role: role,
       workPreference: workPref,
       city: savedPrefs['partner_city']?.toString() ?? '',
+      vehicleType: savedPrefs['partner_vehicle_type']?.toString(),
       joinedAt: DateTime.now(),
     );
   }
@@ -446,6 +447,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? bankAccountNumber,
     String? bankName,
     String? ifscCode,
+    String? vehicleType,
+    int? vehicleTypeId,
+    String? vehicleTypeDisplay,
+    String? vehicleNumber,
+    String? brand,
+    String? model,
+    String? makeModel,
+    String? capacity,
+    String? fuelType,
+    String? rcBookNumber,
+    String? rcDocument,
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
@@ -472,6 +484,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
                   bankAccountNumber: bankAccountNumber ?? '',
                   bankName: bankName ?? '',
                   ifscCode: ifscCode ?? '',
+                  vehicleType: vehicleType ?? '',
+                  vehicleTypeId: vehicleTypeId,
+                  vehicleTypeDisplay: vehicleTypeDisplay ?? '',
+                  vehicleNumber: vehicleNumber ?? '',
+                  brand: brand ?? '',
+                  model: model ?? '',
+                  makeModel: makeModel ?? '',
+                  capacity: capacity ?? '',
+                  fuelType: fuelType ?? '',
+                  rcBookNumber: rcBookNumber ?? '',
+                  rcDocument: rcDocument ?? '',
                 ),
               );
       final resolvedAccessToken = (registeredProfile.accessToken != null &&
@@ -500,9 +523,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final resolvedAvatar = mappedBase.avatarUrl.isNotEmpty
           ? mappedBase.avatarUrl
           : ApiEndpoints.resolveMediaUrl(avatarUrl);
+      final resolvedVehicleType =
+          (mappedBase.vehicleType != null &&
+                  mappedBase.vehicleType!.trim().isNotEmpty)
+              ? mappedBase.vehicleType
+              : (vehicleType?.trim().isNotEmpty == true
+                  ? vehicleType!.trim()
+                  : vehicleTypeDisplay?.trim());
       final mappedPartner = mappedBase.copyWith(
         city: city,
         avatarUrl: resolvedAvatar,
+        vehicleType: resolvedVehicleType,
       );
       final activePartner = role == PartnerRole.porter
           ? mappedPartner.copyWith(isOnline: false)
@@ -522,6 +553,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         isAuthenticated: true,
         redirectTo: 'home',
       );
+      if (activePartner.activeVehicleId != null &&
+          activePartner.activeVehicleId!.isNotEmpty) {
+        await UserPreferencesService.setActiveVehicleId(
+          activePartner.activeVehicleId!,
+          driverId: activePartner.id,
+        );
+      }
 
       if (role == PartnerRole.porter) {
         ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();

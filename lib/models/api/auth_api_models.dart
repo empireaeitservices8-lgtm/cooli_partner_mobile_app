@@ -246,6 +246,17 @@ class DriverRegisterRequest {
   final String bankAccountNumber;
   final String bankName;
   final String ifscCode;
+  final String vehicleType;
+  final int? vehicleTypeId;
+  final String vehicleTypeDisplay;
+  final String vehicleNumber;
+  final String brand;
+  final String model;
+  final String makeModel;
+  final String capacity;
+  final String fuelType;
+  final String rcBookNumber;
+  final String rcDocument;
 
   DriverRegisterRequest({
     required this.username,
@@ -257,6 +268,17 @@ class DriverRegisterRequest {
     this.bankAccountNumber = '',
     this.bankName = '',
     this.ifscCode = '',
+    this.vehicleType = '',
+    this.vehicleTypeId,
+    this.vehicleTypeDisplay = '',
+    this.vehicleNumber = '',
+    this.brand = '',
+    this.model = '',
+    this.makeModel = '',
+    this.capacity = '',
+    this.fuelType = '',
+    this.rcBookNumber = '',
+    this.rcDocument = '',
   });
 
   Map<String, dynamic> toJson({String? fcmToken}) => {
@@ -269,6 +291,12 @@ class DriverRegisterRequest {
         'bank_account_number': bankAccountNumber,
         'bank_name': bankName,
         'ifsc_code': ifscCode,
+        if (vehicleType.isNotEmpty) 'vehicle_type': vehicleType,
+        if (vehicleNumber.isNotEmpty) 'vehicle_number': vehicleNumber,
+        if (makeModel.isNotEmpty) 'make_model_name': makeModel,
+        if (capacity.isNotEmpty) 'capacity': capacity,
+        if (fuelType.isNotEmpty) 'fuel_type': fuelType,
+        if (rcBookNumber.isNotEmpty) 'rc_book_number': rcBookNumber,
         if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
       };
 }
@@ -295,6 +323,7 @@ class DriverProfileModel {
   final String? partnerLabel;
   final String? bankAccountDisplay;
   final String? primaryVehicleId;
+  final String? vehicleType;
   final bool isVerified;
   final bool isOnline;
   final double? lat;
@@ -326,6 +355,7 @@ class DriverProfileModel {
     this.partnerLabel,
     this.bankAccountDisplay,
     this.primaryVehicleId,
+    this.vehicleType,
     this.isVerified = false,
     this.isOnline = false,
     this.lat,
@@ -397,14 +427,43 @@ class DriverProfileModel {
     final walletMap = profileMap['wallet'] is Map
         ? Map<String, dynamic>.from(profileMap['wallet'] as Map)
         : null;
-    final rawPrimaryVehicle =
-        profileMap['primary_vehicle'] ?? dataMap['primary_vehicle'];
+    final rawVehiclesList =
+        profileMap['vehicles'] ?? dataMap['vehicles'] ?? json['vehicles'];
+    final firstVehicleInList = (rawVehiclesList is List &&
+            rawVehiclesList.isNotEmpty &&
+            rawVehiclesList.first is Map)
+        ? rawVehiclesList.first
+        : null;
+    final rawPrimaryVehicle = profileMap['primary_vehicle'] ??
+        dataMap['primary_vehicle'] ??
+        profileMap['vehicle'] ??
+        dataMap['vehicle'] ??
+        json['vehicle'] ??
+        firstVehicleInList;
     String? resolvedPrimaryVehicleId;
+    String? resolvedVehicleType = firstNonEmptyString([
+      profileMap['vehicle_type'],
+      profileMap['vehicle_type_display'],
+      profileMap['vehicle_category'],
+      dataMap['vehicle_type'],
+      dataMap['vehicle_type_display'],
+      dataMap['vehicle_category'],
+      json['vehicle_type'],
+      json['vehicle_type_display'],
+      json['vehicle_category'],
+    ]);
     if (rawPrimaryVehicle is Map) {
       resolvedPrimaryVehicleId =
           (rawPrimaryVehicle['id'] ?? rawPrimaryVehicle['vehicle_id'])
               ?.toString()
               .trim();
+      resolvedVehicleType ??= firstNonEmptyString([
+        rawPrimaryVehicle['vehicle_type'],
+        rawPrimaryVehicle['vehicle_type_display'],
+        rawPrimaryVehicle['vehicle_category'],
+        rawPrimaryVehicle['name'],
+        rawPrimaryVehicle['service_name'],
+      ]);
     } else if (rawPrimaryVehicle != null &&
         rawPrimaryVehicle.toString().trim() != 'null') {
       resolvedPrimaryVehicleId = rawPrimaryVehicle.toString().trim();
@@ -492,6 +551,7 @@ class DriverProfileModel {
           (profileMap['partner_label'] ?? dataMap['partner_label'])?.toString(),
       bankAccountDisplay: bankMap?['display_label']?.toString(),
       primaryVehicleId: resolvedPrimaryVehicleId,
+      vehicleType: resolvedVehicleType,
       isVerified: profileMap['is_verified'] == true ||
           userPart?['is_verified'] == true,
       isOnline:

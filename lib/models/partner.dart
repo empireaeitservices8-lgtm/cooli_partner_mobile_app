@@ -102,6 +102,7 @@ class Partner {
   final WorkPreference workPreference;
   final PartnerRole role;
   final String? activeVehicleId;
+  final String? vehicleType;
   final String city;
   final DateTime joinedAt;
 
@@ -119,6 +120,7 @@ class Partner {
     this.workPreference = WorkPreference.all,
     this.role = PartnerRole.porter,
     this.activeVehicleId,
+    this.vehicleType,
     required this.city,
     required this.joinedAt,
   });
@@ -137,6 +139,7 @@ class Partner {
     WorkPreference? workPreference,
     PartnerRole? role,
     String? activeVehicleId,
+    String? vehicleType,
     String? city,
     DateTime? joinedAt,
   }) {
@@ -154,6 +157,7 @@ class Partner {
       workPreference: workPreference ?? this.workPreference,
       role: role ?? this.role,
       activeVehicleId: activeVehicleId ?? this.activeVehicleId,
+      vehicleType: vehicleType ?? this.vehicleType,
       city: city ?? this.city,
       joinedAt: joinedAt ?? this.joinedAt,
     );

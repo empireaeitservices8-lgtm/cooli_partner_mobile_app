@@ -23,6 +23,7 @@ class UserPreferencesService {
   static const String keyIsAuthenticated = 'auth_is_authenticated';
   static const String keyPartnerRole = 'auth_partner_role';
   static const String keyPartnerCity = 'auth_partner_city';
+  static const String keyPartnerVehicleType = 'auth_partner_vehicle_type';
   static const String keyUserDataJson = 'auth_user_data_json';
   static const String keyLastVerifiedAt = 'auth_last_verified_at';
   static const String keyActiveVehicleId = 'auth_active_vehicle_id';
@@ -141,6 +142,13 @@ class UserPreferencesService {
       await prefs.setString(keyEmail, partner.email);
       await prefs.setString(keyPartnerRole, partner.role.name);
       await prefs.setString(keyPartnerCity, partner.city);
+      if (partner.vehicleType != null &&
+          partner.vehicleType!.trim().isNotEmpty) {
+        await prefs.setString(
+            keyPartnerVehicleType, partner.vehicleType!.trim());
+      } else {
+        await prefs.remove(keyPartnerVehicleType);
+      }
       if (partner.avatarUrl.trim().isNotEmpty) {
         await prefs.setString(keyProfilePhoto, partner.avatarUrl.trim());
       } else {
@@ -202,6 +210,7 @@ class UserPreferencesService {
         'is_authenticated': prefs.getBool(keyIsAuthenticated) ?? false,
         'partner_role': prefs.getString(keyPartnerRole),
         'partner_city': prefs.getString(keyPartnerCity),
+        'partner_vehicle_type': prefs.getString(keyPartnerVehicleType),
         'last_verified_at': prefs.getString(keyLastVerifiedAt),
         'raw_json': prefs.getString(keyUserDataJson),
       };
@@ -265,6 +274,7 @@ class UserPreferencesService {
       await prefs.remove(keyIsAuthenticated);
       await prefs.remove(keyPartnerRole);
       await prefs.remove(keyPartnerCity);
+      await prefs.remove(keyPartnerVehicleType);
       await prefs.remove(keyUserDataJson);
       await prefs.remove(keyLastVerifiedAt);
       await prefs.remove(keyActiveVehicleId);

@@ -262,7 +262,35 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final partnerState = ref.watch(partnerNotifierProvider);
+    final vehicleState = ref.watch(vehicleNotifierProvider);
     final partner = partnerState.partner;
+
+    final rawVehicleType = (partner.vehicleType != null &&
+            partner.vehicleType!.trim().isNotEmpty)
+        ? partner.vehicleType!.trim()
+        : ((vehicleState.porterVehicleDetails?.vehicleTypeDisplay
+                    ?.trim()
+                    .isNotEmpty ==
+                true)
+            ? vehicleState.porterVehicleDetails!.vehicleTypeDisplay!.trim()
+            : (vehicleState.porterVehicleDetails?.vehicleType
+                        .trim()
+                        .isNotEmpty ==
+                    true
+                ? vehicleState.porterVehicleDetails!.vehicleType.trim()
+                : (vehicleState.activeVehicle?.typeDisplayName ?? '')));
+    final displayVehicleType = rawVehicleType.isEmpty
+        ? partner.role.defaultVehicle
+        : switch (rawVehicleType.toLowerCase()) {
+            'bike' => 'Bike',
+            'auto' => 'Auto',
+            'minitruck' || 'mini_truck' => 'Mini Truck',
+            'pickuptruck' || 'pickup_truck' => 'Pickup Truck',
+            'heavytruck' || 'heavy_truck' => 'Heavy Truck',
+            'container' => 'Container',
+            'rental' => 'Rental',
+            _ => rawVehicleType[0].toUpperCase() + rawVehicleType.substring(1),
+          };
 
     return AppScaffold(
       body: SingleChildScrollView(
@@ -275,8 +303,7 @@ class ProfileScreen extends ConsumerWidget {
               partnerId: partner.id,
               rating: partner.rating,
               avatarUrl: partner.avatarUrl,
-              vehicleName:
-                  '${partner.role.defaultVehicle} • ${partner.role.title}',
+              vehicleName: '$displayVehicleType • ${partner.role.title}',
             ),
             const SizedBox(height: 20),
 

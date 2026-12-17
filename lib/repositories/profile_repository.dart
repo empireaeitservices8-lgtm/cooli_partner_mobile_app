@@ -79,6 +79,7 @@ class ApiProfileRepository implements ProfileRepository {
       },
       city: '',
       activeVehicleId: profile.primaryVehicleId,
+      vehicleType: profile.vehicleType,
       joinedAt: DateTime.now(),
     );
   }

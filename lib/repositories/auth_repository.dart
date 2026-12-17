@@ -69,6 +69,7 @@ class ApiAuthRepository implements AuthRepository {
       },
       city: '',
       activeVehicleId: profile.primaryVehicleId,
+      vehicleType: profile.vehicleType,
       joinedAt: DateTime.now(),
     );
   }

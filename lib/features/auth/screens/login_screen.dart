@@ -110,7 +110,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  "We will send a 6-digit verification code to verify your partner profile.",
+                  "We will send a 4-digit verification code to verify your partner profile.",
                   style: AppTextStyles.bodyMedium.copyWith(fontSize: 13),
                 ),
                 const SizedBox(height: 24),

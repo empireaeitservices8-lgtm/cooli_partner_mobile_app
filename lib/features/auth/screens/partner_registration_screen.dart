@@ -2220,6 +2220,40 @@ class _PartnerRegistrationScreenState
     final effectivePhone = rawPhoneInput.isNotEmpty
         ? '+91 $rawPhoneInput'
         : (ref.read(authNotifierProvider).pendingPhone ?? '');
+
+    final vehType = _resolveVehicleType();
+    final isRentalSelected =
+        _vehicleType.trim().toLowerCase().contains('rental');
+    final vehTypeSlug = isRentalSelected
+        ? 'rental'
+        : switch (vehType) {
+            VehicleType.bike => 'bike',
+            VehicleType.auto => 'auto',
+            VehicleType.miniTruck => 'minitruck',
+            VehicleType.pickupTruck => 'pickuptruck',
+            VehicleType.heavyTruck => 'heavytruck',
+            VehicleType.container => 'container',
+          };
+    final selectedTypeObj = _rideVehicleTypes
+        .where((t) =>
+            t.name.trim().toLowerCase() == _vehicleType.trim().toLowerCase())
+        .firstOrNull;
+    final vehCapacity = switch (_selectedRole) {
+      PartnerRole.rider => '4 Seater',
+      PartnerRole.porter => '1.5 Ton',
+      PartnerRole.truckDriver => '16.0 Ton',
+      PartnerRole.fleetOwner => '28.0 Ton Heavy Freight',
+    };
+    final rawRegNumber = _vehicleRegController.text.trim().toUpperCase();
+    final rawMakeModel = _vehicleModelController.text.trim();
+    final effectiveRcNumber = _rcNumberController.text.trim().isNotEmpty
+        ? _rcNumberController.text.trim()
+        : rawRegNumber;
+    final effectiveFuelType =
+        (vehType == VehicleType.bike || vehType == VehicleType.auto)
+            ? 'petrol'
+            : 'diesel';
+
     final success = await ref.read(authNotifierProvider.notifier).register(
           name: _nameController.text.trim(),
           phone: effectivePhone,
@@ -2233,6 +2267,13 @@ class _PartnerRegistrationScreenState
           bankAccountNumber: _accountNumberController.text.trim(),
           bankName: _bankNameController.text.trim(),
           ifscCode: _ifscController.text.trim(),
+          vehicleType: vehTypeSlug,
+          vehicleTypeDisplay: selectedTypeObj?.name ?? _vehicleType.trim(),
+          vehicleNumber: rawRegNumber,
+          makeModel: rawMakeModel,
+          capacity: vehCapacity,
+          fuelType: effectiveFuelType,
+          rcBookNumber: effectiveRcNumber,
         );
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -2265,35 +2306,26 @@ class _PartnerRegistrationScreenState
         .read(jobsNotifierProvider.notifier)
         .setFilter(_selectedRole.associatedJobType);
 
-    // Register initial vehicle with attached supporting documents (RC Book, Pollution Certificate, Insurance)
-    if (_vehicleRegController.text.trim().isNotEmpty) {
-      final vehType = _resolveVehicleType();
-
-      final vehCapacity = switch (_selectedRole) {
-        PartnerRole.rider => '4 Seater',
-        PartnerRole.porter => '1.5 Ton',
-        PartnerRole.truckDriver => '16.0 Ton',
-        PartnerRole.fleetOwner => '28.0 Ton Heavy Freight',
-      };
-
+    // Fallback: register initial vehicle separately only if /api/register/driver/ did not create/return one
+    if (rawRegNumber.isNotEmpty &&
+        (activePartner.activeVehicleId == null ||
+            activePartner.activeVehicleId!.isEmpty)) {
       final regVehicle = Vehicle(
         id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
         partnerId: activePartner.id,
         fleetOwnerId:
             _selectedRole == PartnerRole.fleetOwner ? activePartner.id : null,
         type: vehType,
-        makeModel: _vehicleModelController.text.trim().isNotEmpty
-            ? _vehicleModelController.text.trim()
+        makeModel: rawMakeModel.isNotEmpty
+            ? rawMakeModel
             : (_selectedRole == PartnerRole.fleetOwner
                 ? 'BharatBenz 2823R Heavy Multi-Axle'
                 : 'Standard Vehicle'),
-        registrationNumber: _vehicleRegController.text.trim().toUpperCase(),
+        registrationNumber: rawRegNumber,
         capacity: vehCapacity,
-        fuelType: 'Diesel',
+        fuelType: effectiveFuelType,
         verificationState: VehicleVerificationState.pending,
-        rcNumber: _rcNumberController.text.trim().isNotEmpty
-            ? _rcNumberController.text.trim()
-            : _vehicleRegController.text.trim().toUpperCase(),
+        rcNumber: effectiveRcNumber,
         rcDocument: _rcDocFileName,
         rcDocumentBytes: _rcDocBytes,
       );

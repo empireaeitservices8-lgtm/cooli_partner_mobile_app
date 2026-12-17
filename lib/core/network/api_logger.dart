@@ -89,6 +89,9 @@ class ApiConsoleLogger extends Interceptor {
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
+    if (path.startsWith('/api/register/')) {
+      return 'REGISTER';
+    }
     for (final prefix in _fleetExclusivePrefixes) {
       if (path.startsWith(prefix)) {
         return 'FLEET';
@@ -144,6 +147,12 @@ class ApiConsoleLogger extends Interceptor {
     if (apiLabel != null) {
       debugPrint('\n┌$_lineSeparator');
       debugPrint('│ 🚀 [$apiLabel API] ── $method $url');
+      if (options.data != null) {
+        debugPrint('├$_lineSeparator');
+        debugPrint('│ 📤 Request Body:');
+        debugPrint(
+            '│   ${_formatJson(options.data).replaceAll('\n', '\n│   ')}');
+      }
       debugPrint('└$_lineSeparator\n');
     }
 
