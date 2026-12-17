@@ -483,6 +483,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     return AppScaffold(
       header: AppHeader(
         driverName: partner.name.split(' ').first,
+        avatarUrl: partner.avatarUrl,
         rating: partner.rating,
         unreadNotifications: notificationState.unreadCount,
         onNotificationTap: () => context.push('/notifications'),
@@ -576,7 +577,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   child: OnlineStatusToggle(
                     isOnline:
                         isOnline && partner.status == PartnerStatus.active,
-                    onToggle: (val) {
+                    onToggle: (val) async {
                       if (partner.status != PartnerStatus.active) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -594,9 +595,20 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                         );
                         return;
                       }
-                      ref
+                      final updated = await ref
                           .read(partnerNotifierProvider.notifier)
-                          .toggleOnlineStatus();
+                          .toggleOnlineStatus(isOnline: val);
+                      if (!updated && context.mounted) {
+                        final errMsg =
+                            ref.read(partnerNotifierProvider).error ??
+                                'Could not update availability status. Please try again.';
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(errMsg),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                      }
                     },
                   ),
                 ),

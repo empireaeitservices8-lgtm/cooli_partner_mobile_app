@@ -49,6 +49,18 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           );
       context.push('/porter', extra: job);
     } else {
+      if (ref.read(partnerNotifierProvider).partner.role ==
+              PartnerRole.fleetOwner &&
+          isAccepted &&
+          !isCompleted) {
+        ref.read(porterNotifierProvider.notifier).setPorterFromJob(
+              job,
+              overrideState: PorterState.accepted,
+              isFleet: true,
+            );
+        context.push('/fleet/delivery', extra: job);
+        return;
+      }
       context.push(
         '/truck/details',
         extra: job.toTruckLoad(
@@ -79,27 +91,30 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Jobs Management',
-                          style: AppTextStyles.headline
-                              .copyWith(fontWeight: FontWeight.w900),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Bookings',
+                        maxLines: 1,
+                        style: AppTextStyles.headline.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
                         ),
-                        const SizedBox(width: 8),
-                      ],
-                    ),
-                    Text(
-                      'Role: ${partner.role.title} (${partner.role.shortTitle})',
-                      style: AppTextStyles.caption
-                          .copyWith(color: AppColors.textSecondary),
-                    ),
-                  ],
+                      ),
+                      Text(
+                        'Role: ${partner.role.title} (${partner.role.shortTitle})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption
+                            .copyWith(color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (isTruckPartner)
                       IconButton(
@@ -169,7 +184,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
     if (state.error != null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -211,16 +226,20 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.5,
-              child: EmptyState(
-                icon: Icons.local_shipping_outlined,
-                title: 'No Available Loads Found',
-                message:
-                    'No active truck loads available for bidding at this moment.',
-                actionLabel: 'Refresh Feed',
-                onAction: () =>
-                    ref.read(truckNotifierProvider.notifier).loadTruckData(),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.of(context).size.height * 0.5,
+              ),
+              child: Center(
+                child: EmptyState(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'No Available Loads Found',
+                  message:
+                      'No active truck loads available for bidding at this moment.',
+                  actionLabel: 'Refresh Feed',
+                  onAction: () =>
+                      ref.read(truckNotifierProvider.notifier).loadTruckData(),
+                ),
               ),
             ),
           ],
@@ -243,16 +262,30 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             onTap: () => context.push('/truck/details', extra: load),
             onBid: () => context.push('/truck/bid', extra: load),
             onAccept: () async {
-              await ref.read(jobsNotifierProvider.notifier).acceptJob(load.id);
-              ref.read(truckNotifierProvider.notifier).loadTruckData();
+              final res = await ref
+                  .read(truckNotifierProvider.notifier)
+                  .acceptLoad(load);
               if (context.mounted) {
+                if (!res.success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                          res.message ?? 'Could not accept load. Please try again.'),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                  return;
+                }
                 final bookedLoad = load.copyWith(
                   status: TruckLoadStatus.booked,
                 );
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                        '✓ Accepted load for ${load.material} at ₹${load.customerOfferedPrice.toStringAsFixed(0)}! Ready for dispatch.'),
+                      (res.message != null && res.message!.isNotEmpty)
+                          ? res.message!
+                          : '✓ Accepted load for ${load.material} at ₹${load.customerOfferedPrice.toStringAsFixed(0)}! Ready for dispatch.',
+                    ),
                     backgroundColor: AppColors.success,
                   ),
                 );
@@ -273,7 +306,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
     if (state.error != null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -348,9 +381,11 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.5,
-              child: emptyWidget,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.of(context).size.height * 0.5,
+              ),
+              child: Center(child: emptyWidget),
             ),
           ],
         ),
@@ -379,7 +414,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
               ),
               acceptLabel: isAvailableTab
                   ? 'ACCEPT'
-                  : (isAcceptedTab ? 'VIEW ACTIVE TRIP' : 'VIEW SUMMARY'),
+                  : (isAcceptedTab ? 'START' : 'START'),
               acceptIcon: isAvailableTab
                   ? Icons.check_circle_outline_rounded
                   : (isAcceptedTab

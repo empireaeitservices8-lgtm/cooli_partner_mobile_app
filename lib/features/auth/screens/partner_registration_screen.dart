@@ -62,10 +62,6 @@ class _PartnerRegistrationScreenState
   // Supporting Vehicle Documents
   String? _rcDocFileName;
   List<int>? _rcDocBytes;
-  String? _pollutionDocFileName;
-  List<int>? _pollutionDocBytes;
-  String? _insuranceDocFileName;
-  List<int>? _insuranceDocBytes;
 
   // Step 5: Documents
   final _dlNumberController = TextEditingController();
@@ -376,9 +372,7 @@ class _PartnerRegistrationScreenState
           );
         }
       }
-    } catch (e) {
-      debugPrint('Gallery pick error: $e');
-    }
+    } catch (_) {}
   }
 
   // ignore: unused_element
@@ -1871,7 +1865,7 @@ class _PartnerRegistrationScreenState
         ),
         const SizedBox(height: 4),
         Text(
-          'Upload RC Book, Pollution Certificate, and Insurance policy for fast RTO verification.',
+          'Upload RC Book for fast RTO verification.',
           style:
               AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
         ),
@@ -1897,54 +1891,6 @@ class _PartnerRegistrationScreenState
             setState(() {
               _rcDocFileName = null;
               _rcDocBytes = null;
-            });
-          },
-        ),
-
-        // 2. Pollution Certificate
-        VehicleDocumentUploadCard(
-          title: 'Pollution Certificate (PUC)',
-          subtitle: 'Pollution Under Control Test Certificate',
-          icon: Icons.eco_outlined,
-          fileName: _pollutionDocFileName,
-          documentBytes: _pollutionDocBytes,
-          isUploaded: _pollutionDocFileName != null,
-          isRequired: false,
-          showRequirementBadge: false,
-          onDocumentPicked: (name, bytes) {
-            setState(() {
-              _pollutionDocFileName = name;
-              _pollutionDocBytes = bytes;
-            });
-          },
-          onRemove: () {
-            setState(() {
-              _pollutionDocFileName = null;
-              _pollutionDocBytes = null;
-            });
-          },
-        ),
-
-        // 3. Insurance Document
-        VehicleDocumentUploadCard(
-          title: 'Vehicle Insurance Policy',
-          subtitle: 'Commercial Comprehensive / Third-party Policy',
-          icon: Icons.shield_outlined,
-          fileName: _insuranceDocFileName,
-          documentBytes: _insuranceDocBytes,
-          isUploaded: _insuranceDocFileName != null,
-          isRequired: false,
-          showRequirementBadge: false,
-          onDocumentPicked: (name, bytes) {
-            setState(() {
-              _insuranceDocFileName = name;
-              _insuranceDocBytes = bytes;
-            });
-          },
-          onRemove: () {
-            setState(() {
-              _insuranceDocFileName = null;
-              _insuranceDocBytes = null;
             });
           },
         ),
@@ -2280,10 +2226,7 @@ class _PartnerRegistrationScreenState
           email: _emailController.text.trim(),
           city: _cityController.text.trim(),
           role: _selectedRole,
-          avatarUrl: _selfieUrl ??
-              (_selfieFileName != null
-                  ? 'assets/images/driver_avatar.jpg'
-                  : null),
+          avatarUrl: _selfieUrl,
           avatarBytes: _selfieBytes,
           drivingLicence: _dlNumberController.text.trim(),
           idProof: _rcNumberController.text.trim(),
@@ -2353,10 +2296,6 @@ class _PartnerRegistrationScreenState
             : _vehicleRegController.text.trim().toUpperCase(),
         rcDocument: _rcDocFileName,
         rcDocumentBytes: _rcDocBytes,
-        pollutionCertificate: _pollutionDocFileName,
-        pollutionCertificateBytes: _pollutionDocBytes,
-        insuranceDocument: _insuranceDocFileName,
-        insuranceDocumentBytes: _insuranceDocBytes,
       );
 
       try {

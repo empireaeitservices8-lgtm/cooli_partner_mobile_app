@@ -136,8 +136,14 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
   Future<bool> updateVehicle(Vehicle vehicle) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final success = await ref.read(vehicleRepositoryProvider).updateVehicle(vehicle);
       final partner = ref.read(partnerNotifierProvider).partner;
+      final effectiveVehicle =
+          partner.role == PartnerRole.fleetOwner && vehicle.fleetOwnerId == null
+              ? vehicle.copyWith(fleetOwnerId: partner.id)
+              : vehicle;
+      final success = await ref
+          .read(vehicleRepositoryProvider)
+          .updateVehicle(effectiveVehicle);
       await loadVehicles(partner);
       return success;
     } catch (e) {

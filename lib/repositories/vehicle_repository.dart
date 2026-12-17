@@ -269,7 +269,15 @@ class ApiVehicleRepository implements VehicleRepository {
         vehicle,
         driverId: int.tryParse(vehicle.partnerId),
       );
-      await _api.updateVehicle(id, apiModel.toJson());
+      if (vehicle.fleetOwnerId != null) {
+        await _api.updateFleetVehicle(id, {
+          'status': 'available',
+          'brand': apiModel.brand,
+          'model': apiModel.model,
+        });
+      } else {
+        await _api.updateVehicle(id, apiModel.toJson());
+      }
       return true;
     } catch (_) {
       return false;

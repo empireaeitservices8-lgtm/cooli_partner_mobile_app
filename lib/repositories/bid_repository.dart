@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class BidRepository {
@@ -12,6 +13,12 @@ abstract class BidRepository {
     String? driverName,
     String? driverPhone,
     String? vehicleNumber,
+    String? truckType,
+    int? etaHours,
+    String? vehicleId,
+    String? transporterName,
+    bool useLoadBidEndpoint = false,
+    bool useFleetLoadBidEndpoint = false,
     String? fleetOwnerId,
     String? fleetName,
     BidStatus? status,
@@ -65,8 +72,8 @@ class ApiBidRepository implements BidRepository {
     }
   }
 
-  @override
-  Future<Bid> submitBid({
+  Bid _mapLoadBidResponseToBid(
+    LoadBidResponse res, {
     required String loadId,
     required String loadTitle,
     required String routeSummary,
@@ -79,8 +86,120 @@ class ApiBidRepository implements BidRepository {
     String? fleetName,
     BidStatus? status,
     String? fleetApprovalNote,
+  }) {
+    final bid = res.bid;
+    return Bid(
+      id: bid?.id?.toString() ?? '',
+      loadId: bid?.load?.toString() ?? loadId,
+      partnerId: '',
+      driverName: (bid?.driverName != null && bid!.driverName.isNotEmpty)
+          ? bid.driverName
+          : driverName,
+      driverPhone: (bid?.driverMobileNumber != null &&
+              bid!.driverMobileNumber.isNotEmpty)
+          ? bid.driverMobileNumber
+          : driverPhone,
+      vehicleNumber: (bid?.truckNumber != null && bid!.truckNumber.isNotEmpty)
+          ? bid.truckNumber
+          : vehicleNumber,
+      fleetOwnerId: fleetOwnerId,
+      fleetName: (bid?.transporterName != null &&
+              bid!.transporterName!.isNotEmpty)
+          ? bid.transporterName
+          : fleetName,
+      loadTitle: loadTitle,
+      routeSummary: routeSummary,
+      customerOfferedPrice: customerOfferedPrice,
+      yourBidAmount: (bid?.bidAmount ?? 0) > 0 ? bid!.bidAmount : yourBidAmount,
+      status: status ?? _mapStatus(bid?.status ?? 'pending'),
+      submittedAt: DateTime.tryParse(bid?.createdAt ?? '') ?? DateTime.now(),
+      fleetApprovalNote:
+          res.message.isNotEmpty ? res.message : fleetApprovalNote,
+    );
+  }
+
+  @override
+  Future<Bid> submitBid({
+    required String loadId,
+    required String loadTitle,
+    required String routeSummary,
+    required double customerOfferedPrice,
+    required double yourBidAmount,
+    String? driverName,
+    String? driverPhone,
+    String? vehicleNumber,
+    String? truckType,
+    int? etaHours,
+    String? vehicleId,
+    String? transporterName,
+    bool useLoadBidEndpoint = false,
+    bool useFleetLoadBidEndpoint = false,
+    String? fleetOwnerId,
+    String? fleetName,
+    BidStatus? status,
+    String? fleetApprovalNote,
   }) async {
     final parsedLoadId = int.tryParse(loadId) ?? loadId;
+    if (useFleetLoadBidEndpoint) {
+      final res = await _api.submitFleetLoadBid(
+        loadId: parsedLoadId,
+        bidAmount: yourBidAmount.toStringAsFixed(2),
+        etaHours: etaHours ?? 20,
+        vehicleId: vehicleId,
+        transporterName: transporterName ?? '',
+      );
+      return _mapLoadBidResponseToBid(
+        res,
+        loadId: loadId,
+        loadTitle: loadTitle,
+        routeSummary: routeSummary,
+        customerOfferedPrice: customerOfferedPrice,
+        yourBidAmount: yourBidAmount,
+        driverName: driverName,
+        driverPhone: driverPhone,
+        vehicleNumber: vehicleNumber,
+        fleetOwnerId: fleetOwnerId,
+        fleetName: fleetName ?? transporterName,
+        status: status,
+        fleetApprovalNote: fleetApprovalNote,
+      );
+    }
+
+    if (useLoadBidEndpoint) {
+      final cleanDigits = (driverPhone ?? '').replaceAll(RegExp(r'\D'), '');
+      final formattedMobile = cleanDigits.length > 10
+          ? cleanDigits.substring(cleanDigits.length - 10)
+          : cleanDigits;
+      final formattedBidAmount =
+          yourBidAmount == yourBidAmount.roundToDouble()
+              ? yourBidAmount.toInt()
+              : yourBidAmount;
+      final res = await _api.submitLoadBid(
+        loadId: parsedLoadId,
+        driverMobileNumber: formattedMobile,
+        driverName: driverName ?? '',
+        truckNumber: vehicleNumber ?? '',
+        truckType: truckType ?? '',
+        bidAmount: formattedBidAmount,
+        etaHours: etaHours ?? 18,
+      );
+      return _mapLoadBidResponseToBid(
+        res,
+        loadId: loadId,
+        loadTitle: loadTitle,
+        routeSummary: routeSummary,
+        customerOfferedPrice: customerOfferedPrice,
+        yourBidAmount: yourBidAmount,
+        driverName: driverName,
+        driverPhone: driverPhone,
+        vehicleNumber: vehicleNumber,
+        fleetOwnerId: fleetOwnerId,
+        fleetName: fleetName,
+        status: status,
+        fleetApprovalNote: fleetApprovalNote,
+      );
+    }
+
     final res = await _api.submitQuotation(
       loadId: parsedLoadId,
       quotedPrice: yourBidAmount,

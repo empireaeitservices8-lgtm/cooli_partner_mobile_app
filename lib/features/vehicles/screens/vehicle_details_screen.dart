@@ -150,7 +150,22 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
             CooliSecondaryButton(
               label: 'UPDATE VEHICLE DOCUMENTS',
               icon: Icons.upload_file_rounded,
-              onPressed: () => context.push('/documents'),
+              onPressed: () async {
+                final role = ref.read(partnerNotifierProvider).partner.role;
+                if (role == PartnerRole.fleetOwner) {
+                  final updated = await context.push<Vehicle>(
+                    '/vehicles/add',
+                    extra: vehicle,
+                  );
+                  if (updated != null && mounted) {
+                    setState(() {
+                      _currentVehicle = updated;
+                    });
+                  }
+                } else {
+                  context.push('/documents');
+                }
+              },
             ),
             const SizedBox(height: 14),
             CooliSecondaryButton(

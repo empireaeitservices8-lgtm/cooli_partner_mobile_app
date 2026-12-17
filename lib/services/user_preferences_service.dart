@@ -141,6 +141,11 @@ class UserPreferencesService {
       await prefs.setString(keyEmail, partner.email);
       await prefs.setString(keyPartnerRole, partner.role.name);
       await prefs.setString(keyPartnerCity, partner.city);
+      if (partner.avatarUrl.trim().isNotEmpty) {
+        await prefs.setString(keyProfilePhoto, partner.avatarUrl.trim());
+      } else {
+        await prefs.remove(keyProfilePhoto);
+      }
       if (approvalStatus != null) {
         await prefs.setString(keyApprovalStatus, approvalStatus);
       }

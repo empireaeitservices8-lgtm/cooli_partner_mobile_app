@@ -61,18 +61,45 @@ class ApiLogBuffer {
 class ApiConsoleLogger extends Interceptor {
   final bool enableConsoleLog;
 
-  static bool isPorterMode = false;
+  static bool isFleetMode = false;
 
   ApiConsoleLogger({this.enableConsoleLog = true});
+
+  static const List<String> _fleetExclusivePrefixes = [
+    '/api/fleet/',
+    '/api/fleet-management/',
+    '/vehicles/',
+    '/driver/profile/',
+    '/driver/documents/',
+    '/driver/bank-account/',
+    '/logout/',
+  ];
+
+  static const List<String> _fleetModePrefixes = [
+    '/api/loads/',
+    '/api/quotations/',
+    '/api/truck-bookings/',
+    '/api/vehicles/',
+    '/api/earnings',
+    '/api/drivers/',
+    '/api/bookings/',
+    '/api/trips/',
+  ];
 
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
-    if (path.startsWith('/api/fleet-management/')) return 'FLEET';
-    if (isPorterMode ||
-        path.startsWith('/api/porter/') ||
-        path.startsWith('/api/parcel-bookings/')) {
-      return 'PORTER';
+    for (final prefix in _fleetExclusivePrefixes) {
+      if (path.startsWith(prefix)) {
+        return 'FLEET';
+      }
+    }
+    if (isFleetMode) {
+      for (final prefix in _fleetModePrefixes) {
+        if (path.startsWith(prefix)) {
+          return 'FLEET';
+        }
+      }
     }
     return null;
   }

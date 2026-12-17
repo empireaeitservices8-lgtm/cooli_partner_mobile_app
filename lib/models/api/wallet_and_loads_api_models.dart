@@ -145,13 +145,25 @@ class PorterEarningsMonthlySummaryModel {
   });
 
   factory PorterEarningsMonthlySummaryModel.fromJson(Map<String, dynamic> json) {
+    final rawTotal = json['total_earnings'] ??
+        json['monthly_earnings'] ??
+        json['earnings'] ??
+        json['total_amount'] ??
+        '0.0';
+    final rawTrips = json['trips_taken'] ??
+        json['total_trips'] ??
+        json['completed_trips'] ??
+        json['trips_count'] ??
+        '0';
+    final rawMinutes = json['time_spent_minutes'] ??
+        json['total_minutes'] ??
+        json['duration_minutes'] ??
+        '0';
     return PorterEarningsMonthlySummaryModel(
-      totalEarnings:
-          double.tryParse(json['total_earnings']?.toString() ?? '0.0') ?? 0.0,
+      totalEarnings: double.tryParse(rawTotal.toString()) ?? 0.0,
       totalEarningsDisplay: json['total_earnings_display']?.toString() ?? '₹0.00',
-      tripsTaken: int.tryParse(json['trips_taken']?.toString() ?? '0') ?? 0,
-      timeSpentMinutes:
-          int.tryParse(json['time_spent_minutes']?.toString() ?? '0') ?? 0,
+      tripsTaken: int.tryParse(rawTrips.toString()) ?? 0,
+      timeSpentMinutes: int.tryParse(rawMinutes.toString()) ?? 0,
       timeSpentDisplay: json['time_spent_display']?.toString() ?? '0h 00m',
     );
   }
@@ -179,16 +191,28 @@ class PorterEarningsDailySummaryModel {
   });
 
   factory PorterEarningsDailySummaryModel.fromJson(Map<String, dynamic> json) {
+    final rawEarnings = json['earnings'] ??
+        json['total_earnings'] ??
+        json['today_earnings'] ??
+        json['amount'] ??
+        '0.0';
+    final rawMinutes = json['time_spent_minutes'] ??
+        json['total_minutes'] ??
+        json['duration_minutes'] ??
+        '0';
+    final rawTrips = json['trips_taken'] ??
+        json['trips_count'] ??
+        json['completed_trips'] ??
+        '0';
     return PorterEarningsDailySummaryModel(
       date: json['date']?.toString() ?? '',
       dayLabel: json['day_label']?.toString() ?? '',
       shortDay: json['short_day']?.toString() ?? '',
-      earnings: double.tryParse(json['earnings']?.toString() ?? '0.0') ?? 0.0,
+      earnings: double.tryParse(rawEarnings.toString()) ?? 0.0,
       earningsDisplay: json['earnings_display']?.toString() ?? '₹0',
-      timeSpentMinutes:
-          int.tryParse(json['time_spent_minutes']?.toString() ?? '0') ?? 0,
+      timeSpentMinutes: int.tryParse(rawMinutes.toString()) ?? 0,
       timeSpentDisplay: json['time_spent_display']?.toString() ?? '0h 00m',
-      tripsTaken: int.tryParse(json['trips_taken']?.toString() ?? '0') ?? 0,
+      tripsTaken: int.tryParse(rawTrips.toString()) ?? 0,
     );
   }
 }
@@ -219,16 +243,29 @@ class PorterEarningsResponse {
   });
 
   factory PorterEarningsResponse.fromJson(Map<String, dynamic> json) {
-    final rawFilter = json['filter'];
-    final rawMonthly = json['monthly_summary'];
-    final rawDaily = json['daily_summary'];
-    final rawMonths = json['available_months'];
-    final rawTrips = json['trips'];
+    final effectiveJson = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
+        : json;
+    final rawFilter = effectiveJson['filter'];
+    final rawMonthly = effectiveJson['monthly_summary'] ??
+        effectiveJson['monthly'] ??
+        effectiveJson['summary'];
+    final rawDaily =
+        effectiveJson['daily_summary'] ?? effectiveJson['daily'];
+    final rawMonths = effectiveJson['available_months'];
+    final rawTrips = effectiveJson['trips'] ??
+        effectiveJson['daily_trips'] ??
+        effectiveJson['completed_trips'] ??
+        effectiveJson['earnings_trips'] ??
+        effectiveJson['results'];
 
     return PorterEarningsResponse(
-      driverId: json['driver_id'],
-      serviceType: json['service_type']?.toString() ?? 'goods',
-      currency: json['currency']?.toString() ?? 'INR',
+      driverId: effectiveJson['fleet_owner_id'] ??
+          effectiveJson['driver_id'] ??
+          json['fleet_owner_id'] ??
+          json['driver_id'],
+      serviceType: effectiveJson['service_type']?.toString() ?? 'goods',
+      currency: effectiveJson['currency']?.toString() ?? 'INR',
       filter: rawFilter is Map
           ? PorterEarningsFilterModel.fromJson(
               Map<String, dynamic>.from(rawFilter))
@@ -247,14 +284,16 @@ class PorterEarningsResponse {
           ? PorterEarningsDailySummaryModel.fromJson(
               Map<String, dynamic>.from(rawDaily))
           : const PorterEarningsDailySummaryModel(),
-      tripsCount: int.tryParse(json['trips_count']?.toString() ?? '0') ?? 0,
+      tripsCount: int.tryParse(
+              effectiveJson['trips_count']?.toString() ?? '0') ??
+          0,
       trips: rawTrips is List
           ? rawTrips
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList()
           : const [],
-      note: json['note']?.toString() ?? 'Only completed trips are shown.',
+      note: effectiveJson['note']?.toString() ?? 'Only completed trips are shown.',
     );
   }
 }
@@ -551,6 +590,85 @@ class QuotationApiModel {
         'load': loadId,
         'quoted_price': quotedPrice.toString(),
       };
+}
+
+class LoadBidModel {
+  final dynamic id;
+  final dynamic load;
+  final dynamic transporter;
+  final String? transporterName;
+  final double? transporterRating;
+  final int transporterRatingCount;
+  final double bidAmount;
+  final String truckType;
+  final String truckNumber;
+  final String driverName;
+  final String driverMobileNumber;
+  final int etaHours;
+  final String status;
+  final String? createdAt;
+  final String? updatedAt;
+
+  LoadBidModel({
+    this.id,
+    this.load,
+    this.transporter,
+    this.transporterName,
+    this.transporterRating,
+    this.transporterRatingCount = 0,
+    required this.bidAmount,
+    this.truckType = '',
+    this.truckNumber = '',
+    this.driverName = '',
+    this.driverMobileNumber = '',
+    this.etaHours = 0,
+    this.status = 'pending',
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  factory LoadBidModel.fromJson(Map<String, dynamic> json) {
+    return LoadBidModel(
+      id: json['id'],
+      load: json['load'],
+      transporter: json['transporter'],
+      transporterName: json['transporter_name']?.toString(),
+      transporterRating: json['transporter_rating'] != null
+          ? double.tryParse(json['transporter_rating'].toString())
+          : null,
+      transporterRatingCount:
+          int.tryParse(json['transporter_rating_count']?.toString() ?? '0') ?? 0,
+      bidAmount: double.tryParse(json['bid_amount']?.toString() ?? '0') ?? 0.0,
+      truckType: json['truck_type']?.toString() ?? '',
+      truckNumber: json['truck_number']?.toString() ?? '',
+      driverName: json['driver_name']?.toString() ?? '',
+      driverMobileNumber: json['driver_mobile_number']?.toString() ?? '',
+      etaHours: int.tryParse(json['eta_hours']?.toString() ?? '0') ?? 0,
+      status: json['status']?.toString() ?? 'pending',
+      createdAt: json['created_at']?.toString(),
+      updatedAt: json['updated_at']?.toString(),
+    );
+  }
+}
+
+class LoadBidResponse {
+  final String message;
+  final LoadBidModel? bid;
+
+  LoadBidResponse({
+    required this.message,
+    this.bid,
+  });
+
+  factory LoadBidResponse.fromJson(Map<String, dynamic> json) {
+    final bidJson = json['bid'];
+    return LoadBidResponse(
+      message: json['message']?.toString() ?? 'Bid submitted successfully',
+      bid: bidJson is Map
+          ? LoadBidModel.fromJson(Map<String, dynamic>.from(bidJson))
+          : null,
+    );
+  }
 }
 
 class NotificationApiModel {

@@ -6,11 +6,13 @@ import '../theme/app_text_styles.dart';
 class CooliBottomNavigation extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final bool showBookings;
 
   const CooliBottomNavigation({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.showBookings = true,
   });
 
   @override
@@ -44,13 +46,14 @@ class CooliBottomNavigation extends StatelessWidget {
             children: [
               _buildNavItem(context, 0, 'Home', Icons.grid_view_rounded,
                   Icons.grid_view_outlined),
-              _buildNavItem(
-                context,
-                1,
-                'Bookings',
-                Icons.work_rounded,
-                Icons.work_outline_rounded,
-              ),
+              if (showBookings)
+                _buildNavItem(
+                  context,
+                  1,
+                  'Bookings',
+                  Icons.work_rounded,
+                  Icons.work_outline_rounded,
+                ),
               _buildNavItem(
                   context,
                   2,
@@ -78,38 +81,46 @@ class CooliBottomNavigation extends StatelessWidget {
     final isSelected = currentIndex == index;
     final isSmall = MediaQuery.of(context).size.width < 360;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onTap(index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding:
-            EdgeInsets.symmetric(horizontal: isSmall ? 6 : 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.infoLight : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSelected ? activeIcon : inactiveIcon,
-              size: isSmall ? 20 : 22,
-              color:
-                  isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: AppTextStyles.caption.copyWith(
-                fontSize: isSmall ? 9.5 : 11,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(index),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding:
+              EdgeInsets.symmetric(horizontal: isSmall ? 4 : 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.infoLight : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isSelected ? activeIcon : inactiveIcon,
+                size: isSmall ? 20 : 22,
                 color: isSelected
                     ? AppColors.primaryBlue
                     : AppColors.textSecondary,
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppTextStyles.caption.copyWith(
+                    fontSize: isSmall ? 9.5 : 11,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                    color: isSelected
+                        ? AppColors.primaryBlue
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

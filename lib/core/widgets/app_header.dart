@@ -1,11 +1,44 @@
 import 'package:flutter/material.dart';
+import '../network/api_endpoints.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'status_badge.dart';
 
+class _DriverAvatarImage extends StatelessWidget {
+  final String? avatarUrl;
+  final double size;
+  final Widget fallback;
+
+  const _DriverAvatarImage({
+    required this.avatarUrl,
+    required this.size,
+    required this.fallback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedUrl = ApiEndpoints.resolveMediaUrl(avatarUrl);
+    if (resolvedUrl.isEmpty) {
+      return fallback;
+    }
+    return Image.network(
+      resolvedUrl,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        return fallback;
+      },
+      errorBuilder: (context, error, stackTrace) => fallback,
+    );
+  }
+}
+
 /// Top Bar for Dashboard
 class AppHeader extends StatelessWidget {
   final String driverName;
+  final String? avatarUrl;
   final double rating;
   final int unreadNotifications;
   final VoidCallback onNotificationTap;
@@ -15,6 +48,7 @@ class AppHeader extends StatelessWidget {
   const AppHeader({
     super.key,
     required this.driverName,
+    this.avatarUrl,
     required this.rating,
     this.unreadNotifications = 0,
     required this.onNotificationTap,
@@ -22,21 +56,9 @@ class AppHeader extends StatelessWidget {
     this.greeting,
   });
 
-  /// Returns time-based greeting: Good Morning, Good Afternoon, or Good Evening
-  static String getTimeBasedGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour >= 4 && hour < 12) {
-      return 'Good Morning';
-    } else if (hour >= 12 && hour < 17) {
-      return 'Good Afternoon';
-    } else {
-      return 'Good Evening';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final effectiveGreeting = greeting ?? getTimeBasedGreeting();
+    final effectiveGreeting = greeting ?? 'Hi';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -54,15 +76,21 @@ class AppHeader extends StatelessWidget {
                 boxShadow: AppColors.softShadow,
               ),
               child: ClipOval(
-                child: Image.asset(
-                  'assets/images/driver_avatar.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
+                child: _DriverAvatarImage(
+                  avatarUrl: avatarUrl,
+                  size: 48,
+                  fallback: Container(
+                    width: 48,
+                    height: 48,
                     decoration: const BoxDecoration(
                       gradient: AppColors.heroGradient,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.person_rounded, color: Colors.white, size: 28),
+                    child: const Icon(
+                      Icons.person_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
                   ),
                 ),
               ),
@@ -192,6 +220,7 @@ class ProfileHeader extends StatelessWidget {
   final double rating;
   final bool isVerified;
   final String vehicleName;
+  final String? avatarUrl;
 
   const ProfileHeader({
     super.key,
@@ -200,6 +229,7 @@ class ProfileHeader extends StatelessWidget {
     required this.rating,
     this.isVerified = true,
     required this.vehicleName,
+    this.avatarUrl,
   });
 
   @override
@@ -228,12 +258,18 @@ class ProfileHeader extends StatelessWidget {
               ],
             ),
             child: ClipOval(
-              child: Image.asset(
-                'assets/images/driver_avatar.jpg',
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
+              child: _DriverAvatarImage(
+                avatarUrl: avatarUrl,
+                size: 64,
+                fallback: Container(
+                  width: 64,
+                  height: 64,
                   color: Colors.white.withOpacity(0.2),
-                  child: const Icon(Icons.person_rounded, color: Colors.white, size: 36),
+                  child: const Icon(
+                    Icons.person_rounded,
+                    color: Colors.white,
+                    size: 36,
+                  ),
                 ),
               ),
             ),

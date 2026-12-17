@@ -55,7 +55,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Assign Driver to ${vehicle.registrationNumber}',
+                ' to ${vehicle.registrationNumber}',
                 style: AppTextStyles.titleMedium
                     .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
               ),
@@ -83,45 +83,6 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 keyboardType: TextInputType.phone,
                 prefixIcon: const Icon(Icons.phone_rounded,
                     color: AppColors.primaryBlue),
-              ),
-              const SizedBox(height: 12),
-              Text('Quick Select Registered Fleet Drivers:',
-                  style: AppTextStyles.captionBold
-                      .copyWith(color: AppColors.textSecondary)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  ActionChip(
-                    label: const Text('Arun Raj (16T Truck)'),
-                    onPressed: () {
-                      nameController.text = 'Arun Raj (Truck Driver)';
-                      phoneController.text = '+91 94471 88301';
-                    },
-                  ),
-                  ActionChip(
-                    label: const Text('Anoop Chandran (28T)'),
-                    onPressed: () {
-                      nameController.text = 'Anoop Chandran';
-                      phoneController.text = '+91 94471 88200';
-                    },
-                  ),
-                  ActionChip(
-                    label: const Text('Manoj Kumar (28T Freight)'),
-                    onPressed: () {
-                      nameController.text = 'Manoj Kumar';
-                      phoneController.text = '+91 97455 11299';
-                    },
-                  ),
-                  ActionChip(
-                    label: const Text('Sanjay Krishnan (Container)'),
-                    onPressed: () {
-                      nameController.text = 'Sanjay Krishnan';
-                      phoneController.text = '+91 98470 11223';
-                    },
-                  ),
-                ],
               ),
             ],
           ),
@@ -628,7 +589,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
       case PartnerRole.fleetOwner:
         screenTitle = 'Commercial Truck Fleet';
         screenSubtitle =
-            'All heavy commercial trucks and container carriers registered under K.V. Logistics.';
+            'All heavy commercial trucks and container carriers registered ';
         roleColor = const Color(0xFF059669);
         break;
     }
@@ -655,8 +616,10 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                           screenTitle,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.headline
-                              .copyWith(fontWeight: FontWeight.w900),
+                          style: AppTextStyles.headline.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
+                          ),
                         ),
                         Container(
                           margin: const EdgeInsets.only(top: 2),
@@ -738,7 +701,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'K.V. Logistics Fleet Hub',
+                                        '',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -748,7 +711,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                                         ),
                                       ),
                                       Text(
-                                        'Fleet Owner: Suresh Nair (CP50901)',
+                                        'Fleet Owner',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -851,48 +814,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // Fleet Filter Chips (Commercial Heavy Trucks & Containers Only)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      FilterChipWidget(
-                        label: 'All Fleet Trucks (${allVehicles.length})',
-                        isSelected: _selectedFleetFilter == 'all',
-                        onTap: () =>
-                            setState(() => _selectedFleetFilter = 'all'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChipWidget(
-                        label: 'Heavy Multi-Axle (16T - 28T)',
-                        isSelected: _selectedFleetFilter == 'heavy',
-                        onTap: () =>
-                            setState(() => _selectedFleetFilter = 'heavy'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChipWidget(
-                        label: 'Closed Containers (19T - 35T)',
-                        isSelected: _selectedFleetFilter == 'container',
-                        onTap: () =>
-                            setState(() => _selectedFleetFilter = 'container'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChipWidget(
-                        label: 'Assigned Drivers ($assignedCount)',
-                        isSelected: _selectedFleetFilter == 'assigned',
-                        onTap: () =>
-                            setState(() => _selectedFleetFilter = 'assigned'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChipWidget(
-                        label: 'Unassigned Trucks ($unassignedCount)',
-                        isSelected: _selectedFleetFilter == 'unassigned',
-                        onTap: () =>
-                            setState(() => _selectedFleetFilter = 'unassigned'),
-                      ),
-                    ],
-                  ),
-                ),
+               
               ],
 
               const SizedBox(height: 18),
@@ -914,8 +836,9 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                   message: isPorterOrRider
                       ? 'No vehicle details added in registration.'
                       : 'Add a vehicle to start receiving job requests and managing dispatch.',
-                  actionLabel: isPorterOrRider ? null : 'ADD VEHICLE',
-                  onAction: isPorterOrRider
+                  actionLabel:
+                      (isPorterOrRider || isFleetOwner) ? null : 'ADD VEHICLE',
+                  onAction: (isPorterOrRider || isFleetOwner)
                       ? null
                       : () => context.push('/vehicles/add'),
                 )
@@ -966,10 +889,7 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
               if (!isPorterOrRider) ...[
                 const SizedBox(height: 24),
                 CooliSecondaryButton(
-                  label: isFleetOwner
-                      ? '+ REGISTER NEW FLEET TRUCK'
-                      : '+ REGISTER NEW VEHICLE',
-                  icon: Icons.add_rounded,
+                  label: isFleetOwner ? ' ADD VEHICLE' : ' ',
                   onPressed: () => context.push('/vehicles/add'),
                 ),
               ],

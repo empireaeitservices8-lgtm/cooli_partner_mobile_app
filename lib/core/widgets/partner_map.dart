@@ -832,11 +832,7 @@ class _PartnerMapState extends ConsumerState<PartnerMap>
                 routeDurS != null ? math.max(1, (routeDurS / 60.0).round()) : null,
           );
         }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Road route error ($url): $e');
-        }
-      }
+      } catch (_) {}
     }
     return null;
   }

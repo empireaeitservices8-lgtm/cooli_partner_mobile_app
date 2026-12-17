@@ -4,7 +4,7 @@ import 'api/driver_api_repository.dart';
 
 abstract class JobRepository {
   Future<List<Job>> getAvailableJobs({JobType? filterType});
-  Future<List<Job>> getAcceptedJobs();
+  Future<List<Job>> getAcceptedJobs({bool isFleetOwner = false});
   Future<List<Job>> getJobHistory({JobType? filterType});
   Future<Job?> getJobById(String id);
   Future<AcceptBookingResponse?> acceptJobWithResponse(
@@ -80,7 +80,36 @@ class ApiJobRepository implements JobRepository {
   }
 
   @override
-  Future<List<Job>> getAcceptedJobs() async {
+  Future<List<Job>> getAcceptedJobs({bool isFleetOwner = false}) async {
+    if (isFleetOwner) {
+      final assignedLoads = await _api.getFleetAssignedLoads();
+      final List<Job> accepted = [];
+      final Set<String> seenIds = {};
+      for (final b in assignedLoads) {
+        final st = b.status.toLowerCase();
+        if (st == 'cancelled' ||
+            st == 'completed' ||
+            st == 'trip_completed' ||
+            st == 'delivered') {
+          continue;
+        }
+        final job = b.toJob(
+          overrideStatus: (st == 'trip_started' ||
+                  st == 'started' ||
+                  st == 'active' ||
+                  st == 'traveling' ||
+                  st == 'in_transit')
+              ? JobStatus.active
+              : JobStatus.accepted,
+        );
+        if (!seenIds.contains(job.id)) {
+          seenIds.add(job.id);
+          accepted.add(job);
+        }
+      }
+      return accepted;
+    }
+
     final List<BookingApiModel> allBookings = [];
     try {
       allBookings.addAll(await _api.getRiderBookings());

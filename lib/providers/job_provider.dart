@@ -70,14 +70,19 @@ class JobsNotifier extends StateNotifier<JobsState> {
     try {
       final jobRepo = ref.read(jobRepositoryProvider);
       final partner = ref.read(partnerNotifierProvider).partner;
+      final isOfflineRestricted =
+          !partner.isOnline && partner.role != PartnerRole.fleetOwner;
 
       // Strict role isolation: lock filter to partner's associatedJobType (truck for truckDriver and fleetOwner)
       final effectiveFilter = partner.role.associatedJobType;
 
-      // Exclusively query the live API via ApiJobRepository
-      final available =
-          await jobRepo.getAvailableJobs(filterType: effectiveFilter);
-      final accepted = await jobRepo.getAcceptedJobs();
+      // Do not allow or fetch incoming ride/job requests while driver is offline
+      final available = isOfflineRestricted
+          ? <Job>[]
+          : await jobRepo.getAvailableJobs(filterType: effectiveFilter);
+      final accepted = await jobRepo.getAcceptedJobs(
+        isFleetOwner: partner.role == PartnerRole.fleetOwner,
+      );
       final history = await jobRepo.getJobHistory(filterType: effectiveFilter);
 
       final filteredAvailable =
@@ -94,6 +99,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
         availableJobs: filteredAvailable,
         acceptedJobs: mergedAccepted,
         historyJobs: history,
+        clearIncoming: isOfflineRestricted,
         isLoading: false,
         error: null,
       );
@@ -115,6 +121,8 @@ class JobsNotifier extends StateNotifier<JobsState> {
   }
 
   void triggerIncomingJob(Job job) {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (!partner.isOnline && partner.role != PartnerRole.fleetOwner) return;
     state = state.copyWith(incomingRequest: job);
   }
 
@@ -127,12 +135,19 @@ class JobsNotifier extends StateNotifier<JobsState> {
   }
 
   Future<bool> acceptJob(String jobId, {Job? fallbackJob}) async {
+    final partner = ref.read(partnerNotifierProvider).partner;
     state = state.copyWith(clearLastAcceptResponse: true);
     final targetJob = state.availableJobs
             .where((j) => j.id == jobId)
             .firstOrNull ??
         (state.incomingRequest?.id == jobId ? state.incomingRequest : null) ??
         fallbackJob;
+
+    if (!partner.isOnline &&
+        partner.role != PartnerRole.fleetOwner &&
+        targetJob?.type != JobType.truck) {
+      return false;
+    }
 
     if (targetJob != null) {
       final accepted = targetJob.copyWith(

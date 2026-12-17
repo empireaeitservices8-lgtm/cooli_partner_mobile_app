@@ -27,6 +27,7 @@ import '../../features/porter/screens/porter_dashboard_screen.dart';
 import '../../features/truck/screens/truck_dashboard_screen.dart';
 import '../../features/truck/screens/truck_load_details_screen.dart';
 import '../../features/truck/screens/truck_bid_screen.dart';
+import '../../features/truck/screens/bid_submitted_success_screen.dart';
 import '../../features/truck/screens/truck_bids_history_screen.dart';
 
 // Vehicles
@@ -157,6 +158,13 @@ final GoRouter appRouter = GoRouter(
         return PorterDashboardScreen(initialJob: job);
       },
     ),
+    GoRoute(
+      path: '/fleet/delivery',
+      builder: (context, state) {
+        final job = state.extra is Job ? state.extra as Job : null;
+        return PorterDashboardScreen(initialJob: job, isFleetMode: true);
+      },
+    ),
 
     // Truck Marketplace & Bidding
     GoRoute(
@@ -178,6 +186,16 @@ final GoRouter appRouter = GoRouter(
       },
     ),
     GoRoute(
+      path: '/truck/bid-submitted',
+      builder: (context, state) {
+        final rawExtra = state.extra;
+        final amount = rawExtra is num
+            ? rawExtra.toDouble()
+            : (double.tryParse(rawExtra?.toString() ?? '0') ?? 0.0);
+        return BidSubmittedSuccessScreen(bidAmount: amount);
+      },
+    ),
+    GoRoute(
       path: '/truck/bids',
       builder: (context, state) => const TruckBidsHistoryScreen(),
     ),
@@ -185,7 +203,10 @@ final GoRouter appRouter = GoRouter(
     // Vehicles Management
     GoRoute(
       path: '/vehicles/add',
-      builder: (context, state) => const AddVehicleScreen(),
+      builder: (context, state) {
+        final vehicle = state.extra as Vehicle?;
+        return AddVehicleScreen(vehicle: vehicle);
+      },
     ),
     GoRoute(
       path: '/vehicles/details',

@@ -2,6 +2,27 @@ class ApiEndpoints {
   // Base URL
   static const String baseUrl = 'https://cooliedriver.pythonanywhere.com';
 
+  /// Resolves a backend image/media path or URL into a loadable network URL.
+  /// Returns empty string when null, blank, or a static placeholder asset.
+  static String resolveMediaUrl(String? rawUrl) {
+    final trimmed = rawUrl?.trim() ?? '';
+    if (trimmed.isEmpty ||
+        trimmed.toLowerCase() == 'null' ||
+        trimmed == 'assets/images/driver_avatar.jpg') {
+      return '';
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('/')) {
+      return '$baseUrl$trimmed';
+    }
+    if (!trimmed.startsWith('assets/')) {
+      return '$baseUrl/$trimmed';
+    }
+    return '';
+  }
+
   // Query Helpers
   static String _driverQueryEndpoint(String path, {dynamic driverId}) =>
       _queryEndpoint(path, 'driver_id', id: driverId);
@@ -196,6 +217,7 @@ class ApiEndpoints {
       '/api/loads/search/?pickup_location=${Uri.encodeComponent(pickup)}&delivery_location=${Uri.encodeComponent(delivery)}&vehicle_type=${Uri.encodeComponent(vehicleType)}';
   static const String quotations = '/api/quotations/';
   static String acceptQuotation(dynamic id) => '/api/quotations/$id/accept/';
+  static String submitLoadBid(dynamic id) => '/api/loads/$id/bid/';
 
   // Earnings
   static const String blackbuckEarnings = '/api/blackbuck/earnings/';
@@ -206,10 +228,30 @@ class ApiEndpoints {
   static const String fleetBankAccount = '/driver/bank-account/';
   static const String fleetLogout = '/logout/';
   static const String addFleetVehicle = '/vehicles/add/';
+  static String updateFleetVehicle(dynamic id) => '/vehicles/$id/';
   static const String fleetManagement = '/api/fleet-management/';
   static const String myFleet = '/api/fleet-management/my_fleet/';
   static String assignDriverToVehicle(dynamic id) =>
       '/api/fleet-management/$id/assign_driver/';
+  static String acceptFleetLoad(dynamic id) => '/api/fleet/loads/$id/accept/';
+  static String fleetCargoWorkflow(dynamic id) =>
+      '/api/fleet/cargo/$id/workflow/';
+  static String fleetCargoGoingToPickup(dynamic id) =>
+      '/api/fleet/cargo/$id/going-to-pickup/';
+  static String fleetCargoArrivedAtPickup(dynamic id) =>
+      '/api/fleet/cargo/$id/arrived-at-pickup/';
+  static String fleetCargoGoodsLoaded(dynamic id) =>
+      '/api/fleet/cargo/$id/goods-loaded/';
+  static String fleetCargoInTransit(dynamic id) =>
+      '/api/fleet/cargo/$id/in-transit/';
+  static String fleetCargoVerifyReceiverPin(dynamic id) =>
+      '/api/fleet/cargo/$id/verify-receiver-pin/';
+  static String fleetCargoCompleteDelivery(dynamic id) =>
+      '/api/fleet/cargo/$id/complete-delivery/';
+  static String fleetCargoCustomerLocation(dynamic id) =>
+      '/api/fleet/cargo/$id/customer-location/';
+  static const String fleetAssignedLoads = '/api/fleet/loads/assigned/';
+  static const String fleetEarnings = '/api/fleet/earnings/';
 
   // ===========================================================================
   // 4. ECOM ENDPOINTS

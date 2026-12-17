@@ -274,6 +274,7 @@ class ProfileScreen extends ConsumerWidget {
               name: partner.name,
               partnerId: partner.id,
               rating: partner.rating,
+              avatarUrl: partner.avatarUrl,
               vehicleName:
                   '${partner.role.defaultVehicle} • ${partner.role.title}',
             ),

@@ -13,14 +13,8 @@ Future<void> main() async {
   if (defaultTargetPlatform == TargetPlatform.android) {
     await Firebase.initializeApp();
     try {
-      final fcmToken = await FirebaseMessaging.instance.getToken();
-      debugPrint('FCM Token: $fcmToken');
-      FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
-        debugPrint('FCM Token Refreshed: $newToken');
-      });
-    } catch (e) {
-      debugPrint('Could not print FCM token: $e');
-    }
+      await FirebaseMessaging.instance.getToken();
+    } catch (_) {}
   }
 
   // Driver apps: lock to portrait orientation for dashboard & map stability

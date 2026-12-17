@@ -99,7 +99,7 @@ void main() {
         driverPhone: '+91 94471 88301',
         vehicleNumber: 'KL 08 TR 9012',
         fleetOwnerId: 'CP50901',
-        fleetName: 'K.V. Logistics',
+        fleetName: '',
         status: BidStatus.pendingFleetApproval,
       );
 

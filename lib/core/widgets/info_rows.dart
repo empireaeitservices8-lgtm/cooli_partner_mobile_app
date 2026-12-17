@@ -31,25 +31,35 @@ class InfoRow extends StatelessWidget {
             Icon(icon, size: 16, color: AppColors.textSecondary),
             const SizedBox(width: 8),
           ],
-          Text(
-            label,
-            style: AppTextStyles.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
-              fontSize: 13,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
             ),
           ),
-          const Spacer(),
-          Text(
-            value,
-            style: isBold
-                ? AppTextStyles.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: valueColor ?? AppColors.textPrimary,
-                  )
-                : AppTextStyles.bodyMedium.copyWith(
-                    color: valueColor ?? AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: isBold
+                  ? AppTextStyles.body.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: valueColor ?? AppColors.textPrimary,
+                    )
+                  : AppTextStyles.bodyMedium.copyWith(
+                      color: valueColor ?? AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+            ),
           ),
           if (trailing != null) ...[
             const SizedBox(width: 8),

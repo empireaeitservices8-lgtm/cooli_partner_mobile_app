@@ -28,12 +28,30 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialTab;
+    if (_currentIndex == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final currentPartner = ref.read(partnerNotifierProvider).partner;
+        if (currentPartner.role == PartnerRole.truckDriver ||
+            currentPartner.role == PartnerRole.fleetOwner) {
+          ref.read(truckNotifierProvider.notifier).loadTruckData();
+        } else {
+          ref.read(jobsNotifierProvider.notifier).loadJobs();
+        }
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final partner = ref.watch(partnerNotifierProvider).partner;
+    final showBookings = partner.role != PartnerRole.porter &&
+        partner.role != PartnerRole.rider;
+    final effectiveIndex =
+        (!showBookings && _currentIndex == 1) ? 0 : _currentIndex;
+
     final pages = [
-      DriverHomeScreen(isActive: _currentIndex == 0),
+      DriverHomeScreen(isActive: effectiveIndex == 0),
       const JobsDashboardScreen(),
       const EarningsDashboardScreen(),
       const VehiclesListScreen(),
@@ -42,19 +60,20 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
     return Scaffold(
       body: IndexedStack(
-        index: _currentIndex,
+        index: effectiveIndex,
         children: pages,
       ),
       bottomNavigationBar: CooliBottomNavigation(
-        currentIndex: _currentIndex,
+        currentIndex: effectiveIndex,
+        showBookings: showBookings,
         onTap: (index) {
           setState(() {
             _currentIndex = index;
           });
           if (index == 1) {
-            final partner = ref.read(partnerNotifierProvider).partner;
-            if (partner.role == PartnerRole.truckDriver ||
-                partner.role == PartnerRole.fleetOwner) {
+            final currentPartner = ref.read(partnerNotifierProvider).partner;
+            if (currentPartner.role == PartnerRole.truckDriver ||
+                currentPartner.role == PartnerRole.fleetOwner) {
               ref.read(truckNotifierProvider.notifier).loadTruckData();
             } else {
               ref.read(jobsNotifierProvider.notifier).loadJobs();

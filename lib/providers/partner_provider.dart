@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/api_logger.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
 import 'app_providers.dart';
@@ -50,6 +51,7 @@ class PartnerState {
 class PartnerNotifier extends StateNotifier<PartnerState> {
   final Ref ref;
   bool _hasUserToggledOnline = false;
+  bool _isTogglingOnline = false;
 
   PartnerNotifier(this.ref)
       : super(PartnerState(partner: _emptyPartner(), isLoading: true)) {
@@ -59,8 +61,11 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
   Future<void> loadProfile() async {
     try {
       final profile = await ref.read(profileRepositoryProvider).getProfile();
-      final effectiveProfile =
-          _hasUserToggledOnline ? profile : profile.copyWith(isOnline: false);
+      final effectiveProfile = _hasUserToggledOnline
+          ? profile.copyWith(isOnline: state.partner.isOnline)
+          : profile.copyWith(isOnline: false);
+      ApiConsoleLogger.isFleetMode =
+          effectiveProfile.role == PartnerRole.fleetOwner;
       state = state.copyWith(
           partner: effectiveProfile, isLoading: false, error: null);
       if (!_hasUserToggledOnline && profile.isOnline) {
@@ -76,14 +81,24 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     }
   }
 
-  Future<void> toggleOnlineStatus() async {
+  Future<bool> toggleOnlineStatus({bool? isOnline}) async {
+    if (_isTogglingOnline) return false;
+    _isTogglingOnline = true;
     _hasUserToggledOnline = true;
-    final nextStatus = !state.partner.isOnline;
-    state =
-        state.copyWith(partner: state.partner.copyWith(isOnline: nextStatus));
+    final previousStatus = state.partner.isOnline;
+    final nextStatus = isOnline ?? !previousStatus;
+    state = state.copyWith(
+      partner: state.partner.copyWith(isOnline: nextStatus),
+      error: null,
+    );
     try {
-      await ref.read(profileRepositoryProvider).setOnlineStatus(nextStatus);
-      if (nextStatus) {
+      final confirmedStatus =
+          await ref.read(profileRepositoryProvider).setOnlineStatus(nextStatus);
+      state = state.copyWith(
+        partner: state.partner.copyWith(isOnline: confirmedStatus),
+        error: null,
+      );
+      if (confirmedStatus) {
         final loc = ref.read(locationNotifierProvider).currentLocation;
         if (loc != null) {
           try {
@@ -92,11 +107,19 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
                 .updateLocation(lat: loc.latitude, lng: loc.longitude);
           } catch (_) {}
         }
+      } else {
+        ref.read(jobsNotifierProvider.notifier).dismissIncomingJob();
       }
       ref.read(jobsNotifierProvider.notifier).loadJobs();
+      return true;
     } catch (_) {
       state = state.copyWith(
-          partner: state.partner.copyWith(isOnline: !nextStatus));
+        partner: state.partner.copyWith(isOnline: previousStatus),
+        error: 'Could not update availability status. Please try again.',
+      );
+      return false;
+    } finally {
+      _isTogglingOnline = false;
     }
   }
 
@@ -106,8 +129,11 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
   }
 
   Future<void> switchPartner(Partner partner) async {
-    final effectivePartner =
-        _hasUserToggledOnline ? partner : partner.copyWith(isOnline: false);
+    final effectivePartner = _hasUserToggledOnline
+        ? partner.copyWith(isOnline: state.partner.isOnline)
+        : partner.copyWith(isOnline: false);
+    ApiConsoleLogger.isFleetMode =
+        effectivePartner.role == PartnerRole.fleetOwner;
     state = state.copyWith(partner: effectivePartner);
     if (!_hasUserToggledOnline && partner.isOnline) {
       try {

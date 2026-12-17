@@ -13,6 +13,7 @@ abstract class EarningsRepository {
     required DateTime selectedDate,
     bool isPorter = false,
     bool isBlackbuck = false,
+    bool isFleetOwner = false,
     dynamic driverId,
     int? userId,
   });
@@ -258,6 +259,7 @@ class ApiEarningsRepository implements EarningsRepository {
   CompletedTripEarning? _tripFromRawMap(
     Map<String, dynamic> rawMap, {
     bool requireCompletedStatus = true,
+    DateTime? fallbackDate,
   }) {
     final nestedBooking = rawMap['booking'] is Map
         ? Map<String, dynamic>.from(rawMap['booking'] as Map)
@@ -294,6 +296,7 @@ class ApiEarningsRepository implements EarningsRepository {
           'updated_at',
           'created_at',
         ]) ??
+        fallbackDate ??
         DateTime.now();
 
     final startedAt = _parseTimestamp(merged, const [
@@ -311,12 +314,18 @@ class ApiEarningsRepository implements EarningsRepository {
 
     final pickupRaw = (merged['pickup_location'] ??
             merged['pickup_address'] ??
+            merged['pickup_city_state'] ??
+            merged['pickup_city'] ??
+            merged['origin'] ??
             pickupSender?['address'] ??
             '')
         .toString();
     final dropRaw = (merged['drop_location'] ??
             merged['delivery_location'] ??
             merged['drop_address'] ??
+            merged['drop_city_state'] ??
+            merged['drop_city'] ??
+            merged['destination'] ??
             dropReceiver?['address'] ??
             '')
         .toString();
@@ -397,6 +406,7 @@ class ApiEarningsRepository implements EarningsRepository {
     required DateTime selectedMonth,
     required DateTime selectedDate,
     bool isBlackbuck = false,
+    bool isFleetOwner = false,
     dynamic driverId,
     int? userId,
   }) async {
@@ -408,12 +418,19 @@ class ApiEarningsRepository implements EarningsRepository {
             year: selectedMonth.year,
             date: dateStr,
           )
-        : await _api.getPorterEarnings(
-            driverId: driverId,
-            month: selectedMonth.month,
-            year: selectedMonth.year,
-            showAllMonth: true,
-          );
+        : (isFleetOwner
+            ? await _api.getFleetEarnings(
+                fleetOwnerId: driverId,
+                month: selectedMonth.month,
+                year: selectedMonth.year,
+                date: dateStr,
+              )
+            : await _api.getPorterEarnings(
+                driverId: driverId,
+                month: selectedMonth.month,
+                year: selectedMonth.year,
+                showAllMonth: true,
+              ));
 
     final Map<String, CompletedTripEarning> deduped = {};
     for (final rawTrip in porterRes.trips) {
@@ -423,8 +440,11 @@ class ApiEarningsRepository implements EarningsRepository {
           statusVal == 'rejected') {
         continue;
       }
-      final parsedTrip =
-          _tripFromRawMap(rawTrip, requireCompletedStatus: false);
+      final parsedTrip = _tripFromRawMap(
+        rawTrip,
+        requireCompletedStatus: false,
+        fallbackDate: (isFleetOwner || isBlackbuck) ? selectedDate : null,
+      );
       if (parsedTrip == null) continue;
       final existing = deduped[parsedTrip.dedupeKey];
       deduped[parsedTrip.dedupeKey] = existing != null
@@ -464,7 +484,8 @@ class ApiEarningsRepository implements EarningsRepository {
     );
 
     final dailySummary = porterRes.dailySummary;
-    final matchesSelectedDate = dailySummary.date == dateStr;
+    final matchesSelectedDate = dailySummary.date == dateStr ||
+        (dailySummary.date.isEmpty && (isFleetOwner || isBlackbuck));
     final dailyTotalFromTrips =
         dailyTrips.fold<double>(0.0, (sum, t) => sum + t.earningAmount);
     final dailyMinutesFromTrips =
@@ -515,14 +536,16 @@ class ApiEarningsRepository implements EarningsRepository {
     required DateTime selectedDate,
     bool isPorter = false,
     bool isBlackbuck = false,
+    bool isFleetOwner = false,
     dynamic driverId,
     int? userId,
   }) async {
-    if (isPorter || isBlackbuck) {
+    if (isPorter || isBlackbuck || isFleetOwner) {
       return _getPorterEarningsDashboardData(
         selectedMonth: selectedMonth,
         selectedDate: selectedDate,
         isBlackbuck: isBlackbuck,
+        isFleetOwner: isFleetOwner,
         driverId: driverId,
         userId: userId,
       );

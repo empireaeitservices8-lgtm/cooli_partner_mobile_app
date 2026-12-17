@@ -1,3 +1,4 @@
+import '../core/network/api_endpoints.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
 import 'api/driver_api_repository.dart';
@@ -63,7 +64,7 @@ class ApiProfileRepository implements ProfileRepository {
       name: profile.username,
       phone: formattedPhone,
       email: profile.email,
-      avatarUrl: '',
+      avatarUrl: ApiEndpoints.resolveMediaUrl(profile.profilePhoto),
       rating: profile.rating,
       totalRatings: profile.totalTrips,
       completedJobs: profile.totalTrips,

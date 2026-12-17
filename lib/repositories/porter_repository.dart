@@ -1,10 +1,13 @@
+import 'dart:math' as math;
 import '../models/models.dart';
 import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class PorterRepository {
+  LocationPoint? get latestDriverLocation;
   Future<PorterJob?> getActivePorterJob();
-  void setActivePorterJob(PorterJob job);
+  void setActivePorterJob(PorterJob job, {bool isFleet = false});
+  Future<PorterJob> refreshFleetCargoDetails();
   Future<PorterJob> startNavigationToPickup();
   Future<PorterJob> updatePorterState(PorterState newState);
   Future<bool> verifyDropPin(String enteredPin);
@@ -14,12 +17,37 @@ abstract class PorterRepository {
 class ApiPorterRepository implements PorterRepository {
   final DriverApiRepository _api;
   PorterJob? _currentJob;
+  bool _isFleetMode = false;
+  LocationPoint? _latestDriverLocation;
 
   ApiPorterRepository(this._api);
+
+  @override
+  LocationPoint? get latestDriverLocation => _latestDriverLocation;
 
   dynamic _parseId(String id) {
     final clean = id.replaceAll(RegExp(r'^[^\d]+'), '');
     return int.tryParse(clean) ?? id;
+  }
+
+  dynamic _parseFleetCargoId(String id) {
+    final trimmed = id.trim();
+    final numeric = int.tryParse(trimmed);
+    if (numeric != null) return numeric;
+    return trimmed;
+  }
+
+  double _haversineKm(double lat1, double lon1, double lat2, double lon2) {
+    const earthRadiusKm = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLon = (lon2 - lon1) * math.pi / 180.0;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusKm * c;
   }
 
   String _mapStateToBackendStatus(PorterState state) {
@@ -58,8 +86,182 @@ class ApiPorterRepository implements PorterRepository {
   }
 
   @override
-  void setActivePorterJob(PorterJob job) {
+  void setActivePorterJob(PorterJob job, {bool isFleet = false}) {
     _currentJob = job;
+    _isFleetMode = isFleet;
+    if (!isFleet) {
+      _latestDriverLocation = null;
+    }
+  }
+
+  PorterState _mapWorkflowToPorterState(
+    ParcelWorkflowResponse wf,
+    PorterState fallback,
+  ) {
+    final stage = wf.parcelStage.trim().toLowerCase();
+    final status = wf.booking.status.trim().toLowerCase();
+    final nextKey = wf.nextAction?.key.trim().toLowerCase() ?? '';
+
+    if (nextKey == 'collect_payment') {
+      return PorterState.arrivedAtDrop;
+    }
+    if (nextKey == 'completed' ||
+        status == 'trip_completed' ||
+        status == 'completed' ||
+        status == 'delivered') {
+      return PorterState.completed;
+    }
+    if (stage == 'delivery_handover') {
+      return PorterState.arrivedAtDrop;
+    }
+    if (stage == 'in_transit' ||
+        status == 'traveling' ||
+        nextKey == 'verify_receiver_pin' ||
+        nextKey == 'complete_delivery') {
+      return PorterState.deliveryStarted;
+    }
+    if (stage == 'goods_loaded' || nextKey == 'in_transit') {
+      return PorterState.goodsLoaded;
+    }
+    if (status == 'driver_arrived') {
+      return PorterState.arrivedAtPickup;
+    }
+    if (stage == 'going_to_pickup' ||
+        status == 'driver_arriving' ||
+        nextKey == 'goods_loaded') {
+      return PorterState.goingToPickup;
+    }
+    if (stage == 'booking_accepted' ||
+        status == 'driver_assigned' ||
+        nextKey == 'navigate_to_pickup') {
+      return PorterState.accepted;
+    }
+    return fallback;
+  }
+
+  PorterJob _mergeLocationIntoJob(
+    PorterJob base,
+    FleetCargoLocationResponse loc, {
+    bool recomputeDistance = false,
+  }) {
+    final pickupAddr = loc.pickupLocation.trim().isNotEmpty
+        ? loc.pickupLocation.trim()
+        : base.pickup.address;
+    final dropAddr = loc.dropLocation.trim().isNotEmpty
+        ? loc.dropLocation.trim()
+        : base.dropoff.address;
+
+    final updatedPickup = LocationPoint(
+      latitude: loc.pickupLat ?? base.pickup.latitude,
+      longitude: loc.pickupLng ?? base.pickup.longitude,
+      title: pickupAddr.contains(',')
+          ? pickupAddr.split(',').first.trim()
+          : pickupAddr,
+      address: pickupAddr,
+      landmark: base.pickup.landmark,
+    );
+    final updatedDrop = LocationPoint(
+      latitude: loc.dropLat ?? base.dropoff.latitude,
+      longitude: loc.dropLng ?? base.dropoff.longitude,
+      title:
+          dropAddr.contains(',') ? dropAddr.split(',').first.trim() : dropAddr,
+      address: dropAddr,
+      landmark: base.dropoff.landmark,
+    );
+
+    if (loc.driverLat != null && loc.driverLng != null) {
+      _latestDriverLocation = LocationPoint(
+        latitude: loc.driverLat!,
+        longitude: loc.driverLng!,
+        title: 'Driver Live Location',
+        address: 'Driver Live Location',
+      );
+    }
+
+    double effectiveDist = base.distanceKm;
+    if (recomputeDistance || effectiveDist <= 0) {
+      final computedDist = _haversineKm(
+        updatedPickup.latitude,
+        updatedPickup.longitude,
+        updatedDrop.latitude,
+        updatedDrop.longitude,
+      );
+      if (computedDist > 0.1) {
+        effectiveDist = double.parse(computedDist.toStringAsFixed(1));
+      }
+    }
+
+    return base.copyWith(
+      pickup: updatedPickup,
+      dropoff: updatedDrop,
+      distanceKm: effectiveDist,
+      senderName:
+          loc.customerName.trim().isNotEmpty && base.senderName == 'Customer'
+              ? loc.customerName.trim()
+              : base.senderName,
+      senderPhone:
+          loc.customerMobile.trim().isNotEmpty && base.senderPhone.trim().isEmpty
+              ? loc.customerMobile.trim()
+              : base.senderPhone,
+    );
+  }
+
+  @override
+  Future<PorterJob> refreshFleetCargoDetails() async {
+    final job = _currentJob;
+    if (job == null) {
+      throw StateError('No active fleet cargo job to load');
+    }
+    final cargoId = _parseFleetCargoId(job.id);
+
+    ParcelWorkflowResponse? workflow;
+    FleetCargoLocationResponse? locationRes;
+
+    await Future.wait([
+      () async {
+        try {
+          workflow = await _api.getFleetCargoWorkflow(cargoId);
+        } catch (_) {}
+      }(),
+      () async {
+        try {
+          locationRes = await _api.getFleetCargoCustomerLocation(cargoId);
+        } catch (_) {}
+      }(),
+    ]);
+
+    var updated = job;
+    bool hasBackendDistance = false;
+    if (workflow != null) {
+      hasBackendDistance =
+          (double.tryParse(workflow!.raw['distance']?.toString() ?? '') ?? 0) >
+              0;
+      final resolvedState = _mapWorkflowToPorterState(workflow!, job.state);
+      updated = _mergeWorkflowIntoJob(
+        updated,
+        workflow!,
+        targetState: resolvedState,
+      );
+      if (workflow!.driverLat != null && workflow!.driverLng != null) {
+        _latestDriverLocation = LocationPoint(
+          latitude: workflow!.driverLat!,
+          longitude: workflow!.driverLng!,
+          title: 'Driver Live Location',
+          address: 'Driver Live Location',
+        );
+      }
+    }
+
+    if (locationRes != null) {
+      updated = _mergeLocationIntoJob(
+        updated,
+        locationRes!,
+        recomputeDistance: !hasBackendDistance,
+      );
+    }
+
+    _currentJob = updated;
+    return _currentJob!;
   }
 
   Future<void> _syncBackendStatus(dynamic parsedId, String backendStatus) async {
@@ -115,6 +317,35 @@ class ApiPorterRepository implements PorterRepository {
     );
   }
 
+  Future<PorterJob> _applyFleetWorkflowUpdate(
+    PorterJob base,
+    PorterState targetState,
+    Future<ParcelWorkflowResponse> Function(dynamic cargoId) action,
+  ) async {
+    final cargoId = _parseFleetCargoId(base.id);
+    final parsedId = _parseId(base.id);
+    PorterJob updatedJob = base.copyWith(state: targetState);
+    try {
+      final workflow = await action(cargoId);
+      updatedJob = _mergeWorkflowIntoJob(
+        base,
+        workflow,
+        targetState: targetState,
+      );
+      if (workflow.driverLat != null && workflow.driverLng != null) {
+        _latestDriverLocation = LocationPoint(
+          latitude: workflow.driverLat!,
+          longitude: workflow.driverLng!,
+          title: 'Driver Live Location',
+          address: 'Driver Live Location',
+        );
+      }
+    } catch (_) {
+      await _syncBackendStatus(parsedId, _mapStateToBackendStatus(targetState));
+    }
+    return updatedJob;
+  }
+
   @override
   Future<PorterJob> startNavigationToPickup() async {
     final job = _currentJob;
@@ -125,14 +356,27 @@ class ApiPorterRepository implements PorterRepository {
     final parsedId = _parseId(job.id);
     PorterJob updatedJob = job;
 
-    try {
-      final workflow = await _api.getParcelBookingWorkflow(parsedId);
-      updatedJob = _mergeWorkflowIntoJob(
+    if (_isFleetMode) {
+      final cargoId = _parseFleetCargoId(job.id);
+      updatedJob = await _applyFleetWorkflowUpdate(
         job,
-        workflow,
-        targetState: PorterState.goingToPickup,
+        PorterState.goingToPickup,
+        _api.markFleetCargoGoingToPickup,
       );
-    } catch (_) {}
+      try {
+        final locationRes = await _api.getFleetCargoCustomerLocation(cargoId);
+        updatedJob = _mergeLocationIntoJob(updatedJob, locationRes);
+      } catch (_) {}
+    } else {
+      try {
+        final workflow = await _api.getParcelBookingWorkflow(parsedId);
+        updatedJob = _mergeWorkflowIntoJob(
+          job,
+          workflow,
+          targetState: PorterState.goingToPickup,
+        );
+      } catch (_) {}
+    }
 
     _currentJob = updatedJob.copyWith(state: PorterState.goingToPickup);
     return _currentJob!;
@@ -149,10 +393,11 @@ class ApiPorterRepository implements PorterRepository {
     final parsedId = _parseId(job.id);
     PorterJob updatedJob = job.copyWith(state: newState);
 
-    if (newState == PorterState.arrivedAtPickup ||
-        newState == PorterState.goodsLoaded ||
-        newState == PorterState.deliveryStarted ||
-        newState == PorterState.completed) {
+    if (!_isFleetMode &&
+        (newState == PorterState.arrivedAtPickup ||
+            newState == PorterState.goodsLoaded ||
+            newState == PorterState.deliveryStarted ||
+            newState == PorterState.completed)) {
       try {
         final workflow = switch (newState) {
           PorterState.goodsLoaded =>
@@ -167,6 +412,32 @@ class ApiPorterRepository implements PorterRepository {
           targetState: newState,
         );
       } catch (_) {}
+      _currentJob = updatedJob;
+      return _currentJob!;
+    }
+
+    if (_isFleetMode &&
+        (newState == PorterState.arrivedAtPickup ||
+            newState == PorterState.goodsLoaded ||
+            newState == PorterState.deliveryStarted ||
+            newState == PorterState.arrivedAtDrop ||
+            newState == PorterState.completed)) {
+      final action = switch (newState) {
+        PorterState.goodsLoaded => _api.markFleetCargoGoodsLoaded,
+        PorterState.deliveryStarted => _api.markFleetCargoInTransit,
+        PorterState.arrivedAtDrop => _api.verifyFleetCargoReceiverPin,
+        PorterState.completed => _api.completeFleetCargoDelivery,
+        _ => _api.markFleetCargoArrivedAtPickup,
+      };
+      updatedJob = await _applyFleetWorkflowUpdate(job, newState, action);
+      if (newState == PorterState.deliveryStarted) {
+        try {
+          final locationRes = await _api.getFleetCargoCustomerLocation(
+            _parseFleetCargoId(job.id),
+          );
+          updatedJob = _mergeLocationIntoJob(updatedJob, locationRes);
+        } catch (_) {}
+      }
       _currentJob = updatedJob;
       return _currentJob!;
     }

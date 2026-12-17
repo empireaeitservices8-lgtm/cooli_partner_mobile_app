@@ -291,6 +291,7 @@ class DriverProfileModel {
   final String? refreshToken;
   final String? fullName;
   final String? address;
+  final String? profilePhoto;
   final String? partnerLabel;
   final String? bankAccountDisplay;
   final String? primaryVehicleId;
@@ -321,6 +322,7 @@ class DriverProfileModel {
     this.refreshToken,
     this.fullName,
     this.address,
+    this.profilePhoto,
     this.partnerLabel,
     this.bankAccountDisplay,
     this.primaryVehicleId,
@@ -426,17 +428,23 @@ class DriverProfileModel {
                   json['user_id']?.toString() ??
                   '',
             ),
-      username: profileMap['username'] ??
-          userPart?['username'] ??
-          profileMap['name'] ??
-          dataMap['username'] ??
-          '',
-      email: profileMap['email'] ?? userPart?['email'] ?? dataMap['email'] ?? '',
-      mobile: profileMap['mobile'] ??
-          userPart?['mobile'] ??
-          profileMap['phone'] ??
-          dataMap['mobile'] ??
-          '',
+      username: (profileMap['username'] ??
+              userPart?['username'] ??
+              profileMap['name'] ??
+              dataMap['username'] ??
+              '')
+          .toString(),
+      email: (profileMap['email'] ??
+              userPart?['email'] ??
+              dataMap['email'] ??
+              '')
+          .toString(),
+      mobile: (profileMap['mobile'] ??
+              userPart?['mobile'] ??
+              profileMap['phone'] ??
+              dataMap['mobile'] ??
+              '')
+          .toString(),
       partnerType: (profileMap['partner_type'] ?? dataMap['partner_type'])
           ?.toString(),
       verificationStatus:
@@ -469,6 +477,17 @@ class DriverProfileModel {
       address:
           (profileMap['address'] ?? userPart?['address'] ?? dataMap['address'])
               ?.toString(),
+      profilePhoto: firstNonEmptyString([
+        profileMap['profile_photo'],
+        userPart?['profile_photo'],
+        dataMap['profile_photo'],
+        json['profile_photo'],
+        profileMap['profile_image'],
+        userPart?['profile_image'],
+        dataMap['profile_image'],
+        profileMap['avatar'],
+        profileMap['photo'],
+      ]),
       partnerLabel:
           (profileMap['partner_label'] ?? dataMap['partner_label'])?.toString(),
       bankAccountDisplay: bankMap?['display_label']?.toString(),

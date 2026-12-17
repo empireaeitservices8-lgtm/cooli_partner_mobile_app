@@ -59,10 +59,15 @@ class _IncomingJobRequestScreenState
   @override
   Widget build(BuildContext context) {
     final jobsState = ref.watch(jobsNotifierProvider);
-    final job = jobsState.incomingRequest ??
-        (jobsState.availableJobs.isNotEmpty
-            ? jobsState.availableJobs.first
-            : null);
+    final partner = ref.watch(partnerNotifierProvider).partner;
+    final canReceiveRequests =
+        partner.isOnline || partner.role == PartnerRole.fleetOwner;
+    final job = canReceiveRequests
+        ? (jobsState.incomingRequest ??
+            (jobsState.availableJobs.isNotEmpty
+                ? jobsState.availableJobs.first
+                : null))
+        : null;
 
     if (job == null) {
       return AppScaffold(

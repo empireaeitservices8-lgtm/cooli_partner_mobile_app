@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../network/api_endpoints.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../../models/models.dart';
@@ -190,28 +191,30 @@ Future<void> showPartnerSwitcherModal(
                                 ),
                               ),
                               child: ClipOval(
-                                child: partner.avatarUrl.startsWith('http')
-                                    ? Image.network(
-                                        partner.avatarUrl,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => Container(
-                                          color: roleColor.withOpacity(0.2),
-                                          child: Icon(roleIcon, color: roleColor),
-                                        ),
-                                      )
-                                    : partner.avatarUrl.isNotEmpty
-                                        ? Image.asset(
-                                            partner.avatarUrl,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, __, ___) => Container(
-                                              color: roleColor.withOpacity(0.2),
-                                              child: Icon(roleIcon, color: roleColor),
-                                            ),
-                                          )
-                                        : Container(
-                                            color: roleColor.withOpacity(0.2),
-                                            child: Icon(roleIcon, color: roleColor),
-                                          ),
+                                child: () {
+                                  final resolvedAvatar =
+                                      ApiEndpoints.resolveMediaUrl(
+                                          partner.avatarUrl);
+                                  final defaultAvatar = Container(
+                                    color: roleColor.withOpacity(0.2),
+                                    child: Icon(
+                                      Icons.person_rounded,
+                                      color: roleColor,
+                                    ),
+                                  );
+                                  if (resolvedAvatar.isEmpty) {
+                                    return defaultAvatar;
+                                  }
+                                  return Image.network(
+                                    resolvedAvatar,
+                                    width: 50,
+                                    height: 50,
+                                    fit: BoxFit.cover,
+                                    loadingBuilder: (_, child, progress) =>
+                                        progress == null ? child : defaultAvatar,
+                                    errorBuilder: (_, __, ___) => defaultAvatar,
+                                  );
+                                }(),
                               ),
                             ),
                             Positioned(

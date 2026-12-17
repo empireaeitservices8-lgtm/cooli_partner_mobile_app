@@ -5,11 +5,15 @@ import 'job_provider.dart';
 
 class PorterStateWrapper {
   final PorterJob? job;
+  final LocationPoint? backendDriverLocation;
+  final bool isFleet;
   final bool isLoading;
   final String? error;
 
   const PorterStateWrapper({
     this.job,
+    this.backendDriverLocation,
+    this.isFleet = false,
     this.isLoading = false,
     this.error,
   });
@@ -17,11 +21,16 @@ class PorterStateWrapper {
   PorterStateWrapper copyWith({
     PorterJob? job,
     bool clearJob = false,
+    LocationPoint? backendDriverLocation,
+    bool? isFleet,
     bool? isLoading,
     String? error,
   }) {
     return PorterStateWrapper(
       job: clearJob ? null : (job ?? this.job),
+      backendDriverLocation:
+          backendDriverLocation ?? this.backendDriverLocation,
+      isFleet: isFleet ?? this.isFleet,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -39,6 +48,7 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
   }
 
   void _syncFromJobsState(JobsState jobsState) {
+    if (state.isFleet) return;
     final current = state.job;
 
     final acceptedPorter = jobsState.acceptedJobs
@@ -59,11 +69,18 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     }
   }
 
-  void setPorterFromJob(Job bookingJob, {PorterState? overrideState}) {
+  void setPorterFromJob(
+    Job bookingJob, {
+    PorterState? overrideState,
+    bool isFleet = false,
+  }) {
     final mapped = bookingJob.toPorterJob(overrideState: overrideState);
-    ref.read(porterRepositoryProvider).setActivePorterJob(mapped);
+    ref
+        .read(porterRepositoryProvider)
+        .setActivePorterJob(mapped, isFleet: isFleet);
     state = state.copyWith(
       job: mapped,
+      isFleet: isFleet,
       isLoading: false,
       error: null,
     );
@@ -76,9 +93,34 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     if (current == null) return;
 
     state = state.copyWith(isLoading: true);
-    ref.read(porterRepositoryProvider).setActivePorterJob(current);
+    final repo = ref.read(porterRepositoryProvider);
+    repo.setActivePorterJob(current, isFleet: state.isFleet);
     final updated = await updater();
-    state = state.copyWith(job: updated, isLoading: false);
+    state = state.copyWith(
+      job: updated,
+      backendDriverLocation: repo.latestDriverLocation,
+      isLoading: false,
+    );
+  }
+
+  Future<void> loadFleetCargoDetails() async {
+    final current = state.job;
+    if (current == null || !state.isFleet) return;
+
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final repo = ref.read(porterRepositoryProvider);
+      repo.setActivePorterJob(current, isFleet: true);
+      final updated = await repo.refreshFleetCargoDetails();
+      state = state.copyWith(
+        job: updated,
+        backendDriverLocation: repo.latestDriverLocation,
+        isLoading: false,
+        error: null,
+      );
+    } catch (_) {
+      state = state.copyWith(isLoading: false);
+    }
   }
 
   Future<void> navigateToPickup() {
@@ -144,7 +186,9 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
   Future<bool> verifyDropPin(String pin) async {
     state = state.copyWith(isLoading: true, error: null);
     if (state.job != null) {
-      ref.read(porterRepositoryProvider).setActivePorterJob(state.job!);
+      ref
+          .read(porterRepositoryProvider)
+          .setActivePorterJob(state.job!, isFleet: state.isFleet);
     }
     final success = await ref.read(porterRepositoryProvider).verifyDropPin(pin);
     if (success) {
@@ -167,8 +211,10 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     final current = state.job;
     if (current != null) {
       final reset = current.copyWith(state: PorterState.accepted);
-      ref.read(porterRepositoryProvider).setActivePorterJob(reset);
-      state = PorterStateWrapper(job: reset);
+      ref
+          .read(porterRepositoryProvider)
+          .setActivePorterJob(reset, isFleet: state.isFleet);
+      state = PorterStateWrapper(job: reset, isFleet: state.isFleet);
     } else {
       state = const PorterStateWrapper();
     }

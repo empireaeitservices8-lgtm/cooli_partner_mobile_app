@@ -1,8 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/api_exceptions.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 import 'vehicle_provider.dart';
+import 'job_provider.dart';
 
 class TruckState {
   final List<TruckLoad> loads;
@@ -11,6 +14,7 @@ class TruckState {
   final bool isLoading;
   final String? error;
   final String? lastSubmittedBidId;
+  final double? lastSubmittedBidAmount;
 
   const TruckState({
     this.loads = const [],
@@ -19,6 +23,7 @@ class TruckState {
     this.isLoading = false,
     this.error,
     this.lastSubmittedBidId,
+    this.lastSubmittedBidAmount,
   });
 
   TruckState copyWith({
@@ -29,6 +34,7 @@ class TruckState {
     bool? isLoading,
     String? error,
     String? lastSubmittedBidId,
+    double? lastSubmittedBidAmount,
   }) {
     return TruckState(
       loads: loads ?? this.loads,
@@ -37,6 +43,8 @@ class TruckState {
       isLoading: isLoading ?? this.isLoading,
       error: error,
       lastSubmittedBidId: lastSubmittedBidId ?? this.lastSubmittedBidId,
+      lastSubmittedBidAmount:
+          lastSubmittedBidAmount ?? this.lastSubmittedBidAmount,
     );
   }
 }
@@ -45,6 +53,15 @@ class TruckNotifier extends StateNotifier<TruckState> {
   final Ref ref;
 
   TruckNotifier(this.ref) : super(const TruckState()) {
+    ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
+      if (prev?.partner.id != next.partner.id ||
+          prev?.partner.role != next.partner.role) {
+        if (next.partner.role == PartnerRole.fleetOwner ||
+            next.partner.role == PartnerRole.truckDriver) {
+          loadTruckData();
+        }
+      }
+    });
     loadTruckData();
   }
 
@@ -90,14 +107,67 @@ class TruckNotifier extends StateNotifier<TruckState> {
         bidStatus = BidStatus.active;
       }
 
-      final String driverName = isTruckDriver ? partner.name : (isFleetOwner ? partner.name : partner.name);
-      final String driverPhone = partner.phone;
-      final activeVehicle = ref.read(vehicleNotifierProvider).activeVehicle;
-      final String? vehicleNumber = activeVehicle?.registrationNumber;
-      final String? fleetOwnerId = isFleetOwner ? partner.id : activeVehicle?.fleetOwnerId;
+      final String driverName = partner.name.trim().isNotEmpty
+          ? partner.name.trim()
+          : (ref
+                  .read(vehicleNotifierProvider)
+                  .porterVehicleDetails
+                  ?.driverName
+                  ?.trim() ??
+              '');
+      final String driverPhone = partner.phone.trim().isNotEmpty
+          ? partner.phone.trim()
+          : (ref
+                  .read(vehicleNotifierProvider)
+                  .porterVehicleDetails
+                  ?.driverMobile
+                  ?.trim() ??
+              '');
+      var vehicleState = ref.read(vehicleNotifierProvider);
+      if (isFleetOwner &&
+          vehicleState.activeVehicle == null &&
+          vehicleState.vehicles.isEmpty) {
+        await ref.read(vehicleNotifierProvider.notifier).loadVehicles(partner);
+        vehicleState = ref.read(vehicleNotifierProvider);
+      }
+      final activeVehicle =
+          vehicleState.activeVehicle ?? vehicleState.vehicles.firstOrNull;
+      final vehicleDetails = vehicleState.porterVehicleDetails;
+      final rawTruckNumber =
+          (activeVehicle?.registrationNumber.trim().isNotEmpty == true
+                  ? activeVehicle!.registrationNumber
+                  : (vehicleDetails?.vehicleNumber ?? ''))
+              .trim();
+      final String? vehicleNumber = rawTruckNumber.isNotEmpty
+          ? (isTruckDriver
+              ? rawTruckNumber.replaceAll(RegExp(r'\s+'), '')
+              : rawTruckNumber)
+          : null;
+      final String truckType = load.vehicleRequired.trim().isNotEmpty
+          ? load.vehicleRequired.trim()
+          : ((vehicleDetails?.vehicleTypeDisplay?.trim().isNotEmpty == true)
+              ? vehicleDetails!.vehicleTypeDisplay!.trim()
+              : (activeVehicle?.typeDisplayName ?? ''));
+      final int etaHours = load.distanceKm > 0
+          ? math.max(1, (load.distanceKm / 40.0).ceil())
+          : (isFleetOwner ? 20 : 18);
+      final String? resolvedVehicleId = (() {
+        final candidate = activeVehicle?.id ??
+            partner.activeVehicleId ??
+            vehicleDetails?.id?.toString();
+        if (candidate == null ||
+            candidate.trim().isEmpty ||
+            candidate.startsWith('veh-')) {
+          return null;
+        }
+        return candidate.trim();
+      })();
+      final String transporterName = partner.name.trim();
+      final String? fleetOwnerId =
+          isFleetOwner ? partner.id : activeVehicle?.fleetOwnerId;
       const String? fleetName = null;
       final String note = isTruckDriver
-          ? 'Submitted by driver ${partner.name}. Awaiting Fleet Owner confirmation.'
+          ? 'Submitted by driver $driverName. Awaiting Fleet Owner confirmation.'
           : 'Direct bid placed by Fleet Owner.';
 
       final bid = await ref.read(bidRepositoryProvider).submitBid(
@@ -109,18 +179,97 @@ class TruckNotifier extends StateNotifier<TruckState> {
             driverName: driverName,
             driverPhone: driverPhone,
             vehicleNumber: vehicleNumber,
+            truckType: truckType,
+            etaHours: etaHours,
+            vehicleId: resolvedVehicleId,
+            transporterName: transporterName,
+            useLoadBidEndpoint: isTruckDriver,
+            useFleetLoadBidEndpoint: isFleetOwner,
             fleetOwnerId: fleetOwnerId,
             fleetName: fleetName,
             status: bidStatus,
             fleetApprovalNote: note,
           );
-      state = state.copyWith(lastSubmittedBidId: bid.id);
+      state = state.copyWith(
+        lastSubmittedBidId: bid.id,
+        lastSubmittedBidAmount: bid.yourBidAmount,
+      );
       await loadTruckData();
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Could not submit bid.');
+      final msg = e is ApiException ? e.message : 'Could not submit bid.';
+      state = state.copyWith(isLoading: false, error: msg);
       return false;
     }
+  }
+
+  Future<({bool success, String? message})> acceptLoad(TruckLoad load) async {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (partner.role == PartnerRole.fleetOwner) {
+      try {
+        var vehicleState = ref.read(vehicleNotifierProvider);
+        if (vehicleState.activeVehicle == null &&
+            vehicleState.vehicles.isEmpty) {
+          await ref.read(vehicleNotifierProvider.notifier).loadVehicles(partner);
+          vehicleState = ref.read(vehicleNotifierProvider);
+        }
+        final activeVehicle =
+            vehicleState.activeVehicle ?? vehicleState.vehicles.firstOrNull;
+        final vehicleDetails = vehicleState.porterVehicleDetails;
+        final String? resolvedVehicleId = (() {
+          final candidate = activeVehicle?.id ??
+              partner.activeVehicleId ??
+              vehicleDetails?.id?.toString();
+          if (candidate == null ||
+              candidate.trim().isEmpty ||
+              candidate.startsWith('veh-')) {
+            return null;
+          }
+          return candidate.trim();
+        })();
+        final rawTruckNumber =
+            (activeVehicle?.registrationNumber.trim().isNotEmpty == true
+                    ? activeVehicle!.registrationNumber
+                    : (vehicleDetails?.vehicleNumber ?? ''))
+                .trim();
+        final truckNumber = rawTruckNumber.replaceAll(RegExp(r'\s+'), '');
+        final truckType = activeVehicle != null
+            ? switch (activeVehicle.type) {
+                VehicleType.container => 'container',
+                VehicleType.heavyTruck => 'heavy_truck',
+                VehicleType.miniTruck => 'mini_truck',
+                VehicleType.pickupTruck => 'pickup_truck',
+                VehicleType.auto => 'auto',
+                VehicleType.bike => 'bike',
+              }
+            : (vehicleDetails?.vehicleType.trim().isNotEmpty == true
+                ? vehicleDetails!.vehicleType.trim()
+                : load.vehicleRequired.trim());
+        final num finalFare =
+            load.customerOfferedPrice == load.customerOfferedPrice.roundToDouble()
+                ? load.customerOfferedPrice.toInt()
+                : load.customerOfferedPrice;
+
+        final res = await ref.read(driverApiRepositoryProvider).acceptFleetLoad(
+              loadId: load.id,
+              vehicleId: resolvedVehicleId,
+              finalFare: finalFare,
+              truckNumber: truckNumber,
+              truckType: truckType,
+            );
+        await loadTruckData();
+        return (success: true, message: res['message']?.toString());
+      } catch (e) {
+        final msg =
+            e is ApiException ? e.message : 'Could not accept freight load.';
+        state = state.copyWith(error: msg);
+        return (success: false, message: msg);
+      }
+    }
+
+    final ok = await ref.read(jobsNotifierProvider.notifier).acceptJob(load.id);
+    await loadTruckData();
+    return (success: ok, message: null);
   }
 
   Future<bool> approveBid(String bidId) async {

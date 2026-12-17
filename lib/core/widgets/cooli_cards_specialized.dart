@@ -114,23 +114,31 @@ class _CooliJobCardState extends State<CooliJobCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: typeBg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(typeIcon, size: 14, color: typeFg),
-                    const SizedBox(width: 5),
-                    Text(
-                      job.typeLabel,
-                      style: AppTextStyles.captionBold.copyWith(color: typeFg, fontSize: 11),
-                    ),
-                  ],
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: typeBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(typeIcon, size: 14, color: typeFg),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          job.typeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.captionBold.copyWith(color: typeFg, fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Row(
                 children: [
                   Text(
@@ -902,41 +910,41 @@ class CooliVehicleCard extends StatelessWidget {
             ),
           ] else if (isFleetView) ...[
             const SizedBox(height: 12),
-            GestureDetector(
-              onTap: onAssignDriver,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFCD34D)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.person_add_rounded, size: 18, color: Color(0xFFD97706)),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'No Driver Assigned — Unassigned Fleet Vehicle',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
-                      ),
-                    ),
-                    if (onAssignDriver != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFD97706),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          '+ Assign',
-                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            // GestureDetector(
+            //   onTap: onAssignDriver,
+            //   child: Container(
+            //     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            //     decoration: BoxDecoration(
+            //       color: const Color(0xFFFFFBEB),
+            //       borderRadius: BorderRadius.circular(10),
+            //       border: Border.all(color: const Color(0xFFFCD34D)),
+            //     ),
+            //     child: Row(
+            //       children: [
+            //         const Icon(Icons.person_add_rounded, size: 18, color: Color(0xFFD97706)),
+            //         const SizedBox(width: 8),
+            //         const Expanded(
+            //           child: Text(
+            //             'No Driver Assigned — Unassigned Fleet Vehicle',
+            //             style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+            //           ),
+            //         ),
+            //         if (onAssignDriver != null)
+            //           Container(
+            //             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            //             decoration: BoxDecoration(
+            //               color: const Color(0xFFD97706),
+            //               borderRadius: BorderRadius.circular(6),
+            //             ),
+            //             child: const Text(
+            //               '+ Assign',
+            //               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+            //             ),
+            //           ),
+            //       ],
+            //     ),
+            //   ),
+            // ),
           ],
         ],
       ),
@@ -1195,6 +1203,7 @@ class CooliLoadCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
                           style: AppTextStyles.priceLarge.copyWith(fontSize: 20, fontWeight: FontWeight.w900),

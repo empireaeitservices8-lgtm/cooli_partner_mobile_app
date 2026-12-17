@@ -176,33 +176,53 @@ class _TruckLoadDetailsScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _isAccepted ? 'Confirmed Load Price' : 'Shipper Offer',
-                            style: AppTextStyles.caption,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '₹$priceStr',
-                            style: AppTextStyles.priceLarge.copyWith(fontSize: 24),
-                          ),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('Fair Market Rate', style: AppTextStyles.caption),
-                          const SizedBox(height: 2),
-                          Text(
-                            '₹${load.suggestedPrice.toStringAsFixed(0)}',
-                            style: AppTextStyles.titleMedium.copyWith(
-                              color: AppColors.accentOrangeDark,
-                              fontWeight: FontWeight.w800,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _isAccepted ? 'Confirmed Load Price' : 'Shipper Offer',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption,
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '₹$priceStr',
+                                style: AppTextStyles.priceLarge.copyWith(fontSize: 24),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              'Fair Market Rate',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption,
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '₹${load.suggestedPrice.toStringAsFixed(0)}',
+                                style: AppTextStyles.titleMedium.copyWith(
+                                  color: AppColors.accentOrangeDark,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -294,13 +314,21 @@ class _TruckLoadDetailsScreenState
                           ? null
                           : () async {
                               setState(() => _isSubmitting = true);
-                              await ref
-                                  .read(jobsNotifierProvider.notifier)
-                                  .acceptJob(load.id);
-                              ref
+                              final res = await ref
                                   .read(truckNotifierProvider.notifier)
-                                  .loadTruckData();
+                                  .acceptLoad(load);
                               if (context.mounted) {
+                                if (!res.success) {
+                                  setState(() => _isSubmitting = false);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(res.message ??
+                                          'Could not accept load. Please try again.'),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                  return;
+                                }
                                 setState(() {
                                   _isSubmitting = false;
                                   _isAccepted = true;
@@ -308,7 +336,11 @@ class _TruckLoadDetailsScreenState
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                        '✓ Accepted load at ₹$priceStr! Ready for dispatch.'),
+                                      (res.message != null &&
+                                              res.message!.isNotEmpty)
+                                          ? res.message!
+                                          : '✓ Accepted load at ₹$priceStr! Ready for dispatch.',
+                                    ),
                                     backgroundColor: AppColors.success,
                                   ),
                                 );

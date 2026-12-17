@@ -166,6 +166,8 @@ class BookingApiModel {
           'fare',
           'amount',
           'estimated_fare',
+          'expected_fare_min',
+          'expected_fare_max',
         ]) ??
         firstPositiveDouble(json, const [
           'actual_fare',
@@ -175,6 +177,8 @@ class BookingApiModel {
           'fare',
           'amount',
           'estimated_fare',
+          'expected_fare_min',
+          'expected_fare_max',
         ]) ??
         0.0;
 
@@ -241,7 +245,7 @@ class BookingApiModel {
     final jobType = switch (partnerTypeStr) {
       'rider' => JobType.ride,
       'parcel_transportation' || 'porter' => JobType.porter,
-      'truck_driver' => JobType.truck,
+      'truck_driver' || 'fleet_owner' => JobType.truck,
       _ => switch (serviceTypeStr) {
         'goods' || 'porter' => (vehicleTypeStr.toLowerCase().contains('truck'))
             ? JobType.truck
@@ -333,17 +337,20 @@ class BookingApiModel {
     final pickupSenderPart = _asStringMap(rawData['pickup_sender']);
     final dropReceiverPart = _asStringMap(rawData['drop_receiver']);
 
-    final contactPerson = (rawData['pickup_contact_person'] ??
-            pickupSenderPart?['name'])
-        ?.toString();
+    final rawContactPerson = rawData['pickup_contact_person']?.toString().trim();
+    final contactPerson = (rawContactPerson != null && rawContactPerson.isNotEmpty)
+        ? rawContactPerson
+        : pickupSenderPart?['name']?.toString();
     final effectiveCustomerName = (contactPerson != null && contactPerson.trim().isNotEmpty)
         ? contactPerson.trim()
         : (customerName.isNotEmpty ? customerName : 'Customer');
 
-    final contactMobile = (rawData['pickup_contact_mobile'] ??
-            pickupSenderPart?['mobile'])
-        ?.toString()
-        .trim();
+    final rawContactMobile = rawData['pickup_contact_mobile']?.toString().trim();
+    final contactMobile = (rawContactMobile != null &&
+            rawContactMobile.isNotEmpty &&
+            rawContactMobile.toLowerCase() != 'null')
+        ? rawContactMobile
+        : pickupSenderPart?['mobile']?.toString().trim();
     final effectiveCustomerPhone = (contactMobile != null &&
             contactMobile.isNotEmpty &&
             contactMobile.toLowerCase() != 'null')
@@ -360,14 +367,17 @@ class BookingApiModel {
     if (rawData['delivery_instructions'] != null && rawData['delivery_instructions'].toString().trim().isNotEmpty) {
       instructionsList.add('Delivery: ${rawData['delivery_instructions'].toString().trim()}');
     }
-    final recNameRaw =
-        (rawData['receiver_name'] ?? dropReceiverPart?['name'])?.toString().trim();
+    final rawRecName = rawData['receiver_name']?.toString().trim();
+    final recNameRaw = (rawRecName != null && rawRecName.isNotEmpty)
+        ? rawRecName
+        : dropReceiverPart?['name']?.toString().trim();
     if (recNameRaw != null && recNameRaw.isNotEmpty) {
-      final recMobile = (rawData['receiver_mobile'] ??
-                  dropReceiverPart?['mobile'])
-              ?.toString()
-              .trim() ??
-          '';
+      final rawRecMobile = rawData['receiver_mobile']?.toString().trim();
+      final recMobile = (rawRecMobile != null &&
+              rawRecMobile.isNotEmpty &&
+              rawRecMobile.toLowerCase() != 'null')
+          ? rawRecMobile
+          : (dropReceiverPart?['mobile']?.toString().trim() ?? '');
       instructionsList.add('Receiver: $recNameRaw${recMobile.isNotEmpty ? ' ($recMobile)' : ''}');
     }
     final combinedInstructions = instructionsList.isNotEmpty ? instructionsList.join(' • ') : null;
@@ -375,12 +385,16 @@ class BookingApiModel {
     final estMinutes = int.tryParse(rawData['estimated_time']?.toString() ?? '') ??
         (effectiveDist * 3).toInt().clamp(10, 360);
 
-    final rawWeight = double.tryParse(rawData['goods_weight']?.toString() ?? '');
+    final rawWeight = double.tryParse(
+        (rawData['goods_weight'] ?? rawData['load_weight'])?.toString() ?? '');
     final double? weightKgVal = rawWeight != null
         ? (jobType == JobType.truck ? (rawWeight <= 50 ? rawWeight * 1000 : rawWeight) : rawWeight)
         : null;
 
-    final rawCategory = rawData['goods_category']?.toString();
+    final rawCategory = (rawData['goods_category'] ??
+            rawData['material_type_display'] ??
+            rawData['material_type'])
+        ?.toString();
     final packageText = (rawCategory != null && rawCategory.isNotEmpty)
         ? (rawWeight != null && jobType == JobType.truck ? '$rawCategory (${rawWeight.toStringAsFixed(1)} Ton)' : rawCategory)
         : null;
@@ -1073,6 +1087,118 @@ class ParcelWorkflowResponse {
         const ['driver_lng', 'driver_longitude'],
         nestedMaps: const ['driver_live', 'origin'],
       ),
+      raw: json,
+    );
+  }
+}
+
+class FleetCargoLocationResponse {
+  final dynamic bookingId;
+  final dynamic localBookingId;
+  final dynamic externalBookingId;
+  final String status;
+  final String customerName;
+  final String customerMobile;
+  final double? customerLat;
+  final double? customerLng;
+  final double? pickupLat;
+  final double? pickupLng;
+  final String pickupLocation;
+  final double? dropLat;
+  final double? dropLng;
+  final String dropLocation;
+  final double? driverLat;
+  final double? driverLng;
+  final String routeStage;
+  final Map<String, dynamic> raw;
+
+  const FleetCargoLocationResponse({
+    this.bookingId,
+    this.localBookingId,
+    this.externalBookingId,
+    this.status = '',
+    this.customerName = '',
+    this.customerMobile = '',
+    this.customerLat,
+    this.customerLng,
+    this.pickupLat,
+    this.pickupLng,
+    this.pickupLocation = '',
+    this.dropLat,
+    this.dropLng,
+    this.dropLocation = '',
+    this.driverLat,
+    this.driverLng,
+    this.routeStage = '',
+    this.raw = const {},
+  });
+
+  factory FleetCargoLocationResponse.fromJson(Map<String, dynamic> json) {
+    final routeMap = BookingApiModel._asStringMap(json['route']);
+    final routePickup = BookingApiModel._asStringMap(routeMap?['pickup']);
+    final routeDrop = BookingApiModel._asStringMap(routeMap?['dropoff']) ??
+        BookingApiModel._asStringMap(routeMap?['destination']);
+    final driverLive = BookingApiModel._asStringMap(routeMap?['driver_live']);
+
+    double? parseCoord(dynamic val) {
+      if (val == null) return null;
+      final d = double.tryParse(val.toString());
+      if (d == null || d == 0.0) return null;
+      return d;
+    }
+
+    return FleetCargoLocationResponse(
+      bookingId: json['booking_id'] ?? json['id'],
+      localBookingId: json['local_booking_id'],
+      externalBookingId: json['external_booking_id'],
+      status: json['status']?.toString() ?? '',
+      customerName: json['customer_name']?.toString() ?? '',
+      customerMobile: json['customer_mobile']?.toString() ?? '',
+      customerLat: BookingApiModel._firstValidCoord(
+        json,
+        const ['customer_lat', 'customer_latitude'],
+      ),
+      customerLng: BookingApiModel._firstValidCoord(
+        json,
+        const ['customer_lng', 'customer_longitude'],
+      ),
+      pickupLat: BookingApiModel._firstValidCoord(
+            json,
+            const ['pickup_lat', 'pickup_latitude'],
+          ) ??
+          parseCoord(routePickup?['lat']),
+      pickupLng: BookingApiModel._firstValidCoord(
+            json,
+            const ['pickup_lng', 'pickup_longitude'],
+          ) ??
+          parseCoord(routePickup?['lng']),
+      pickupLocation: json['pickup_location']?.toString() ??
+          routePickup?['address']?.toString() ??
+          '',
+      dropLat: BookingApiModel._firstValidCoord(
+            json,
+            const ['drop_lat', 'drop_latitude'],
+          ) ??
+          parseCoord(routeDrop?['lat']),
+      dropLng: BookingApiModel._firstValidCoord(
+            json,
+            const ['drop_lng', 'drop_longitude'],
+          ) ??
+          parseCoord(routeDrop?['lng']),
+      dropLocation: json['drop_location']?.toString() ??
+          routeDrop?['address']?.toString() ??
+          '',
+      driverLat: BookingApiModel._firstValidCoord(
+            json,
+            const ['driver_lat', 'driver_latitude'],
+          ) ??
+          parseCoord(driverLive?['lat']),
+      driverLng: BookingApiModel._firstValidCoord(
+            json,
+            const ['driver_lng', 'driver_longitude'],
+          ) ??
+          parseCoord(driverLive?['lng']),
+      routeStage: routeMap?['stage']?.toString() ?? '',
       raw: json,
     );
   }

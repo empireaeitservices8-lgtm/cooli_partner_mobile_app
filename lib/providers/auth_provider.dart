@@ -3,6 +3,7 @@ import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
 import '../repositories/auth_repository.dart';
 import '../services/user_preferences_service.dart';
+import '../core/network/api_endpoints.dart';
 import '../core/network/api_exceptions.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
@@ -101,7 +102,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       name: savedPrefs['username']?.toString() ?? '',
       phone: savedPrefs['mobile']?.toString() ?? '',
       email: savedPrefs['email']?.toString() ?? '',
-      avatarUrl: savedPrefs['profile_photo']?.toString() ?? '',
+      avatarUrl: ApiEndpoints.resolveMediaUrl(
+        savedPrefs['profile_photo']?.toString(),
+      ),
       rating: 0.0,
       totalRatings: 0,
       completedJobs: 0,
@@ -308,14 +311,72 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return apiTokenRes;
       }
 
-      // Registered-user details must come from the authenticated profile API.
-      final updatedPartner =
-          await ref.read(profileRepositoryProvider).getProfile();
+      // Registered-user details must come from the authenticated profile API,
+      // falling back to verified user details from verify-otp if profile fetch fails.
+      Partner updatedPartner;
+      try {
+        updatedPartner =
+            await ref.read(profileRepositoryProvider).getProfile();
+      } catch (_) {
+        final savedPrefs = await UserPreferencesService.getSavedAuthDetails();
+        final rawMap = apiTokenRes.rawData;
+        final rawDriver =
+            rawMap?['driver'] is Map ? rawMap!['driver'] as Map : null;
+        final rawPartnerType = (rawMap?['partner_type'] ??
+                rawDriver?['partner_type'] ??
+                savedPrefs['partner_role'])
+            ?.toString()
+            .toLowerCase();
+        final role = switch (rawPartnerType) {
+          'parcel_transportation' || 'porter' => PartnerRole.porter,
+          'truck_driver' || 'truckdriver' || 'truck' => PartnerRole.truckDriver,
+          'fleet_owner' || 'fleetowner' || 'fleet' => PartnerRole.fleetOwner,
+          'rider' => PartnerRole.rider,
+          _ => PartnerRole.values.firstWhere(
+              (r) => r.name == savedPrefs['partner_role']?.toString(),
+              orElse: () => PartnerRole.rider,
+            ),
+        };
+        final rawMobile = apiTokenRes.user?.mobile ?? cleanDigits;
+        final formattedPhone = rawMobile.isEmpty
+            ? ''
+            : (rawMobile.startsWith('+') ? rawMobile : '+91 $rawMobile');
+        final status = switch (apiTokenRes.approvalStatus) {
+          'pending' => PartnerStatus.pendingVerification,
+          'rejected' || 'suspended' => PartnerStatus.suspended,
+          _ => PartnerStatus.active,
+        };
+        updatedPartner = Partner(
+          id: (apiTokenRes.user?.id ?? apiTokenRes.userId)?.toString() ?? '',
+          name: apiTokenRes.user?.username ?? '',
+          phone: formattedPhone,
+          email: apiTokenRes.user?.email ?? '',
+          avatarUrl: apiTokenRes.user?.profilePhoto ?? '',
+          rating: 0.0,
+          totalRatings: 0,
+          completedJobs: 0,
+          isOnline: false,
+          status: status,
+          role: role,
+          workPreference: switch (role) {
+            PartnerRole.rider => WorkPreference.rides,
+            PartnerRole.porter => WorkPreference.porter,
+            PartnerRole.truckDriver ||
+            PartnerRole.fleetOwner =>
+              WorkPreference.truck,
+          },
+          city: apiTokenRes.user?.address ??
+              savedPrefs['partner_city']?.toString() ??
+              '',
+          joinedAt: DateTime.now(),
+        );
+      }
       final approvalStatus = updatedPartner.status == PartnerStatus.active
           ? 'approved'
           : updatedPartner.status.name;
 
-      // Sync partner provider and jobs filter
+      // Always default to offline on fresh login before syncing partner state.
+      ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
       await ref
           .read(partnerNotifierProvider.notifier)
           .switchPartner(updatedPartner);
@@ -433,11 +494,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
             );
       }
 
-      final mappedPartner = ApiAuthRepository.mapProfileToPartner(
+      final mappedBase = ApiAuthRepository.mapProfileToPartner(
         registeredProfile,
-      ).copyWith(
+      );
+      final resolvedAvatar = mappedBase.avatarUrl.isNotEmpty
+          ? mappedBase.avatarUrl
+          : ApiEndpoints.resolveMediaUrl(avatarUrl);
+      final mappedPartner = mappedBase.copyWith(
         city: city,
-        avatarUrl: avatarUrl ?? '',
+        avatarUrl: resolvedAvatar,
       );
       final activePartner = role == PartnerRole.porter
           ? mappedPartner.copyWith(isOnline: false)

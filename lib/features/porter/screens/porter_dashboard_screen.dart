@@ -17,8 +17,13 @@ import '../../../providers/providers.dart';
 
 class PorterDashboardScreen extends ConsumerStatefulWidget {
   final Job? initialJob;
+  final bool isFleetMode;
 
-  const PorterDashboardScreen({super.key, this.initialJob});
+  const PorterDashboardScreen({
+    super.key,
+    this.initialJob,
+    this.isFleetMode = false,
+  });
 
   @override
   ConsumerState<PorterDashboardScreen> createState() =>
@@ -35,12 +40,19 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       if (!mounted) return;
       ref.read(locationNotifierProvider.notifier).refreshLocation();
       if (widget.initialJob != null) {
-        final current = ref.read(porterNotifierProvider).job;
-        if (current == null || current.id != widget.initialJob!.id) {
-          ref
-              .read(porterNotifierProvider.notifier)
-              .setPorterFromJob(widget.initialJob!);
+        final porterState = ref.read(porterNotifierProvider);
+        final current = porterState.job;
+        if (current == null ||
+            current.id != widget.initialJob!.id ||
+            porterState.isFleet != widget.isFleetMode) {
+          ref.read(porterNotifierProvider.notifier).setPorterFromJob(
+                widget.initialJob!,
+                isFleet: widget.isFleetMode,
+              );
         }
+      }
+      if (widget.isFleetMode) {
+        ref.read(porterNotifierProvider.notifier).loadFleetCargoDetails();
       }
     });
   }
@@ -113,9 +125,17 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
 
     if (job == null) {
       return AppScaffold(
-        header:
-            BackHeader(title: 'Porter Logistics', onBack: () => context.pop()),
-        body: const Center(child: Text('No active porter order.')),
+        header: BackHeader(
+          title: widget.isFleetMode ? 'Fleet Cargo Delivery' : 'Porter Logistics',
+          onBack: () => context.pop(),
+        ),
+        body: Center(
+          child: Text(
+            widget.isFleetMode
+                ? 'No active fleet order.'
+                : 'No active porter order.',
+          ),
+        ),
       );
     }
 
@@ -172,7 +192,9 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
     final timelineSteps = [
       TimelineStepItem(
         title: 'Booking Accepted',
-        subtitle: 'Order assigned to your mini-truck',
+        subtitle: widget.isFleetMode
+            ? 'Order assigned to your commercial truck'
+            : 'Order assigned to your mini-truck',
         isCompleted: job.state.index > PorterState.accepted.index,
         isCurrent: job.state == PorterState.accepted,
       ),
@@ -204,14 +226,23 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
 
     return AppScaffold(
       header: BackHeader(
-        title: 'Porter Goods Delivery',
+        title: widget.isFleetMode
+            ? 'Fleet Cargo Delivery'
+            : 'Porter Goods Delivery',
         onBack: () => context.pop(),
         actions: [
           IconButton(
             icon:
                 const Icon(Icons.refresh_rounded, color: AppColors.primaryBlue),
-            onPressed: () =>
-                ref.read(porterNotifierProvider.notifier).resetJob(),
+            onPressed: () {
+              if (widget.isFleetMode) {
+                ref
+                    .read(porterNotifierProvider.notifier)
+                    .loadFleetCargoDetails();
+              } else {
+                ref.read(porterNotifierProvider.notifier).resetJob();
+              }
+            },
           ),
         ],
       ),
@@ -314,7 +345,8 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                         job.state != PorterState.completed)
                     ? MediaQuery.of(context).size.height * 0.70
                     : 180,
-                driverLocation: locationState.currentLocation,
+                driverLocation: locationState.currentLocation ??
+                    porterState.backendDriverLocation,
                 pickup: job.pickup,
                 destination:
                     job.state.index >= PorterState.deliveryStarted.index

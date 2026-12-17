@@ -6,8 +6,8 @@ import 'app_colors.dart';
 class AppTextStyles {
   // Displays
   static TextStyle get display => GoogleFonts.inter(
-        fontSize: 32,
-        fontWeight: FontWeight.w800,
+        fontSize: 20,
+        fontWeight: FontWeight.w400,
         color: AppColors.textPrimary,
         letterSpacing: -0.8,
         height: 1.2,
@@ -113,7 +113,7 @@ class AppTextStyles {
       );
 
   static TextStyle get numberDisplayLarge => GoogleFonts.inter(
-        fontSize: 40,
+        fontSize: 30,
         fontWeight: FontWeight.w900,
         color: AppColors.textPrimary,
         letterSpacing: -1.2,

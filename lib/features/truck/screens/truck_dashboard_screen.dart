@@ -91,20 +91,31 @@ class TruckDashboardScreen extends ConsumerWidget {
                               context.push('/truck/details', extra: load);
                             },
                             onAccept: () async {
-                              await ref
-                                  .read(jobsNotifierProvider.notifier)
-                                  .acceptJob(load.id);
-                              ref
+                              final res = await ref
                                   .read(truckNotifierProvider.notifier)
-                                  .loadTruckData();
+                                  .acceptLoad(load);
                               if (context.mounted) {
+                                if (!res.success) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(res.message ??
+                                          'Could not accept load. Please try again.'),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                  return;
+                                }
                                 final bookedLoad = load.copyWith(
                                   status: TruckLoadStatus.booked,
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                        '✓ Accepted load for ${load.material} at ₹${load.customerOfferedPrice.toStringAsFixed(0)}! Ready for dispatch.'),
+                                      (res.message != null &&
+                                              res.message!.isNotEmpty)
+                                          ? res.message!
+                                          : '✓ Accepted load for ${load.material} at ₹${load.customerOfferedPrice.toStringAsFixed(0)}! Ready for dispatch.',
+                                    ),
                                     backgroundColor: AppColors.success,
                                   ),
                                 );

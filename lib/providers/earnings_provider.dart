@@ -133,6 +133,7 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
         selectedDate: targetDate,
         isPorter: partner.role == PartnerRole.porter,
         isBlackbuck: partner.role == PartnerRole.truckDriver,
+        isFleetOwner: partner.role == PartnerRole.fleetOwner,
         driverId: partner.id,
         userId: userId,
       );

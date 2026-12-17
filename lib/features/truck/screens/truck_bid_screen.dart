@@ -54,10 +54,28 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
         );
 
     if (success && mounted) {
+      final isFleetOwner =
+          ref.read(partnerNotifierProvider).partner.role ==
+              PartnerRole.fleetOwner;
+      if (isFleetOwner) {
+        final submittedAmount =
+            ref.read(truckNotifierProvider).lastSubmittedBidAmount ?? entered;
+        context.pushReplacement('/truck/bid-submitted', extra: submittedAmount);
+        return;
+      }
       setState(() {
         _isSubmitted = true;
         _submittedBidAmount = entered;
       });
+    } else if (mounted) {
+      final errMsg =
+          ref.read(truckNotifierProvider).error ?? 'Could not submit bid.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errMsg),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
@@ -88,7 +106,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  isTruckDriver ? 'Bid Sent to Fleet Owner ✓' : 'Bid Submitted ✓',
+                  isTruckDriver ? 'Bid Sent ✓' : 'Bid Submitted ✓',
                   style: AppTextStyles.headline.copyWith(fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 8),
@@ -97,13 +115,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
                   style: AppTextStyles.numberDisplayLarge.copyWith(color: AppColors.primaryBlue),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  isTruckDriver
-                      ? 'Your quote was routed to Fleet Owner Suresh Nair (K.V. Logistics) for review and confirmation.'
-                      : 'Your bid was sent to the shipper. Waiting for confirmation or counter offer.',
-                  style: AppTextStyles.bodyMedium,
-                  textAlign: TextAlign.center,
-                ),
+                
                 const SizedBox(height: 32),
                 CooliPrimaryButton(
                   label: isTruckDriver ? 'VIEW MY SUBMITTED BIDS' : 'VIEW FLEET BIDS',
@@ -157,7 +169,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Truck drivers can make bids on loads. Your proposed rate will be routed to your Fleet Owner (K.V. Logistics) for approval.',
+                            'Truck drivers can make bids on loads. Your proposed rate will be routed to your Fleet Owner for approval.',
                             style: TextStyle(color: Color(0xFF78350F), fontSize: 11.5),
                           ),
                         ],
@@ -189,7 +201,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Submitting directly as Fleet Owner (K.V. Logistics). Bids and counter offers are confirmed directly with the shipper.',
+                            'Submitting directly as Fleet Owner Bids and counter offers are confirmed directly with the shipper.',
                             style: TextStyle(color: Color(0xFF166534), fontSize: 11.5),
                           ),
                         ],
@@ -299,8 +311,9 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
             const SizedBox(height: 36),
 
             CooliPrimaryButton(
-              label: isTruckDriver ? 'SUBMIT FOR FLEET APPROVAL' : 'SUBMIT BID TO SHIPPER',
+              label: isTruckDriver ? 'SUBMIT FOR APPROVAL' : 'SUBMIT BID TO SHIPPER',
               icon: Icons.send_rounded,
+              isLoading: ref.watch(truckNotifierProvider).isLoading,
               onPressed: _submitBid,
             ),
           ],

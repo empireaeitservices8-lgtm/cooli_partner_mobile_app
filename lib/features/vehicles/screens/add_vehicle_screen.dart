@@ -13,7 +13,9 @@ import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
 class AddVehicleScreen extends ConsumerStatefulWidget {
-  const AddVehicleScreen({super.key});
+  final Vehicle? vehicle;
+
+  const AddVehicleScreen({super.key, this.vehicle});
 
   @override
   ConsumerState<AddVehicleScreen> createState() => _AddVehicleScreenState();
@@ -36,18 +38,40 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
   String? _insuranceDocFileName;
   List<int>? _insuranceDocBytes;
 
+  bool get _isUpdating => widget.vehicle != null;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final partner = ref.read(partnerNotifierProvider).partner;
-      if (partner.role == PartnerRole.fleetOwner ||
-          partner.role == PartnerRole.truckDriver) {
-        setState(() {
-          _selectedType = VehicleType.heavyTruck;
-        });
-      }
-    });
+    final existing = widget.vehicle;
+    if (existing != null) {
+      _selectedType = existing.type;
+      _modelController.text = existing.makeModel;
+      _regNumberController.text = existing.registrationNumber;
+      _capacityController.text = existing.capacity;
+      _rcController.text = existing.rcNumber;
+      const fuelOptions = ['Diesel', 'EV', 'CNG', 'Petrol'];
+      _fuelType = fuelOptions.firstWhere(
+        (f) => f.toLowerCase() == existing.fuelType.trim().toLowerCase(),
+        orElse: () => 'Diesel',
+      );
+      _rcDocFileName = existing.rcDocument;
+      _rcDocBytes = existing.rcDocumentBytes;
+      _pollutionDocFileName = existing.pollutionCertificate;
+      _pollutionDocBytes = existing.pollutionCertificateBytes;
+      _insuranceDocFileName = existing.insuranceDocument;
+      _insuranceDocBytes = existing.insuranceDocumentBytes;
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final partner = ref.read(partnerNotifierProvider).partner;
+        if (partner.role == PartnerRole.fleetOwner ||
+            partner.role == PartnerRole.truckDriver) {
+          setState(() {
+            _selectedType = VehicleType.heavyTruck;
+          });
+        }
+      });
+    }
   }
 
   @override
@@ -68,6 +92,50 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
     final partner = ref.read(partnerNotifierProvider).partner;
     final isTruckOnly = partner.role == PartnerRole.fleetOwner ||
         partner.role == PartnerRole.truckDriver;
+
+    if (_isUpdating) {
+      final base = widget.vehicle!;
+      final updatedVeh = base.copyWith(
+        fleetOwnerId: base.fleetOwnerId ??
+            (partner.role == PartnerRole.fleetOwner ? partner.id : null),
+        type: _selectedType,
+        makeModel: model.isNotEmpty ? model : base.makeModel,
+        registrationNumber:
+            reg.isNotEmpty ? reg.toUpperCase() : base.registrationNumber,
+        capacity: cap.isNotEmpty ? cap : base.capacity,
+        fuelType: _fuelType,
+        rcNumber: rcNum.isNotEmpty ? rcNum.toUpperCase() : base.rcNumber,
+        rcDocument: _rcDocFileName,
+        rcDocumentBytes: _rcDocBytes,
+        pollutionCertificate: _pollutionDocFileName,
+        pollutionCertificateBytes: _pollutionDocBytes,
+        insuranceDocument: _insuranceDocFileName,
+        insuranceDocumentBytes: _insuranceDocBytes,
+      );
+
+      final success = await ref
+          .read(vehicleNotifierProvider.notifier)
+          .updateVehicle(updatedVeh);
+      if (mounted) {
+        if (success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Vehicle updated successfully!'),
+              backgroundColor: AppColors.success,
+            ),
+          );
+          context.pop(updatedVeh);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Failed to update vehicle. Please try again.'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+      }
+      return;
+    }
 
     if (partner.role == PartnerRole.fleetOwner) {
       final newVeh = Vehicle(
@@ -501,12 +569,15 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
               const SizedBox(height: 24),
 
               CooliPrimaryButton(
-                label: isFleetOwner
-                    ? 'REGISTER FLEET TRUCK'
-                    : (isTruckOnly
-                        ? 'REGISTER FREIGHT TRUCK'
-                        : 'REGISTER VEHICLE'),
+                label: _isUpdating
+                    ? 'UPDATE VEHICLE'
+                    : (isFleetOwner
+                        ? 'REGISTER FLEET TRUCK'
+                        : (isTruckOnly
+                            ? 'REGISTER FREIGHT TRUCK'
+                            : 'REGISTER VEHICLE')),
                 icon: Icons.check_circle_rounded,
+                isLoading: ref.watch(vehicleNotifierProvider).isLoading,
                 onPressed: _onSaveVehicle,
               ),
             ],

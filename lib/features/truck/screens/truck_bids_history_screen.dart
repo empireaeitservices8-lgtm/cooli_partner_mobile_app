@@ -219,7 +219,7 @@ class _TruckBidsHistoryScreenState extends ConsumerState<TruckBidsHistoryScreen>
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Truck Driver Mode: You can submit bids. Only your Fleet Owner (K.V. Logistics) has authority to confirm bids and counter offers.',
+                      'Truck Driver Mode: You can submit bids. Only your Fleet Owner has authority to confirm bids and counter offers.',
                       style: TextStyle(
                           color: Color(0xFF5B21B6),
                           fontSize: 11.5,
