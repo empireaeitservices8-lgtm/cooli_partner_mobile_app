@@ -152,25 +152,10 @@ class ProfileScreen extends ConsumerWidget {
             icon: Icons.verified_user_outlined,
           ),
           InfoRow(
-            label: 'Address',
-            value:
-                (profile.address != null && profile.address!.trim().isNotEmpty)
-                    ? profile.address!.trim()
-                    : 'Not added',
-            icon: Icons.location_on_outlined,
-          ),
-          InfoRow(
             label: 'Completed Trips',
             value: '${profile.totalTrips}',
             icon: Icons.local_shipping_outlined,
           ),
-          if (profile.bankAccountDisplay != null &&
-              profile.bankAccountDisplay!.trim().isNotEmpty)
-            InfoRow(
-              label: 'Bank Account',
-              value: profile.bankAccountDisplay!.trim(),
-              icon: Icons.account_balance_outlined,
-            ),
         ],
       ),
     );
@@ -346,7 +331,7 @@ class ProfileScreen extends ConsumerWidget {
                   const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.local_shipping_outlined,
-                    title: 'Vehicles & Fleet',
+                    title: 'Vehicle Details',
                     subtitle: 'Manage mini-trucks and carriers',
                     onTap: () => context.push('/vehicles'),
                   ),

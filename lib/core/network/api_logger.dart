@@ -80,17 +80,6 @@ class ApiConsoleLogger extends Interceptor {
     '/logout/',
   ];
 
-  static const List<String> _fleetModePrefixes = [
-    '/api/loads/',
-    '/api/quotations/',
-    '/api/truck-bookings/',
-    '/api/vehicles/',
-    '/api/earnings',
-    '/api/drivers/',
-    '/api/bookings/',
-    '/api/trips/',
-  ];
-
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
@@ -111,11 +100,7 @@ class ApiConsoleLogger extends Interceptor {
       return 'RENTAL';
     }
     if (isFleetMode) {
-      for (final prefix in _fleetModePrefixes) {
-        if (path.startsWith(prefix)) {
-          return 'FLEET';
-        }
-      }
+      return 'FLEET';
     }
     return 'COOLI';
   }
@@ -126,6 +111,21 @@ class ApiConsoleLogger extends Interceptor {
   String _formatJson(dynamic data) {
     if (data == null) return 'null';
     try {
+      if (data is FormData) {
+        final formatted = <String, dynamic>{
+          'fields': {
+            for (final entry in data.fields) entry.key: entry.value,
+          },
+          'files': data.files
+              .map((entry) => {
+                    'field': entry.key,
+                    'filename': entry.value.filename,
+                    'length': entry.value.length,
+                  })
+              .toList(),
+        };
+        return const JsonEncoder.withIndent('  ').convert(formatted);
+      }
       if (data is String) {
         final parsed = jsonDecode(data);
         return const JsonEncoder.withIndent('  ').convert(parsed);

@@ -1,108 +1,150 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_cards_specialized.dart';
-import '../../../core/widgets/cooli_card.dart';
+import '../../../core/widgets/dialogs_and_sheets.dart';
+import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
 class DocumentsDashboardScreen extends ConsumerWidget {
   const DocumentsDashboardScreen({super.key});
 
+  bool _isAllowedUploadedDocument(PartnerDocument doc) {
+    final isAllowedType = doc.type == DocumentType.drivingLicense ||
+        doc.type == DocumentType.rcBook;
+    if (!isAllowedType) return false;
+    final hasNumber = doc.documentNumber.trim().isNotEmpty;
+    final hasImage = doc.frontImageUrl != null &&
+        doc.frontImageUrl!.trim().isNotEmpty &&
+        doc.frontImageUrl!.trim().toLowerCase() != 'null';
+    return hasNumber || hasImage;
+  }
+
+  StatusBadge _buildStatusBadge(DocumentStatus status) {
+    switch (status) {
+      case DocumentStatus.verified:
+        return StatusBadge.verified();
+      case DocumentStatus.pending:
+        return StatusBadge.pending();
+      case DocumentStatus.expired:
+        return StatusBadge.expired();
+      case DocumentStatus.rejected:
+        return StatusBadge.rejected();
+    }
+  }
+
+  void _showDocumentDetails(BuildContext context, PartnerDocument doc) {
+    final resolvedImageUrl = ApiEndpoints.resolveMediaUrl(doc.frontImageUrl);
+    CooliBottomSheet.show(
+      context,
+      title: doc.title,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                doc.typeName,
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              _buildStatusBadge(doc.status),
+            ],
+          ),
+          if (doc.documentNumber.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            InfoRow(
+              label: 'Document Number',
+              value: doc.documentNumber.trim(),
+              icon: Icons.badge_outlined,
+              isBold: true,
+            ),
+          ],
+          if (resolvedImageUrl.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(maxHeight: 260),
+                color: AppColors.surfaceMuted,
+                child: Image.network(
+                  resolvedImageUrl,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (ctx, child, progress) {
+                    if (progress == null) return child;
+                    return const SizedBox(
+                      height: 180,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  },
+                  errorBuilder: (ctx, _, __) => const SizedBox(
+                    height: 140,
+                    child: Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: AppColors.textTertiary,
+                        size: 36,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final docState = ref.watch(documentNotifierProvider);
-    final docs = docState.documents;
-
-    final verifiedCount = docs.where((d) => d.status == DocumentStatus.verified).length;
-    final totalCount = docs.length;
+    final docs =
+        docState.documents.where(_isAllowedUploadedDocument).toList();
 
     return AppScaffold(
       header: BackHeader(
-        title: 'Document Compliance',
+        title: 'Documents',
         onBack: () => context.pop(),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primaryBlue),
-            tooltip: 'Upload Document',
-            onPressed: () => context.push('/documents/upload'),
-          ),
-        ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Compliance Overview Card
-            CooliCard(
-              padding: const EdgeInsets.all(18),
-              child: Row(
-                children: [
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFDCFCE7),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.verified_user_rounded, color: AppColors.success, size: 30),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$verifiedCount of $totalCount Verified',
-                          style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'All mandatory commercial permits and licenses are active.',
-                          style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            Text(
-              'Required Partner Credentials',
-              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 17),
-            ),
-            const SizedBox(height: 12),
-
-            if (docState.isLoading)
-              const LoadingState(message: 'Verifying credentials...')
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: docs.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final doc = docs[index];
-                  return CooliDocumentCard(
-                    document: doc,
-                    onUploadOrView: () {
-                      context.push('/documents/upload', extra: doc);
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: docState.isLoading
+            ? const LoadingState(message: 'Loading documents...')
+            : docs.isEmpty
+                ? const EmptyState(
+                    icon: Icons.description_outlined,
+                    title: 'No Documents Found',
+                    message:
+                        'No uploaded Driving License or RC Book documents found.',
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: docs.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final doc = docs[index];
+                      return CooliDocumentCard(
+                        document: doc,
+                        onUploadOrView: () =>
+                            _showDocumentDetails(context, doc),
+                      );
                     },
-                  );
-                },
-              ),
-          ],
-        ),
+                  ),
       ),
     );
   }

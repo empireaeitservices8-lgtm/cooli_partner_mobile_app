@@ -131,6 +131,7 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
       final dashboard = await repo.getEarningsDashboardData(
         selectedMonth: targetMonth,
         selectedDate: targetDate,
+        isRider: partner.role == PartnerRole.rider,
         isPorter: partner.role == PartnerRole.porter,
         isBlackbuck: partner.role == PartnerRole.truckDriver,
         isFleetOwner: partner.role == PartnerRole.fleetOwner,

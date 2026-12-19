@@ -638,6 +638,7 @@ class DriverDocumentsResponse {
   final dynamic driverId;
   final String verificationStatus;
   final String drivingLicence;
+  final String drivingLicenceDocument;
   final String idProof;
   final List<Map<String, dynamic>> vehiclesDocuments;
 
@@ -645,6 +646,7 @@ class DriverDocumentsResponse {
     this.driverId,
     this.verificationStatus = 'pending',
     this.drivingLicence = '',
+    this.drivingLicenceDocument = '',
     this.idProof = '',
     this.vehiclesDocuments = const [],
   });
@@ -658,10 +660,21 @@ class DriverDocumentsResponse {
             .toList()
         : const <Map<String, dynamic>>[];
 
+    final rawDlDoc = (json['driving_licence_document'] ??
+            json['driving_license_document'] ??
+            json['dl_document'] ??
+            json['licence_document'] ??
+            json['driving_licence_image'] ??
+            '')
+        .toString()
+        .trim();
+
     return DriverDocumentsResponse(
       driverId: json['driver_id'] ?? json['blackbuck_id'],
       verificationStatus: json['verification_status']?.toString() ?? 'pending',
       drivingLicence: json['driving_licence']?.toString().trim() ?? '',
+      drivingLicenceDocument:
+          rawDlDoc.toLowerCase() == 'null' ? '' : rawDlDoc,
       idProof: json['id_proof']?.toString().trim() ?? '',
       vehiclesDocuments: vehicleDocs,
     );

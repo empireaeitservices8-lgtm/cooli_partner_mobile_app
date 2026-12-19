@@ -52,7 +52,8 @@ class ApiDocumentRepository implements DocumentRepository {
       partnerId = response.driverId?.toString() ?? partnerId;
       final docStatus = _mapStatus(response.verificationStatus);
 
-      if (response.drivingLicence.isNotEmpty) {
+      if (response.drivingLicence.isNotEmpty ||
+          response.drivingLicenceDocument.isNotEmpty) {
         docs.add(PartnerDocument(
           id: 'dl-$partnerId',
           partnerId: partnerId,
@@ -60,6 +61,9 @@ class ApiDocumentRepository implements DocumentRepository {
           title: 'Driving License',
           documentNumber: response.drivingLicence,
           status: docStatus,
+          frontImageUrl: response.drivingLicenceDocument.isNotEmpty
+              ? response.drivingLicenceDocument
+              : null,
           updatedAt: DateTime.now(),
         ));
       }
@@ -78,7 +82,8 @@ class ApiDocumentRepository implements DocumentRepository {
 
       for (final v in response.vehiclesDocuments) {
         final vId = (v['id'] ?? v['vehicle_id'] ?? '').toString();
-        final vNumber = (v['vehicle_number'] ?? '').toString();
+        final vNumber = (v['vehicle_number'] ?? '').toString().trim();
+        final rcNumber = (v['rc_book_number'] ?? '').toString().trim();
         final vStatus =
             _mapStatus(v['status']?.toString() ?? response.verificationStatus);
 
@@ -86,16 +91,20 @@ class ApiDocumentRepository implements DocumentRepository {
           String? docUrl,
           String prefix,
           DocumentType docType,
-          String label,
-        ) {
+          String label, {
+          String? fallbackDocNumber,
+        }) {
           final clean = docUrl?.trim() ?? '';
           if (clean.isEmpty || clean.toLowerCase() == 'null') return;
+          final resolvedDocNum = vNumber.isNotEmpty
+              ? vNumber
+              : (fallbackDocNumber?.trim() ?? '');
           docs.add(PartnerDocument(
             id: '$prefix-$vId',
             partnerId: partnerId,
             type: docType,
             title: vNumber.isNotEmpty ? '$label ($vNumber)' : label,
-            documentNumber: vNumber,
+            documentNumber: resolvedDocNum,
             status: vStatus,
             frontImageUrl: clean,
             updatedAt: DateTime.now(),
@@ -107,6 +116,7 @@ class ApiDocumentRepository implements DocumentRepository {
           'rc',
           DocumentType.rcBook,
           'Vehicle RC Book',
+          fallbackDocNumber: rcNumber,
         );
         addVehicleDoc(
           v['insurance_document']?.toString(),

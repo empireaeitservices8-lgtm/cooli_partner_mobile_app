@@ -144,6 +144,10 @@ class ApiEndpoints {
   // Bookings
   static const String riderBookings = '/api/rider-bookings/';
 
+  // Earnings
+  static String riderEarnings({dynamic driverId}) =>
+      _driverQueryEndpoint('/api/rider/earnings/', driverId: driverId);
+
   // ===========================================================================
   // 2. PORTER ENDPOINTS
 

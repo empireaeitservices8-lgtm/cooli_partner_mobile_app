@@ -9,10 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cooli_partner/core/network/api_endpoints.dart';
 import 'package:cooli_partner/core/network/dio_client.dart';
 import 'package:cooli_partner/core/widgets/selection_widgets.dart';
+import 'package:cooli_partner/features/documents/screens/documents_dashboard_screen.dart';
 import 'package:cooli_partner/features/earnings/screens/earnings_dashboard_screen.dart';
 import 'package:cooli_partner/features/home/screens/main_shell_screen.dart';
 import 'package:cooli_partner/features/jobs/screens/jobs_dashboard_screen.dart';
 import 'package:cooli_partner/features/porter/screens/porter_dashboard_screen.dart';
+import 'package:cooli_partner/features/profile/screens/profile_screen.dart';
 import 'package:cooli_partner/features/truck/screens/bid_submitted_success_screen.dart';
 import 'package:cooli_partner/features/truck/screens/truck_bid_screen.dart';
 import 'package:cooli_partner/features/truck/screens/truck_bids_history_screen.dart';
@@ -416,6 +418,82 @@ class _StubAvailableLoadsAdapter implements HttpClientAdapter {
         },
       );
     }
+    if (options.uri.path == '/api/rider/earnings/') {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'driver_id': 182,
+          'service_type': 'all',
+          'currency': 'INR',
+          'filter': {
+            'year': 2026,
+            'month': 12,
+            'month_name': 'December',
+            'month_key': '2026-12',
+            'selected_date': '2026-12-19',
+            'day_label': 'Saturday, December 19',
+            'short_day': 'Sat',
+            'previous_date': '2026-12-18',
+            'next_date': '2026-12-20',
+            'show_all_month': false,
+          },
+          'available_months': [
+            {
+              'year': 2026,
+              'month': 12,
+              'month_name': 'December',
+              'month_key': '2026-12',
+            },
+          ],
+          'monthly_summary': {
+            'total_earnings': 0,
+            'total_earnings_display': '₹0.00',
+            'trips_taken': 0,
+            'time_spent_minutes': 0,
+            'time_spent_display': '0h 00m',
+          },
+          'daily_summary': {
+            'date': '2026-12-19',
+            'day_label': 'Saturday, December 19',
+            'short_day': 'Sat',
+            'earnings': 0,
+            'earnings_display': '₹0',
+            'time_spent_minutes': 0,
+            'time_spent_display': '0h 00m',
+            'trips_taken': 0,
+          },
+          'trips_count': 0,
+          'trips': [],
+          'note': 'Only completed trips are shown.',
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (options.uri.path == '/api/rider/profile/') {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'id': 182,
+          'username': 'flow',
+          'full_name': 'Flow Partner',
+          'email': 'f@outlook.com',
+          'mobile': '6396396390',
+          'address': 'Kakkanad, Kochi',
+          'bank_account_number': '1234567890',
+          'bank_name': 'HDFC Bank',
+          'ifsc_code': 'HDFC0001234',
+          'verification_status': 'approved',
+          'partner_type': 'rider',
+          'partner_label': 'Rider',
+          'total_trips': 5,
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     return ResponseBody.fromString(
       '[]',
       200,
@@ -428,12 +506,16 @@ class _StubAvailableLoadsAdapter implements HttpClientAdapter {
 
 class _FakeFleetProfileRepository extends Fake implements ProfileRepository {
   final PartnerRole role;
+  final String id;
   bool? lastSetOnlineValue;
 
-  _FakeFleetProfileRepository({this.role = PartnerRole.fleetOwner});
+  _FakeFleetProfileRepository({
+    this.role = PartnerRole.fleetOwner,
+    this.id = '112',
+  });
 
   Partner get _partner => Partner(
-        id: '112',
+        id: id,
         name: 'flow',
         phone: '6396396390',
         email: 'f@outlook.com',
@@ -1963,6 +2045,195 @@ void main() {
       expect(find.text('START'), findsNothing);
     },
   );
+
+  testWidgets(
+    'Rider tapping Earnings calls GET /api/rider/earnings/?driver_id=182 and renders backend response',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final adapter = client.dio.httpClientAdapter as _StubAvailableLoadsAdapter;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            earningsRepositoryProvider.overrideWithValue(
+              ApiEarningsRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(
+                role: PartnerRole.rider,
+                id: '182',
+              ),
+            ),
+            jobRepositoryProvider.overrideWithValue(_EmptyJobRepository()),
+          ],
+          child: const MaterialApp(home: MainShellScreen(initialTab: 0)),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      adapter.recordedRequests.clear();
+
+      await tester.tap(find.text('Earnings'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(
+        adapter.recordedRequests.any(
+          (r) =>
+              r.method == 'GET' &&
+              r.uri.toString() ==
+                  '${ApiEndpoints.baseUrl}/api/rider/earnings/?driver_id=182',
+        ),
+        isTrue,
+      );
+      expect(find.text('My Earnings'), findsOneWidget);
+      expect(find.text('₹0.00'), findsWidgets);
+      expect(find.text('Trip Details (0 Trips)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
+  testWidgets(
+    'Profile -> Personal Information removes Address and Bank Account while keeping identity fields',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(
+                role: PartnerRole.rider,
+                id: '182',
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Personal Information'));
+      await tester.tap(find.text('Personal Information'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Full Name'), findsOneWidget);
+      expect(find.text('Flow Partner'), findsOneWidget);
+      expect(find.text('Mobile Number'), findsOneWidget);
+      expect(find.text('Email Address'), findsOneWidget);
+      expect(find.text('Partner Type'), findsOneWidget);
+      expect(find.text('Verification Status'), findsOneWidget);
+      expect(find.text('Completed Trips'), findsOneWidget);
+      expect(find.text('Address'), findsNothing);
+      expect(find.text('Kakkanad, Kochi'), findsNothing);
+      expect(find.text('Bank Account'), findsNothing);
+      expect(find.text('Vehicle Details'), findsOneWidget);
+      expect(find.text('Vehicles & Fleet'), findsNothing);
+      expect(find.text('Bank Settlement Account'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Documents screen shows Documents title, removes Add/Verified/subtitle, and lists only uploaded DL and RC Book',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final docRepo = _StubDocumentRepository([
+        PartnerDocument(
+          id: 'dl-1',
+          partnerId: '182',
+          type: DocumentType.drivingLicense,
+          title: 'Driving License',
+          documentNumber: 'KL07-2026-1234',
+          status: DocumentStatus.verified,
+          updatedAt: DateTime(2026, 12, 19),
+        ),
+        PartnerDocument(
+          id: 'id-1',
+          partnerId: '182',
+          type: DocumentType.aadhaarCard,
+          title: 'Identity Proof',
+          documentNumber: '1234-5678-9012',
+          status: DocumentStatus.verified,
+          updatedAt: DateTime(2026, 12, 19),
+        ),
+        PartnerDocument(
+          id: 'rc-1',
+          partnerId: '182',
+          type: DocumentType.rcBook,
+          title: 'Vehicle RC Book (KL07AB1234)',
+          documentNumber: 'KL07AB1234',
+          status: DocumentStatus.verified,
+          updatedAt: DateTime(2026, 12, 19),
+        ),
+        PartnerDocument(
+          id: 'ins-1',
+          partnerId: '182',
+          type: DocumentType.insurancePolicy,
+          title: 'Vehicle Insurance (KL07AB1234)',
+          documentNumber: 'KL07AB1234',
+          status: DocumentStatus.verified,
+          updatedAt: DateTime(2026, 12, 19),
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            documentRepositoryProvider.overrideWithValue(docRepo),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.rider, id: '182'),
+            ),
+          ],
+          child: const MaterialApp(home: DocumentsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Documents'), findsOneWidget);
+      expect(find.text('Document Compliance'), findsNothing);
+      expect(find.text('Required Partner Credentials'), findsNothing);
+      expect(find.byIcon(Icons.add_circle_outline_rounded), findsNothing);
+      expect(find.textContaining('of 4 Verified'), findsNothing);
+      expect(
+        find.text('All mandatory commercial permits and licenses are active.'),
+        findsNothing,
+      );
+
+      expect(find.text('Driving License'), findsOneWidget);
+      expect(find.text('Vehicle RC Book (KL07AB1234)'), findsOneWidget);
+      expect(find.text('Identity Proof'), findsNothing);
+      expect(find.text('Vehicle Insurance (KL07AB1234)'), findsNothing);
+
+      await tester.tap(find.text('Driving License'));
+      await tester.pumpAndSettle();
+      expect(find.text('Document Number'), findsOneWidget);
+      expect(find.text('KL07-2026-1234'), findsOneWidget);
+    },
+  );
+}
+
+class _StubDocumentRepository extends Fake implements DocumentRepository {
+  final List<PartnerDocument> docs;
+  _StubDocumentRepository(this.docs);
+
+  @override
+  Future<List<PartnerDocument>> getDocuments({
+    dynamic driverId,
+    bool isRider = false,
+    bool isBlackbuck = false,
+    bool isFleetOwner = false,
+  }) async =>
+      docs;
 }
 
 class _SingleHistoryJobRepository extends _EmptyJobRepository {
@@ -1978,6 +2249,7 @@ class _EmptyEarningsRepository extends Fake implements EarningsRepository {
   Future<EarningsDashboardData> getEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isRider = false,
     bool isPorter = false,
     bool isBlackbuck = false,
     bool isFleetOwner = false,

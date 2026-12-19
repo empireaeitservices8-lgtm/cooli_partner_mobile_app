@@ -241,12 +241,36 @@ void main() {
       dio.httpClientAdapter = _JsonStubAdapter();
       dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
 
-      // Rider/Porter mode: shared endpoint stays silent, exclusive blackbuck prints
+      // Default mode: all executed APIs print request & response to terminal
       ApiConsoleLogger.isFleetMode = false;
       ApiConsoleLogger.isBlackbuckMode = false;
       await dio.get(ApiEndpoints.availableLoads);
-      expect(printed, isEmpty);
+      expect(
+        printed.any((line) =>
+            line.contains('[COOLI API]') &&
+            line.contains(ApiEndpoints.availableLoads)),
+        isTrue,
+      );
+      expect(
+        printed.any((line) =>
+            line.contains('[COOLI RESPONSE: 200]') &&
+            line.contains(ApiEndpoints.availableLoads)),
+        isTrue,
+      );
 
+      // Multipart FormData request logs its fields cleanly
+      printed.clear();
+      await dio.post(
+        ApiEndpoints.registerDriver,
+        data: FormData.fromMap({'username': 'jems', 'partner_type': 'rider'}),
+      );
+      expect(
+        printed.any((line) => line.contains('"username": "jems"')),
+        isTrue,
+      );
+
+      // Exclusive BlackBuck endpoint logs as BLACKBUCK
+      printed.clear();
       await dio.get(ApiEndpoints.blackbuckEarnings);
       expect(
         printed.any((line) => line.contains('[BLACKBUCK API]')),

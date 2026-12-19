@@ -145,13 +145,14 @@ class DioClient {
 
   Future<String?> _refreshAccessToken() async {
     try {
-      // Use a separate Dio instance without interceptors to avoid looping
+      // Use a separate Dio instance without auth retry to avoid looping
       final refreshDio = Dio(
         BaseOptions(
           baseUrl: ApiEndpoints.baseUrl,
           headers: {'Content-Type': 'application/json'},
         ),
       );
+      refreshDio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
       final response = await refreshDio.post(
         ApiEndpoints.refreshToken,
         data: {'refresh': _refreshToken},

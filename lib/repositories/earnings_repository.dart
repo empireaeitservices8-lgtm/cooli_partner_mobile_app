@@ -11,6 +11,7 @@ abstract class EarningsRepository {
   Future<EarningsDashboardData> getEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isRider = false,
     bool isPorter = false,
     bool isBlackbuck = false,
     bool isFleetOwner = false,
@@ -405,6 +406,7 @@ class ApiEarningsRepository implements EarningsRepository {
   Future<EarningsDashboardData> _getPorterEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isRider = false,
     bool isBlackbuck = false,
     bool isFleetOwner = false,
     dynamic driverId,
@@ -425,12 +427,14 @@ class ApiEarningsRepository implements EarningsRepository {
                 year: selectedMonth.year,
                 date: dateStr,
               )
-            : await _api.getPorterEarnings(
-                driverId: driverId,
-                month: selectedMonth.month,
-                year: selectedMonth.year,
-                showAllMonth: true,
-              ));
+            : (isRider
+                ? await _api.getRiderEarnings(driverId: driverId)
+                : await _api.getPorterEarnings(
+                    driverId: driverId,
+                    month: selectedMonth.month,
+                    year: selectedMonth.year,
+                    showAllMonth: true,
+                  )));
 
     final Map<String, CompletedTripEarning> deduped = {};
     for (final rawTrip in porterRes.trips) {
@@ -465,27 +469,33 @@ class ApiEarningsRepository implements EarningsRepository {
       ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
 
     final monthlySummary = porterRes.monthlySummary;
+    final matchesSelectedMonth = !isRider ||
+        porterRes.filter.month == 0 ||
+        (porterRes.filter.year == selectedMonth.year &&
+            porterRes.filter.month == selectedMonth.month);
     final monthlyTotalFromTrips =
         monthlyTrips.fold<double>(0.0, (sum, t) => sum + t.earningAmount);
     final monthlyMinutesFromTrips =
         monthlyTrips.fold<int>(0, (sum, t) => sum + t.durationMinutes);
 
     final monthlyStats = PeriodEarningsStats(
-      totalEarnings: monthlySummary.totalEarnings > 0 || monthlyTrips.isEmpty
+      totalEarnings: matchesSelectedMonth &&
+              (monthlySummary.totalEarnings > 0 || monthlyTrips.isEmpty)
           ? monthlySummary.totalEarnings
           : monthlyTotalFromTrips,
-      tripsTaken: monthlySummary.tripsTaken > 0 || monthlyTrips.isEmpty
+      tripsTaken: matchesSelectedMonth &&
+              (monthlySummary.tripsTaken > 0 || monthlyTrips.isEmpty)
           ? monthlySummary.tripsTaken
           : monthlyTrips.length,
-      totalMinutes:
-          monthlySummary.timeSpentMinutes > 0 || monthlyTrips.isEmpty
-              ? monthlySummary.timeSpentMinutes
-              : monthlyMinutesFromTrips,
+      totalMinutes: matchesSelectedMonth &&
+              (monthlySummary.timeSpentMinutes > 0 || monthlyTrips.isEmpty)
+          ? monthlySummary.timeSpentMinutes
+          : monthlyMinutesFromTrips,
     );
 
     final dailySummary = porterRes.dailySummary;
     final matchesSelectedDate = dailySummary.date == dateStr ||
-        (dailySummary.date.isEmpty && (isFleetOwner || isBlackbuck));
+        (dailySummary.date.isEmpty && (isFleetOwner || isBlackbuck || isRider));
     final dailyTotalFromTrips =
         dailyTrips.fold<double>(0.0, (sum, t) => sum + t.earningAmount);
     final dailyMinutesFromTrips =
@@ -534,16 +544,18 @@ class ApiEarningsRepository implements EarningsRepository {
   Future<EarningsDashboardData> getEarningsDashboardData({
     required DateTime selectedMonth,
     required DateTime selectedDate,
+    bool isRider = false,
     bool isPorter = false,
     bool isBlackbuck = false,
     bool isFleetOwner = false,
     dynamic driverId,
     int? userId,
   }) async {
-    if (isPorter || isBlackbuck || isFleetOwner) {
+    if (isRider || isPorter || isBlackbuck || isFleetOwner) {
       return _getPorterEarningsDashboardData(
         selectedMonth: selectedMonth,
         selectedDate: selectedDate,
+        isRider: isRider,
         isBlackbuck: isBlackbuck,
         isFleetOwner: isFleetOwner,
         driverId: driverId,

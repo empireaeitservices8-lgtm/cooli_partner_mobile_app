@@ -173,6 +173,9 @@ abstract class DriverApiRepository {
     int? year,
     String? date,
   });
+  Future<PorterEarningsResponse> getRiderEarnings({
+    dynamic driverId,
+  });
   Future<PorterEarningsResponse> getPorterEarnings({
     dynamic driverId,
     required int month,
@@ -1765,6 +1768,18 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       }
     }
     return [];
+  }
+
+  @override
+  Future<PorterEarningsResponse> getRiderEarnings({
+    dynamic driverId,
+  }) async {
+    final map = await _resolveAndFetchDriverMap(
+      ApiEndpoints.riderEarnings,
+      driverId: driverId,
+      errorMessage: 'Empty rider earnings response',
+    );
+    return PorterEarningsResponse.fromJson(map);
   }
 
   @override
