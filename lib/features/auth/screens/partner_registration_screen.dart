@@ -1726,7 +1726,9 @@ class _PartnerRegistrationScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isFleetOwner ? 'Commercial Truck Fleet Registration' : 'Vehicle Details',
+          isFleetOwner
+              ? 'Commercial Truck Fleet Registration'
+              : 'Vehicle Details',
           style:
               AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
         ),
@@ -1881,7 +1883,8 @@ class _PartnerRegistrationScreenState
 
         Text(
           'Upload RC Book',
-          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+          style:
+              AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 10),
 
@@ -2252,7 +2255,7 @@ class _PartnerRegistrationScreenState
             VehicleType.auto => 'auto',
             VehicleType.miniTruck => 'minitruck',
             VehicleType.pickupTruck => 'pickuptruck',
-            VehicleType.heavyTruck => 'heavytruck',
+            VehicleType.heavyTruck => 'large_truck',
             VehicleType.container => 'container',
           };
     final selectedTypeObj = _rideVehicleTypes
@@ -2294,6 +2297,7 @@ class _PartnerRegistrationScreenState
           fuelType: effectiveFuelType,
           rcBookNumber: effectiveRcNumber,
         );
+    print(success);
     if (!mounted) return;
     setState(() => _isSubmitting = false);
 
@@ -2491,8 +2495,7 @@ class _PartnerRegistrationScreenState
     return null;
   }
 
-  String? _validateVehicleRegField(String? value,
-      {required bool isTruckOnly}) {
+  String? _validateVehicleRegField(String? value, {required bool isTruckOnly}) {
     final reg = (value ?? '').trim();
     if (reg.isEmpty) {
       return isTruckOnly

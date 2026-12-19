@@ -231,8 +231,7 @@ abstract class DriverApiRepository {
     required String truckNumber,
     required String truckType,
   });
-  Future<ParcelWorkflowResponse> getFleetCargoWorkflow(
-      dynamic bookingOrLoadId);
+  Future<ParcelWorkflowResponse> getFleetCargoWorkflow(dynamic bookingOrLoadId);
   Future<ParcelWorkflowResponse> markFleetCargoGoingToPickup(
       dynamic bookingOrLoadId);
   Future<ParcelWorkflowResponse> markFleetCargoArrivedAtPickup(
@@ -345,6 +344,9 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       ApiEndpoints.registerDriver,
       data: request.toJson(fcmToken: fcmToken),
     );
+    print("REgistwer");
+    print(request.toString());
+    print(response);
     final data = response.data;
     if (data is Map<String, dynamic>) {
       if (data['success'] == false ||
