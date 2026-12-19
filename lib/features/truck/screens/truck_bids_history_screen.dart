@@ -11,6 +11,7 @@ import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
+import '../widgets/bid_status_details_sheet.dart';
 
 class TruckBidsHistoryScreen extends ConsumerStatefulWidget {
   const TruckBidsHistoryScreen({super.key});
@@ -21,6 +22,15 @@ class TruckBidsHistoryScreen extends ConsumerStatefulWidget {
 
 class _TruckBidsHistoryScreenState extends ConsumerState<TruckBidsHistoryScreen> {
   BidStatus? _selectedStatusFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(truckNotifierProvider.notifier).loadBids();
+    });
+  }
 
   void _showCounterDialog(Bid bid) {
     final counterController = TextEditingController(
@@ -238,129 +248,171 @@ class _TruckBidsHistoryScreenState extends ConsumerState<TruckBidsHistoryScreen>
               children: [
                 if (isFleetOwner) ...[
                   FilterChipWidget(
-                    label: pendingApprovalCount > 0
-                        ? '⚡ Awaiting Approval ($pendingApprovalCount)'
-                        : 'Awaiting Approval',
-                    isSelected: _selectedStatusFilter ==
-                        BidStatus.pendingFleetApproval,
-                    onTap: () => setState(() => _selectedStatusFilter =
-                        BidStatus.pendingFleetApproval),
+                    label: 'All Bids',
+                    isSelected: _selectedStatusFilter == null,
+                    onTap: () => setState(() => _selectedStatusFilter = null),
                   ),
                   const SizedBox(width: 8),
-                ] else if (isTruckDriver) ...[
                   FilterChipWidget(
-                    label: 'Awaiting Fleet Approval',
-                    isSelected: _selectedStatusFilter ==
-                        BidStatus.pendingFleetApproval,
-                    onTap: () => setState(() => _selectedStatusFilter =
-                        BidStatus.pendingFleetApproval),
+                    label: 'Accepted',
+                    isSelected: _selectedStatusFilter == BidStatus.accepted,
+                    onTap: () => setState(
+                        () => _selectedStatusFilter = BidStatus.accepted),
                   ),
                   const SizedBox(width: 8),
+                  FilterChipWidget(
+                    label: 'Rejected',
+                    isSelected: _selectedStatusFilter == BidStatus.rejected,
+                    onTap: () => setState(
+                        () => _selectedStatusFilter = BidStatus.rejected),
+                  ),
+                ] else ...[
+                  if (isTruckDriver) ...[
+                    FilterChipWidget(
+                      label: 'Awaiting Fleet Approval',
+                      isSelected: _selectedStatusFilter ==
+                          BidStatus.pendingFleetApproval,
+                      onTap: () => setState(() => _selectedStatusFilter =
+                          BidStatus.pendingFleetApproval),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  FilterChipWidget(
+                    label: 'All Bids',
+                    isSelected: _selectedStatusFilter == null,
+                    onTap: () => setState(() => _selectedStatusFilter = null),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChipWidget(
+                    label: counterCount > 0
+                        ? 'Counter Received ($counterCount)'
+                        : 'Counter Received',
+                    isSelected:
+                        _selectedStatusFilter == BidStatus.counterOfferReceived,
+                    onTap: () => setState(() => _selectedStatusFilter =
+                        BidStatus.counterOfferReceived),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChipWidget(
+                    label: 'Active with Shipper',
+                    isSelected: _selectedStatusFilter == BidStatus.active,
+                    onTap: () =>
+                        setState(() => _selectedStatusFilter = BidStatus.active),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChipWidget(
+                    label: 'Accepted',
+                    isSelected: _selectedStatusFilter == BidStatus.accepted,
+                    onTap: () => setState(
+                        () => _selectedStatusFilter = BidStatus.accepted),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChipWidget(
+                    label: 'Rejected',
+                    isSelected: _selectedStatusFilter == BidStatus.rejected,
+                    onTap: () => setState(
+                        () => _selectedStatusFilter = BidStatus.rejected),
+                  ),
                 ],
-                FilterChipWidget(
-                  label: 'All Bids',
-                  isSelected: _selectedStatusFilter == null,
-                  onTap: () => setState(() => _selectedStatusFilter = null),
-                ),
-                const SizedBox(width: 8),
-                FilterChipWidget(
-                  label: counterCount > 0
-                      ? 'Counter Received ($counterCount)'
-                      : 'Counter Received',
-                  isSelected:
-                      _selectedStatusFilter == BidStatus.counterOfferReceived,
-                  onTap: () => setState(() => _selectedStatusFilter =
-                      BidStatus.counterOfferReceived),
-                ),
-                const SizedBox(width: 8),
-                FilterChipWidget(
-                  label: 'Active with Shipper',
-                  isSelected: _selectedStatusFilter == BidStatus.active,
-                  onTap: () => setState(
-                      () => _selectedStatusFilter = BidStatus.active),
-                ),
-                const SizedBox(width: 8),
-                FilterChipWidget(
-                  label: 'Confirmed / Accepted',
-                  isSelected: _selectedStatusFilter == BidStatus.accepted,
-                  onTap: () => setState(
-                      () => _selectedStatusFilter = BidStatus.accepted),
-                ),
-                const SizedBox(width: 8),
-                FilterChipWidget(
-                  label: 'Rejected',
-                  isSelected: _selectedStatusFilter == BidStatus.rejected,
-                  onTap: () => setState(
-                      () => _selectedStatusFilter = BidStatus.rejected),
-                ),
               ],
             ),
           ),
 
           // Bid Cards List
           Expanded(
-            child: filteredBids.isEmpty
-                ? const EmptyState(
-                    icon: Icons.gavel_outlined,
-                    title: 'No Bids Found',
-                    message: 'There are no bidding records under this filter.',
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0, vertical: 12.0),
-                    itemCount: filteredBids.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final item = filteredBids[index];
-                      return CooliBidCard(
-                        bid: item,
-                        isFleetOwner: isFleetOwner,
-                        isTruckDriver: isTruckDriver,
-                        onApproveBid: () {
-                          ref
-                              .read(truckNotifierProvider.notifier)
-                              .approveBid(item.id);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  '✓ Approved rate quote of ₹${item.yourBidAmount.toInt()}! Submitted to shipper.'),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
-                        },
-                        onRejectBid: () {
-                          ref
-                              .read(truckNotifierProvider.notifier)
-                              .rejectBid(item.id, reason: 'Declined by Fleet Owner.');
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Bid declined.')),
-                          );
-                        },
-                        onAdjustBid: () => _showAdjustDialog(item),
-                        onAcceptCounter: () {
-                          ref
-                              .read(truckNotifierProvider.notifier)
-                              .acceptCounterOffer(item.id);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  '✓ Counter offer accepted! Load confirmed for vehicle ${item.vehicleNumber ?? ''}.'),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
-                        },
-                        onRejectCounter: () {
-                          ref
-                              .read(truckNotifierProvider.notifier)
-                              .rejectCounterOffer(item.id);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('Counter offer rejected.')),
-                          );
-                        },
-                        onCounterAgain: () => _showCounterDialog(item),
-                      );
-                    },
+            child: truckState.isLoading && filteredBids.isEmpty
+                ? const LoadingState(message: 'Loading fleet bids...')
+                : RefreshIndicator(
+                    onRefresh: () =>
+                        ref.read(truckNotifierProvider.notifier).loadBids(),
+                    child: filteredBids.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight:
+                                      MediaQuery.of(context).size.height * 0.5,
+                                ),
+                                child: const Center(
+                                  child: EmptyState(
+                                    icon: Icons.gavel_outlined,
+                                    title: 'No Bids Found',
+                                    message:
+                                        'There are no bidding records under this filter.',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16.0, vertical: 12.0),
+                            itemCount: filteredBids.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final item = filteredBids[index];
+                              return CooliBidCard(
+                                bid: item,
+                                isFleetOwner: isFleetOwner,
+                                isTruckDriver: isTruckDriver,
+                                onApproveBid: () {
+                                  ref
+                                      .read(truckNotifierProvider.notifier)
+                                      .approveBid(item.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          '✓ Approved rate quote of ₹${item.yourBidAmount.toInt()}! Submitted to shipper.'),
+                                      backgroundColor: AppColors.success,
+                                    ),
+                                  );
+                                },
+                                onRejectBid: () {
+                                  ref
+                                      .read(truckNotifierProvider.notifier)
+                                      .rejectBid(item.id,
+                                          reason: 'Declined by Fleet Owner.');
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text('Bid declined.')),
+                                  );
+                                },
+                                onAdjustBid: () => _showAdjustDialog(item),
+                                onAcceptCounter: () {
+                                  ref
+                                      .read(truckNotifierProvider.notifier)
+                                      .acceptCounterOffer(item.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          '✓ Counter offer accepted! Load confirmed for vehicle ${item.vehicleNumber ?? ''}.'),
+                                      backgroundColor: AppColors.success,
+                                    ),
+                                  );
+                                },
+                                onRejectCounter: () {
+                                  ref
+                                      .read(truckNotifierProvider.notifier)
+                                      .rejectCounterOffer(item.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content:
+                                            Text('Counter offer rejected.')),
+                                  );
+                                },
+                                onCounterAgain: () => _showCounterDialog(item),
+                                onViewBidStatus: ((isFleetOwner ||
+                                            isTruckDriver) &&
+                                        _selectedStatusFilter == null)
+                                    ? () => showBidStatusDetailsSheet(
+                                        context, ref, item)
+                                    : null,
+                              );
+                            },
+                          ),
                   ),
           ),
         ],

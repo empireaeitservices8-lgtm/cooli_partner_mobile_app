@@ -37,6 +37,8 @@ class Job {
   final String? packageDetails; // For Porter / Truck
   final double? weightKg; // For Porter / Truck
   final String? instructions;
+  final String? bidId;
+  final String? loadCode;
   final DateTime createdAt;
   final DateTime? acceptedAt;
   final DateTime? completedAt;
@@ -59,6 +61,8 @@ class Job {
     this.packageDetails,
     this.weightKg,
     this.instructions,
+    this.bidId,
+    this.loadCode,
     required this.createdAt,
     this.acceptedAt,
     this.completedAt,
@@ -260,6 +264,8 @@ class Job {
     String? packageDetails,
     double? weightKg,
     String? instructions,
+    String? bidId,
+    String? loadCode,
     DateTime? createdAt,
     DateTime? acceptedAt,
     DateTime? completedAt,
@@ -282,6 +288,8 @@ class Job {
       packageDetails: packageDetails ?? this.packageDetails,
       weightKg: weightKg ?? this.weightKg,
       instructions: instructions ?? this.instructions,
+      bidId: bidId ?? this.bidId,
+      loadCode: loadCode ?? this.loadCode,
       createdAt: createdAt ?? this.createdAt,
       acceptedAt: acceptedAt ?? this.acceptedAt,
       completedAt: completedAt ?? this.completedAt,

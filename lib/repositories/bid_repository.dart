@@ -3,7 +3,10 @@ import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class BidRepository {
-  Future<List<Bid>> getBids({BidStatus? statusFilter});
+  Future<List<Bid>> getBids({
+    BidStatus? statusFilter,
+    bool isFleetOwner = false,
+  });
   Future<Bid> submitBid({
     required String loadId,
     required String loadTitle,
@@ -47,23 +50,83 @@ class ApiBidRepository implements BidRepository {
     };
   }
 
+  String _formatFieldLabel(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed
+        .split('_')
+        .where((part) => part.isNotEmpty)
+        .map((part) => '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}')
+        .join(' ');
+  }
+
   @override
-  Future<List<Bid>> getBids({BidStatus? statusFilter}) async {
+  Future<List<Bid>> getBids({
+    BidStatus? statusFilter,
+    bool isFleetOwner = false,
+  }) async {
     try {
-      final quotations = await _api.getQuotations();
-      final bids = quotations.map((q) {
-        return Bid(
-          id: q.id?.toString() ?? '',
-          loadId: q.loadId?.toString() ?? '',
-          partnerId: '',
-          loadTitle: 'Load #${q.loadId ?? ''}',
-          routeSummary: '',
-          customerOfferedPrice: q.quotedPrice,
-          yourBidAmount: q.quotedPrice,
-          status: _mapStatus(q.status),
-          submittedAt: DateTime.tryParse(q.createdAt ?? '') ?? DateTime.now(),
-        );
-      }).toList();
+      final List<Bid> bids;
+      if (isFleetOwner) {
+        final myBids = await _api.getMyLoadBids();
+        bids = myBids.map((b) {
+          final routeParts = <String>[
+            if (b.truckType.trim().isNotEmpty) _formatFieldLabel(b.truckType),
+            if (b.etaHours > 0) 'ETA ${b.etaHours}h',
+            if (b.loadStatus.trim().isNotEmpty)
+              'Load: ${_formatFieldLabel(b.loadStatus)}',
+          ];
+          return Bid(
+            id: b.id?.toString() ?? '',
+            loadId: b.load?.toString() ?? '',
+            partnerId: '',
+            driverName: b.driverName.trim().isNotEmpty ? b.driverName : null,
+            driverPhone: b.driverMobileNumber.trim().isNotEmpty
+                ? b.driverMobileNumber
+                : null,
+            vehicleNumber:
+                b.truckNumber.trim().isNotEmpty ? b.truckNumber : null,
+            fleetOwnerId: b.transporter?.toString(),
+            fleetName: (b.transporterName != null &&
+                    b.transporterName!.trim().isNotEmpty)
+                ? b.transporterName!.trim()
+                : null,
+            loadTitle: b.loadCode.trim().isNotEmpty
+                ? b.loadCode
+                : 'Load #${b.load ?? ''}',
+            routeSummary: routeParts.join(' • '),
+            customerOfferedPrice: b.bidAmount,
+            yourBidAmount: b.bidAmount,
+            status: _mapStatus(b.status),
+            submittedAt: DateTime.tryParse(b.createdAt ?? '') ?? DateTime.now(),
+            respondedAt: DateTime.tryParse(b.updatedAt ?? ''),
+            loadStatus:
+                b.loadStatus.trim().isNotEmpty ? b.loadStatus.trim() : null,
+            truckType:
+                b.truckType.trim().isNotEmpty ? b.truckType.trim() : null,
+            etaHours: b.etaHours > 0 ? b.etaHours : null,
+            bidderType:
+                b.bidderType.trim().isNotEmpty ? b.bidderType.trim() : null,
+            rawStatus: b.status.trim().isNotEmpty ? b.status.trim() : null,
+            loadDetails: b.loadDetails?.toTruckLoad(),
+          );
+        }).toList();
+      } else {
+        final quotations = await _api.getQuotations();
+        bids = quotations.map((q) {
+          return Bid(
+            id: q.id?.toString() ?? '',
+            loadId: q.loadId?.toString() ?? '',
+            partnerId: '',
+            loadTitle: 'Load #${q.loadId ?? ''}',
+            routeSummary: '',
+            customerOfferedPrice: q.quotedPrice,
+            yourBidAmount: q.quotedPrice,
+            status: _mapStatus(q.status),
+            submittedAt: DateTime.tryParse(q.createdAt ?? '') ?? DateTime.now(),
+          );
+        }).toList();
+      }
 
       if (statusFilter == null) return bids;
       return bids.where((b) => b.status == statusFilter).toList();

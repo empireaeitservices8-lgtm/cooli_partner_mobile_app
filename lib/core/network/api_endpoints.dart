@@ -218,6 +218,7 @@ class ApiEndpoints {
   static const String quotations = '/api/quotations/';
   static String acceptQuotation(dynamic id) => '/api/quotations/$id/accept/';
   static String submitLoadBid(dynamic id) => '/api/loads/$id/bid/';
+  static const String myLoadBids = '/api/loads/my-bids/';
 
   // Earnings
   static const String blackbuckEarnings = '/api/blackbuck/earnings/';
@@ -234,6 +235,8 @@ class ApiEndpoints {
   static String assignDriverToVehicle(dynamic id) =>
       '/api/fleet-management/$id/assign_driver/';
   static String acceptFleetLoad(dynamic id) => '/api/fleet/loads/$id/accept/';
+  static String acceptFleetBid(dynamic bidId) =>
+      '/api/fleet/bids/$bidId/accept/';
   static String fleetCargoWorkflow(dynamic id) =>
       '/api/fleet/cargo/$id/workflow/';
   static String fleetCargoGoingToPickup(dynamic id) =>
@@ -251,6 +254,7 @@ class ApiEndpoints {
   static String fleetCargoCustomerLocation(dynamic id) =>
       '/api/fleet/cargo/$id/customer-location/';
   static const String fleetAssignedLoads = '/api/fleet/loads/assigned/';
+  static String fleetBidDetails(dynamic bidId) => '/api/fleet/bids/$bidId/';
   static const String fleetEarnings = '/api/fleet/earnings/';
 
   // ===========================================================================

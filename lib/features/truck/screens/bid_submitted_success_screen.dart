@@ -60,10 +60,10 @@ class BidSubmittedSuccessScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(30),
                                 ),
                                 child: Text(
-                                  'Bid Submitted ✓',
+                                  'Bid Submitted ',
                                   textAlign: TextAlign.center,
                                   style: AppTextStyles.headline.copyWith(
-                                    fontSize: isCompact ? 18 : 20,
+                                    fontSize: isCompact ? 15 : 16,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.textPrimary,
                                     letterSpacing: -0.2,
@@ -77,7 +77,7 @@ class BidSubmittedSuccessScreen extends StatelessWidget {
                                   '₹$_formattedAmount',
                                   textAlign: TextAlign.center,
                                   style: AppTextStyles.numberDisplayLarge.copyWith(
-                                    fontSize: isCompact ? 26 : 28,
+                                    fontSize: isCompact ? 21 : 23,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.darkBlue,
                                     letterSpacing: -0.6,
@@ -86,7 +86,7 @@ class BidSubmittedSuccessScreen extends StatelessWidget {
                               ),
                               SizedBox(height: isCompact ? 28 : 38),
                               _PillActionButton(
-                                label: 'VIEW FLEET BIDS',
+                                label: 'VIEW',
                                 icon: Icons.gavel_rounded,
                                 isPrimary: true,
                                 onPressed: () =>
@@ -94,7 +94,7 @@ class BidSubmittedSuccessScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 14),
                               _PillActionButton(
-                                label: 'BACK TO MARKETPLACE',
+                                label: 'BACK TO BOOKINGS',
                                 icon: Icons.storefront_outlined,
                                 isPrimary: false,
                                 onPressed: () {
@@ -240,7 +240,7 @@ class _PillActionButton extends StatelessWidget {
                   Text(
                     label,
                     style: AppTextStyles.button.copyWith(
-                      fontSize: 13.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: fgColor,
                       letterSpacing: 0.3,

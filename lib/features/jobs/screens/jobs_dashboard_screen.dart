@@ -10,6 +10,7 @@ import '../../../core/widgets/cooli_cards_specialized.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
+import '../../truck/widgets/bid_status_details_sheet.dart';
 
 class JobsDashboardScreen extends ConsumerStatefulWidget {
   const JobsDashboardScreen({super.key});
@@ -22,6 +23,26 @@ class JobsDashboardScreen extends ConsumerStatefulWidget {
 class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
   int _selectedTabIndex = 0; // 0: Available, 1: Accepted, 2: Completed History
   final List<String> _tabs = const ['Available', 'Accepted', 'Completed'];
+  static const List<String> _truckTabs = [
+    'Available',
+    'Accepted',
+    'Completed',
+    'All Bids',
+    'Pending',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final partner = ref.read(partnerNotifierProvider).partner;
+      if (partner.role == PartnerRole.truckDriver ||
+          partner.role == PartnerRole.fleetOwner) {
+        ref.read(truckNotifierProvider.notifier).loadTruckData();
+      }
+    });
+  }
 
   void _openJobInsidePage(
     Job job, {
@@ -80,6 +101,10 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     final partner = partnerState.partner;
     final isTruckPartner = partner.role == PartnerRole.truckDriver ||
         partner.role == PartnerRole.fleetOwner;
+    final isFleetOwner = partner.role == PartnerRole.fleetOwner;
+    final tabs = isTruckPartner ? _truckTabs : _tabs;
+    final activeTabIndex =
+        _selectedTabIndex >= tabs.length ? 0 : _selectedTabIndex;
 
     return AppScaffold(
       body: Column(
@@ -142,34 +167,44 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             ),
           ),
 
-          // Primary Tab Selector: Available | Accepted | Completed
+          // Primary Tab Selector
           Padding(
             padding:
                 const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
             child: TabSelector(
-              tabs: _tabs,
-              selectedIndex: _selectedTabIndex,
+              tabs: tabs,
+              selectedIndex: activeTabIndex,
+              isScrollable: isTruckPartner,
               onTabSelected: (index) {
                 setState(() {
                   _selectedTabIndex = index;
                 });
                 if (isTruckPartner && index == 0) {
                   ref.read(truckNotifierProvider.notifier).loadTruckData();
-                } else if (isTruckPartner && index > 0) {
+                } else if (isTruckPartner && (index == 3 || index == 4)) {
+                  ref.read(truckNotifierProvider.notifier).loadBids();
+                } else if (isTruckPartner && (index == 1 || index == 2)) {
                   ref.read(jobsNotifierProvider.notifier).loadJobs();
                 }
               },
             ),
           ),
 
-         
-         
-
           // Content List
           Expanded(
-            child: isTruckPartner && _selectedTabIndex == 0
+            child: isTruckPartner && activeTabIndex == 0
                 ? _buildTruckLoadsList(truckState)
-                : _buildJobsList(jobsState),
+                : (isTruckPartner && (activeTabIndex == 3 || activeTabIndex == 4)
+                    ? _buildTruckBidsList(
+                        truckState,
+                        pendingOnly: activeTabIndex == 4,
+                        isFleetOwner: isFleetOwner,
+                      )
+                    : _buildJobsList(
+                        jobsState,
+                        activeTabIndex: activeTabIndex,
+                        isFleetOwner: isFleetOwner,
+                      )),
           ),
         ],
       ),
@@ -259,6 +294,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           final load = loads[index];
           return CooliLoadCard(
             load: load,
+            showTruckType: false,
             onTap: () => context.push('/truck/details', extra: load),
             onBid: () => context.push('/truck/bid', extra: load),
             onAccept: () async {
@@ -298,7 +334,122 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     );
   }
 
-  Widget _buildJobsList(JobsState state) {
+  Widget _buildTruckBidsList(
+    TruckState state, {
+    required bool pendingOnly,
+    required bool isFleetOwner,
+  }) {
+    final bids = pendingOnly
+        ? state.bids.where((b) {
+            final raw = (b.rawStatus ?? '').trim().toLowerCase();
+            return b.status == BidStatus.active ||
+                b.status == BidStatus.pendingFleetApproval ||
+                raw == 'pending';
+          }).toList()
+        : state.bids;
+
+    if (state.isLoading && bids.isEmpty) {
+      return LoadingState(
+        message: pendingOnly
+            ? 'Loading pending bids...'
+            : 'Loading all bids...',
+      );
+    }
+
+    if (bids.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => ref.read(truckNotifierProvider.notifier).loadBids(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.of(context).size.height * 0.5,
+              ),
+              child: Center(
+                child: EmptyState(
+                  icon: Icons.gavel_outlined,
+                  title: pendingOnly ? 'No Pending Bids Found' : 'No Bids Found',
+                  message: pendingOnly
+                      ? 'There are no pending bids at this moment.'
+                      : 'There are no bidding records available.',
+                  actionLabel: 'Refresh Feed',
+                  onAction: () =>
+                      ref.read(truckNotifierProvider.notifier).loadBids(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(truckNotifierProvider.notifier).loadBids(),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        itemCount: bids.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final item = bids[index];
+          return CooliBidCard(
+            bid: item,
+            isFleetOwner: isFleetOwner,
+            isTruckDriver: !isFleetOwner,
+            onViewBidStatus: !pendingOnly
+                ? () => showBidStatusDetailsSheet(context, ref, item)
+                : null,
+          );
+        },
+      ),
+    );
+  }
+
+  void _openFleetAcceptedDetails(Job job) {
+    final bids = ref.read(truckNotifierProvider).bids;
+    final cleanCode = job.loadCode?.trim();
+    final matchedBid = bids.where((b) {
+      if (job.bidId != null && job.bidId!.isNotEmpty && b.id == job.bidId) {
+        return true;
+      }
+      if (cleanCode != null &&
+          cleanCode.isNotEmpty &&
+          b.loadTitle.trim() == cleanCode) {
+        return true;
+      }
+      return b.loadId == job.id;
+    }).firstOrNull;
+
+    final resolvedBidId = (job.bidId != null && job.bidId!.isNotEmpty)
+        ? job.bidId!
+        : (matchedBid?.id.isNotEmpty == true ? matchedBid!.id : job.id);
+
+    final bid = matchedBid?.copyWith(
+          id: resolvedBidId,
+          loadDetails: matchedBid.loadDetails ?? job.toTruckLoad(),
+        ) ??
+        Bid(
+          id: resolvedBidId,
+          loadId: job.id,
+          partnerId: '',
+          loadTitle: cleanCode ?? 'Load #${job.id}',
+          routeSummary: '${job.pickup.title} → ${job.destination.title}',
+          customerOfferedPrice: job.displayPrice,
+          yourBidAmount: job.displayPrice,
+          status: BidStatus.accepted,
+          submittedAt: job.createdAt,
+          rawStatus: 'accepted',
+          loadDetails: job.toTruckLoad(),
+        );
+    showBidStatusDetailsSheet(context, ref, bid);
+  }
+
+  Widget _buildJobsList(
+    JobsState state, {
+    required int activeTabIndex,
+    required bool isFleetOwner,
+  }) {
     if (state.isLoading) {
       return const LoadingState(
           message: 'Fetching live jobs from COOLI API...');
@@ -341,9 +492,9 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     }
 
     List<Job> targetList;
-    if (_selectedTabIndex == 0) {
+    if (activeTabIndex == 0) {
       targetList = state.availableJobs;
-    } else if (_selectedTabIndex == 1) {
+    } else if (activeTabIndex == 1) {
       targetList = state.acceptedJobs;
     } else {
       targetList = state.historyJobs;
@@ -351,7 +502,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
     if (targetList.isEmpty) {
       Widget emptyWidget;
-      if (_selectedTabIndex == 0) {
+      if (activeTabIndex == 0) {
         emptyWidget = EmptyState(
           icon: Icons.search_off_rounded,
           title: 'No Available Jobs Found',
@@ -360,7 +511,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           actionLabel: 'Refresh Feed',
           onAction: () => ref.read(jobsNotifierProvider.notifier).loadJobs(),
         );
-      } else if (_selectedTabIndex == 1) {
+      } else if (activeTabIndex == 1) {
         emptyWidget = const EmptyState(
           icon: Icons.assignment_outlined,
           title: 'No Accepted Jobs',
@@ -401,9 +552,9 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
             final job = targetList[index];
-            final isAvailableTab = _selectedTabIndex == 0;
-            final isAcceptedTab = _selectedTabIndex == 1;
-            final isCompletedTab = _selectedTabIndex == 2;
+            final isAvailableTab = activeTabIndex == 0;
+            final isAcceptedTab = activeTabIndex == 1;
+            final isCompletedTab = activeTabIndex == 2;
 
             return CooliJobCard(
               job: job,
@@ -421,6 +572,9 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                       ? Icons.navigation_rounded
                       : Icons.receipt_long_rounded),
               declineLabel: 'DECLINE',
+              onDetails: isFleetOwner && isAcceptedTab
+                  ? () => _openFleetAcceptedDetails(job)
+                  : null,
               onAccept: () async {
                 if (isAvailableTab) {
                   final acceptedJob = job.copyWith(

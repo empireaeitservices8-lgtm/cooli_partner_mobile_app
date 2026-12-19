@@ -187,17 +187,93 @@ class WorkModeSelector extends StatelessWidget {
 }
 
 /// Generic Styled Tab Selector
-class TabSelector extends StatelessWidget {
+class TabSelector extends StatefulWidget {
   final List<String> tabs;
   final int selectedIndex;
   final ValueChanged<int> onTabSelected;
+  final bool isScrollable;
 
   const TabSelector({
     super.key,
     required this.tabs,
     required this.selectedIndex,
     required this.onTabSelected,
+    this.isScrollable = false,
   });
+
+  @override
+  State<TabSelector> createState() => _TabSelectorState();
+}
+
+class _TabSelectorState extends State<TabSelector> {
+  late List<GlobalKey> _tabKeys;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabKeys = List.generate(widget.tabs.length, (_) => GlobalKey());
+  }
+
+  @override
+  void didUpdateWidget(covariant TabSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabs.length != widget.tabs.length) {
+      _tabKeys = List.generate(widget.tabs.length, (_) => GlobalKey());
+    }
+    if (widget.isScrollable && oldWidget.selectedIndex != widget.selectedIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollTabIntoView(widget.selectedIndex);
+      });
+    }
+  }
+
+  void _scrollTabIntoView(int index) {
+    if (!mounted || index < 0 || index >= _tabKeys.length) return;
+    final tabContext = _tabKeys[index].currentContext;
+    if (tabContext != null) {
+      Scrollable.ensureVisible(
+        tabContext,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        alignment: 0.5,
+      );
+    }
+  }
+
+  Widget _buildTabPill(int index, {required bool scrollable}) {
+    final isSelected = widget.selectedIndex == index;
+    return GestureDetector(
+      key: scrollable ? _tabKeys[index] : null,
+      onTap: () => widget.onTabSelected(index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: double.infinity,
+        margin: scrollable && index < widget.tabs.length - 1
+            ? const EdgeInsets.only(right: 4)
+            : null,
+        padding: EdgeInsets.symmetric(horizontal: scrollable ? 16 : 6),
+        decoration: BoxDecoration(
+          color: isSelected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: isSelected ? AppColors.softShadow : null,
+        ),
+        child: Center(
+          child: Text(
+            widget.tabs[index],
+            maxLines: 1,
+            softWrap: false,
+            overflow: scrollable ? TextOverflow.visible : TextOverflow.ellipsis,
+            style: AppTextStyles.captionBold.copyWith(
+              color: isSelected
+                  ? AppColors.primaryBlue
+                  : AppColors.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -208,33 +284,29 @@ class TabSelector extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       padding: const EdgeInsets.all(3),
-      child: Row(
-        children: List.generate(tabs.length, (index) {
-          final isSelected = selectedIndex == index;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onTabSelected(index),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: isSelected ? AppColors.softShadow : null,
-                ),
-                child: Center(
-                  child: Text(
-                    tabs[index],
-                    style: AppTextStyles.captionBold.copyWith(
-                      color: isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
-                      fontSize: 12,
-                    ),
+      child: widget.isScrollable
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(
+                    widget.tabs.length,
+                    (index) => _buildTabPill(index, scrollable: true),
                   ),
                 ),
               ),
+            )
+          : Row(
+              children: List.generate(
+                widget.tabs.length,
+                (index) => Expanded(
+                  child: _buildTabPill(index, scrollable: false),
+                ),
+              ),
             ),
-          );
-        }),
-      ),
     );
   }
 }

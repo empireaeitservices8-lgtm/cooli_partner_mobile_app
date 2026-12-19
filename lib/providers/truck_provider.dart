@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exceptions.dart';
+import '../core/network/api_logger.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
@@ -51,6 +52,7 @@ class TruckState {
 
 class TruckNotifier extends StateNotifier<TruckState> {
   final Ref ref;
+  int _loadRequestId = 0;
 
   TruckNotifier(this.ref) : super(const TruckState()) {
     ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
@@ -66,15 +68,53 @@ class TruckNotifier extends StateNotifier<TruckState> {
   }
 
   Future<void> loadTruckData() async {
+    final requestId = ++_loadRequestId;
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (partner.role == PartnerRole.fleetOwner) {
+      ApiConsoleLogger.isFleetMode = true;
+    }
     state = state.copyWith(isLoading: true, error: null);
     try {
       final truckRepo = ref.read(truckRepositoryProvider);
       final bidRepo = ref.read(bidRepositoryProvider);
+      final isFleetOwner = partner.role == PartnerRole.fleetOwner;
       final loads = await truckRepo.getAvailableLoads();
-      final bids = await bidRepo.getBids(statusFilter: state.bidFilter);
+      List<Bid> bids = state.bids;
+      try {
+        bids = await bidRepo.getBids(
+          statusFilter: state.bidFilter,
+          isFleetOwner: isFleetOwner,
+        );
+      } catch (_) {}
+      if (!mounted || requestId != _loadRequestId) return;
       state = state.copyWith(loads: loads, bids: bids, isLoading: false);
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Failed to load truck marketplace.');
+    } catch (_) {
+      if (!mounted || requestId != _loadRequestId) return;
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Failed to load truck marketplace.',
+      );
+    }
+  }
+
+  Future<void> loadBids() async {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    final isFleetOwner = partner.role == PartnerRole.fleetOwner;
+    if (isFleetOwner) {
+      ApiConsoleLogger.isFleetMode = true;
+    }
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final bidRepo = ref.read(bidRepositoryProvider);
+      final bids = await bidRepo.getBids(
+        statusFilter: state.bidFilter,
+        isFleetOwner: isFleetOwner,
+      );
+      if (!mounted) return;
+      state = state.copyWith(bids: bids, isLoading: false);
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false);
     }
   }
 
@@ -250,8 +290,28 @@ class TruckNotifier extends StateNotifier<TruckState> {
                 ? load.customerOfferedPrice.toInt()
                 : load.customerOfferedPrice;
 
-        final res = await ref.read(driverApiRepositoryProvider).acceptFleetLoad(
-              loadId: load.id,
+        final matchingBid = state.bids.where((b) {
+          if (load.bidId != null &&
+              load.bidId!.isNotEmpty &&
+              b.id == load.bidId) {
+            return true;
+          }
+          if (load.loadCode != null &&
+              load.loadCode!.trim().isNotEmpty &&
+              b.loadTitle.trim() == load.loadCode!.trim()) {
+            return true;
+          }
+          return b.loadId == load.id;
+        }).firstOrNull;
+        final targetBidId =
+            (load.bidId != null && load.bidId!.trim().isNotEmpty)
+                ? load.bidId!.trim()
+                : (matchingBid?.id.trim().isNotEmpty == true
+                    ? matchingBid!.id.trim()
+                    : load.id.trim());
+
+        final res = await ref.read(driverApiRepositoryProvider).acceptFleetBid(
+              bidId: targetBidId,
               vehicleId: resolvedVehicleId,
               finalFare: finalFare,
               truckNumber: truckNumber,

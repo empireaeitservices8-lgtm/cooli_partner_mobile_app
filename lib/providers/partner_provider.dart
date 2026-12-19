@@ -59,6 +59,31 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     loadProfile();
   }
 
+  Partner _resolveEffectivePartner(Partner source) {
+    if (source.role == PartnerRole.fleetOwner) {
+      return source.copyWith(isOnline: true);
+    }
+    return _hasUserToggledOnline
+        ? source.copyWith(isOnline: state.partner.isOnline)
+        : source.copyWith(isOnline: false);
+  }
+
+  Future<void> _syncBackendOnlineState(Partner source) async {
+    if (source.role == PartnerRole.fleetOwner) {
+      if (!source.isOnline) {
+        try {
+          await ref.read(profileRepositoryProvider).setOnlineStatus(true);
+        } catch (_) {}
+      }
+      return;
+    }
+    if (!_hasUserToggledOnline && source.isOnline) {
+      try {
+        await ref.read(profileRepositoryProvider).setOnlineStatus(false);
+      } catch (_) {}
+    }
+  }
+
   Future<void> loadProfile() async {
     try {
       var profile = await ref.read(profileRepositoryProvider).getProfile();
@@ -75,18 +100,12 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
           }
         }
       }
-      final effectiveProfile = _hasUserToggledOnline
-          ? profile.copyWith(isOnline: state.partner.isOnline)
-          : profile.copyWith(isOnline: false);
+      final effectiveProfile = _resolveEffectivePartner(profile);
       ApiConsoleLogger.isFleetMode =
           effectiveProfile.role == PartnerRole.fleetOwner;
       state = state.copyWith(
           partner: effectiveProfile, isLoading: false, error: null);
-      if (!_hasUserToggledOnline && profile.isOnline) {
-        try {
-          await ref.read(profileRepositoryProvider).setOnlineStatus(false);
-        } catch (_) {}
-      }
+      await _syncBackendOnlineState(profile);
     } catch (error) {
       state = state.copyWith(
         isLoading: false,
@@ -96,6 +115,18 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
   }
 
   Future<bool> toggleOnlineStatus({bool? isOnline}) async {
+    if (state.partner.role == PartnerRole.fleetOwner) {
+      if (!state.partner.isOnline) {
+        state = state.copyWith(
+          partner: state.partner.copyWith(isOnline: true),
+          error: null,
+        );
+      }
+      try {
+        await ref.read(profileRepositoryProvider).setOnlineStatus(true);
+      } catch (_) {}
+      return true;
+    }
     if (_isTogglingOnline) return false;
     _isTogglingOnline = true;
     _hasUserToggledOnline = true;
@@ -139,21 +170,18 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
 
   void resetToOfflineDefault() {
     _hasUserToggledOnline = false;
-    state = state.copyWith(partner: state.partner.copyWith(isOnline: false));
+    final keepOnline = state.partner.role == PartnerRole.fleetOwner;
+    state = state.copyWith(
+      partner: state.partner.copyWith(isOnline: keepOnline),
+    );
   }
 
   Future<void> switchPartner(Partner partner) async {
-    final effectivePartner = _hasUserToggledOnline
-        ? partner.copyWith(isOnline: state.partner.isOnline)
-        : partner.copyWith(isOnline: false);
+    final effectivePartner = _resolveEffectivePartner(partner);
     ApiConsoleLogger.isFleetMode =
         effectivePartner.role == PartnerRole.fleetOwner;
     state = state.copyWith(partner: effectivePartner);
-    if (!_hasUserToggledOnline && partner.isOnline) {
-      try {
-        await ref.read(profileRepositoryProvider).setOnlineStatus(false);
-      } catch (_) {}
-    }
+    await _syncBackendOnlineState(partner);
     await ref
         .read(vehicleNotifierProvider.notifier)
         .loadVehicles(effectivePartner);

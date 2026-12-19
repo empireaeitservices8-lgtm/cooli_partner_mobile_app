@@ -122,7 +122,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
 
   void triggerIncomingJob(Job job) {
     final partner = ref.read(partnerNotifierProvider).partner;
-    if (!partner.isOnline && partner.role != PartnerRole.fleetOwner) return;
+    if (partner.role == PartnerRole.fleetOwner || !partner.isOnline) return;
     state = state.copyWith(incomingRequest: job);
   }
 

@@ -1,5 +1,4 @@
 import '../models/models.dart';
-import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class TruckRepository {
@@ -21,10 +20,14 @@ class ApiTruckRepository implements TruckRepository {
     final Set<String> seenIds = {};
 
     for (final load in loads) {
-      final truckLoad = load.toTruckLoad();
-      if (!seenIds.contains(truckLoad.id)) {
-        seenIds.add(truckLoad.id);
-        results.add(truckLoad);
+      try {
+        final truckLoad = load.toTruckLoad();
+        if (!seenIds.contains(truckLoad.id)) {
+          seenIds.add(truckLoad.id);
+          results.add(truckLoad);
+        }
+      } catch (_) {
+        // Skip malformed load mapping without failing the entire feed.
       }
     }
 

@@ -39,7 +39,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _syncPolling(ref.read(partnerNotifierProvider).partner.isOnline);
+      final partner = ref.read(partnerNotifierProvider).partner;
+      _syncPolling(
+        partner.isOnline && partner.role != PartnerRole.fleetOwner,
+      );
       _maybeShowPendingRequestSheet();
     });
   }
@@ -61,11 +64,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   }
 
   void _syncPolling(bool isOnline) {
-    if (isOnline) {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (isOnline && partner.role != PartnerRole.fleetOwner) {
       _pollingTimer ??= Timer.periodic(const Duration(seconds: 10), (_) {
         if (!mounted || !widget.isActive) return;
         final partner = ref.read(partnerNotifierProvider).partner;
-        if (partner.isOnline && partner.status == PartnerStatus.active) {
+        if (partner.role != PartnerRole.fleetOwner &&
+            partner.isOnline &&
+            partner.status == PartnerStatus.active) {
           ref.read(jobsNotifierProvider.notifier).loadJobs();
         }
       });
@@ -120,7 +126,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     if (ModalRoute.of(context)?.isCurrent != true) return;
 
     final partner = ref.read(partnerNotifierProvider).partner;
-    if (!partner.isOnline || partner.status != PartnerStatus.active) return;
+    if (partner.role == PartnerRole.fleetOwner ||
+        !partner.isOnline ||
+        partner.status != PartnerStatus.active) {
+      return;
+    }
 
     final jobsState = ref.read(jobsNotifierProvider);
     final roleJobType = partner.role.associatedJobType;
@@ -451,8 +461,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
-      final wasOnline = prev?.partner.isOnline ?? false;
-      final nowOnline = next.partner.isOnline;
+      final wasOnline = (prev?.partner.isOnline ?? false) &&
+          prev?.partner.role != PartnerRole.fleetOwner;
+      final nowOnline =
+          next.partner.isOnline && next.partner.role != PartnerRole.fleetOwner;
       if (wasOnline != nowOnline) {
         _syncPolling(nowOnline);
         if (!nowOnline) {

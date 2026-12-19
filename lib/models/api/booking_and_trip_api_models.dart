@@ -399,6 +399,23 @@ class BookingApiModel {
         ? (rawWeight != null && jobType == JobType.truck ? '$rawCategory (${rawWeight.toStringAsFixed(1)} Ton)' : rawCategory)
         : null;
 
+    final rawBidRef = rawData['bid_id'] ??
+        rawData['accepted_bid_id'] ??
+        (rawData['bid'] is Map
+            ? (rawData['bid'] as Map)['bid_id'] ?? (rawData['bid'] as Map)['id']
+            : rawData['bid']);
+    final parsedBidId = rawBidRef?.toString().trim();
+    final rawLoadCode =
+        (rawData['load_code'] ?? rawData['load_id'])?.toString().trim();
+    final fallbackLoadCode = rawData['special_instructions']?.toString().trim();
+    final resolvedLoadCode = (rawLoadCode != null &&
+            rawLoadCode.isNotEmpty &&
+            rawLoadCode.toLowerCase() != 'null')
+        ? rawLoadCode
+        : (fallbackLoadCode != null && fallbackLoadCode.startsWith('LOAD-')
+            ? fallbackLoadCode
+            : null);
+
     return Job(
       id: '$id',
       type: jobType,
@@ -429,6 +446,12 @@ class BookingApiModel {
       packageDetails: packageText,
       weightKg: weightKgVal,
       instructions: combinedInstructions,
+      bidId: (parsedBidId != null &&
+              parsedBidId.isNotEmpty &&
+              parsedBidId.toLowerCase() != 'null')
+          ? parsedBidId
+          : null,
+      loadCode: resolvedLoadCode,
       createdAt: DateTime.tryParse(createdAt ?? '') ?? DateTime.now(),
     );
   }

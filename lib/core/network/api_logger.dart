@@ -89,9 +89,6 @@ class ApiConsoleLogger extends Interceptor {
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
-    if (path.startsWith('/api/register/')) {
-      return 'REGISTER';
-    }
     for (final prefix in _fleetExclusivePrefixes) {
       if (path.startsWith(prefix)) {
         return 'FLEET';

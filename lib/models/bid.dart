@@ -1,3 +1,5 @@
+import 'truck_load.dart';
+
 enum BidStatus {
   pendingFleetApproval,
   active,
@@ -26,6 +28,12 @@ class Bid {
   final DateTime? respondedAt;
   final String? counterNote;
   final String? fleetApprovalNote;
+  final String? loadStatus;
+  final String? truckType;
+  final int? etaHours;
+  final String? bidderType;
+  final String? rawStatus;
+  final TruckLoad? loadDetails;
 
   const Bid({
     required this.id,
@@ -46,6 +54,12 @@ class Bid {
     this.respondedAt,
     this.counterNote,
     this.fleetApprovalNote,
+    this.loadStatus,
+    this.truckType,
+    this.etaHours,
+    this.bidderType,
+    this.rawStatus,
+    this.loadDetails,
   });
 
   Bid copyWith({
@@ -67,6 +81,12 @@ class Bid {
     DateTime? respondedAt,
     String? counterNote,
     String? fleetApprovalNote,
+    String? loadStatus,
+    String? truckType,
+    int? etaHours,
+    String? bidderType,
+    String? rawStatus,
+    TruckLoad? loadDetails,
   }) {
     return Bid(
       id: id ?? this.id,
@@ -87,6 +107,12 @@ class Bid {
       respondedAt: respondedAt ?? this.respondedAt,
       counterNote: counterNote ?? this.counterNote,
       fleetApprovalNote: fleetApprovalNote ?? this.fleetApprovalNote,
+      loadStatus: loadStatus ?? this.loadStatus,
+      truckType: truckType ?? this.truckType,
+      etaHours: etaHours ?? this.etaHours,
+      bidderType: bidderType ?? this.bidderType,
+      rawStatus: rawStatus ?? this.rawStatus,
+      loadDetails: loadDetails ?? this.loadDetails,
     );
   }
 }

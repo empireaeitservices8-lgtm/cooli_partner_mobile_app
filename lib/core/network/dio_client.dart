@@ -38,7 +38,7 @@ class DioClient {
     // 1. Auth Interceptor: attaches Bearer token & handles 401 Refresh
     dio.interceptors.add(
       QueuedInterceptorsWrapper(
-        onRequest: (options, handler) {
+        onRequest: (options, handler) async {
           // Check if this endpoint should NOT pass Bearer token
           final isPublic = options.path == ApiEndpoints.rideVehicleTypes ||
               options.path == ApiEndpoints.porterVehicleTypes ||
@@ -52,10 +52,15 @@ class DioClient {
           if (isPublic) {
             options.headers.remove('Authorization');
             options.headers.remove('no-auth');
-          } else if (_accessToken != null &&
-              _accessToken!.isNotEmpty &&
-              !options.headers.containsKey('Authorization')) {
-            options.headers['Authorization'] = 'Bearer $_accessToken';
+          } else {
+            if (_accessToken == null || _accessToken!.isEmpty) {
+              await _loadTokensFromStorage();
+            }
+            if (_accessToken != null &&
+                _accessToken!.isNotEmpty &&
+                !options.headers.containsKey('Authorization')) {
+              options.headers['Authorization'] = 'Bearer $_accessToken';
+            }
           }
           return handler.next(options);
         },

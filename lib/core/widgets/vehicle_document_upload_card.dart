@@ -391,19 +391,21 @@ class VehicleDocumentUploadCard extends StatelessWidget {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isUploaded
-                            ? (fileName ?? 'Document attached (Ready)')
-                            : subtitle,
-                        style: AppTextStyles.caption.copyWith(
-                          color: isUploaded ? AppColors.success : AppColors.textSecondary,
-                          fontSize: 11.5,
-                          fontWeight: isUploaded ? FontWeight.w600 : FontWeight.normal,
+                      if (isUploaded || subtitle.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          isUploaded
+                              ? (fileName ?? 'Document attached (Ready)')
+                              : subtitle,
+                          style: AppTextStyles.caption.copyWith(
+                            color: isUploaded ? AppColors.success : AppColors.textSecondary,
+                            fontSize: 11.5,
+                            fontWeight: isUploaded ? FontWeight.w600 : FontWeight.normal,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      ],
                     ],
                   ),
                 ),

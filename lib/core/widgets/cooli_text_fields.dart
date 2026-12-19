@@ -14,6 +14,9 @@ class CooliTextField extends StatelessWidget {
   final TextInputType keyboardType;
   final bool obscureText;
   final String? errorText;
+  final String? Function(String?)? validator;
+  final AutovalidateMode? autovalidateMode;
+  final bool isRequired;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool readOnly;
@@ -31,6 +34,9 @@ class CooliTextField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.obscureText = false,
     this.errorText,
+    this.validator,
+    this.autovalidateMode,
+    this.isRequired = false,
     this.onChanged,
     this.onSubmitted,
     this.readOnly = false,
@@ -46,12 +52,29 @@ class CooliTextField extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label != null) ...[
-          Text(
-            label!,
-            style: AppTextStyles.bodyMedium.copyWith(
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label!,
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (isRequired) ...[
+                const SizedBox(width: 4),
+                Text(
+                  '*',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 6),
         ],
@@ -63,6 +86,8 @@ class CooliTextField extends StatelessWidget {
           onTap: onTap,
           onChanged: onChanged,
           onFieldSubmitted: onSubmitted,
+          validator: validator,
+          autovalidateMode: autovalidateMode,
           maxLines: maxLines,
           inputFormatters: inputFormatters,
           style: AppTextStyles.body.copyWith(
@@ -74,6 +99,7 @@ class CooliTextField extends StatelessWidget {
             prefixIcon: prefixIcon,
             suffixIcon: suffixIcon,
             errorText: errorText,
+            errorMaxLines: 2,
             filled: true,
             fillColor: Colors.white,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -92,6 +118,10 @@ class CooliTextField extends StatelessWidget {
             errorBorder: OutlineInputBorder(
               borderRadius: AppSpacing.inputRadius,
               borderSide: const BorderSide(color: AppColors.error, width: 1.2),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: AppSpacing.inputRadius,
+              borderSide: const BorderSide(color: AppColors.error, width: 2),
             ),
           ),
         ),
@@ -183,7 +213,26 @@ class _OtpFieldState extends State<OtpField> {
   void initState() {
     super.initState();
     _controllers = List.generate(widget.length, (_) => TextEditingController());
-    _focusNodes = List.generate(widget.length, (_) => FocusNode());
+    _focusNodes = List.generate(
+      widget.length,
+      (index) {
+        final node = FocusNode(
+          onKeyEvent: (_, event) => _handleKeyEvent(index, event),
+        );
+        node.addListener(() {
+          if (node.hasFocus) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || !node.hasFocus) return;
+              final text = _controllers[index].text;
+              _controllers[index].selection = TextSelection.collapsed(
+                offset: text.length,
+              );
+            });
+          }
+        });
+        return node;
+      },
+    );
   }
 
   @override
@@ -199,6 +248,35 @@ class _OtpFieldState extends State<OtpField> {
 
   String get _currentOtp => _controllers.map((c) => c.text).join();
 
+  void _moveFocusTo(int targetIndex) {
+    if (targetIndex < 0 || targetIndex >= widget.length) return;
+    _focusNodes[targetIndex].requestFocus();
+    final text = _controllers[targetIndex].text;
+    _controllers[targetIndex].selection = TextSelection.collapsed(
+      offset: text.length,
+    );
+  }
+
+  KeyEventResult _handleKeyEvent(int index, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.backspace) {
+      return KeyEventResult.ignored;
+    }
+
+    if (_controllers[index].text.isNotEmpty) {
+      _controllers[index].clear();
+      if (index > 0) {
+        _moveFocusTo(index - 1);
+      }
+      widget.onChanged?.call(_currentOtp);
+    } else if (index > 0) {
+      _moveFocusTo(index - 1);
+    }
+    return KeyEventResult.handled;
+  }
+
   void _onDigitChanged(int index, String value) {
     if (value.isNotEmpty) {
       // If user pasted multiple characters
@@ -207,7 +285,7 @@ class _OtpFieldState extends State<OtpField> {
         for (int i = 0; i < digits.length; i++) {
           _controllers[i].text = digits[i];
         }
-        _focusNodes.last.requestFocus();
+        _moveFocusTo(widget.length - 1);
         widget.onChanged?.call(_currentOtp);
         if (_currentOtp.length == widget.length) {
           widget.onCompleted(_currentOtp);
@@ -216,14 +294,12 @@ class _OtpFieldState extends State<OtpField> {
       }
 
       if (index < widget.length - 1) {
-        _focusNodes[index + 1].requestFocus();
+        _moveFocusTo(index + 1);
       } else {
         _focusNodes[index].unfocus();
       }
-    } else {
-      if (index > 0) {
-        _focusNodes[index - 1].requestFocus();
-      }
+    } else if (index > 0) {
+      _moveFocusTo(index - 1);
     }
 
     final otp = _currentOtp;
@@ -270,6 +346,12 @@ class _OtpFieldState extends State<OtpField> {
                 borderSide: const BorderSide(color: AppColors.primaryBlue, width: 2.2),
               ),
             ),
+            onTap: () {
+              final text = _controllers[index].text;
+              _controllers[index].selection = TextSelection.collapsed(
+                offset: text.length,
+              );
+            },
             onChanged: (val) => _onDigitChanged(index, val),
           ),
         );

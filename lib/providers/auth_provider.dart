@@ -108,7 +108,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       rating: 0.0,
       totalRatings: 0,
       completedJobs: 0,
-      isOnline: false,
+      isOnline: role == PartnerRole.fleetOwner,
       status: status,
       role: role,
       workPreference: workPref,
@@ -356,7 +356,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           rating: 0.0,
           totalRatings: 0,
           completedJobs: 0,
-          isOnline: false,
+          isOnline: role == PartnerRole.fleetOwner,
           status: status,
           role: role,
           workPreference: switch (role) {
@@ -535,9 +535,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
         avatarUrl: resolvedAvatar,
         vehicleType: resolvedVehicleType,
       );
-      final activePartner = role == PartnerRole.porter
-          ? mappedPartner.copyWith(isOnline: false)
-          : mappedPartner;
+      final activePartner = role == PartnerRole.fleetOwner
+          ? mappedPartner.copyWith(isOnline: true)
+          : (role == PartnerRole.porter
+              ? mappedPartner.copyWith(isOnline: false)
+              : mappedPartner);
       final approvalStatus = registeredProfile.verificationStatus ??
           (activePartner.status == PartnerStatus.active
               ? 'approved'

@@ -16,10 +16,12 @@ class CooliJobCard extends StatefulWidget {
   final Job job;
   final dynamic Function() onAccept;
   final dynamic Function()? onDecline;
+  final VoidCallback? onDetails;
   final VoidCallback? onTap;
   final String? acceptLabel;
   final IconData? acceptIcon;
   final String? declineLabel;
+  final String? detailsLabel;
   final bool? isAccepting;
   final bool? isDeclining;
 
@@ -28,10 +30,12 @@ class CooliJobCard extends StatefulWidget {
     required this.job,
     required this.onAccept,
     this.onDecline,
+    this.onDetails,
     this.onTap,
     this.acceptLabel,
     this.acceptIcon,
     this.declineLabel,
+    this.detailsLabel,
     this.isAccepting,
     this.isDeclining,
   });
@@ -202,21 +206,31 @@ class _CooliJobCardState extends State<CooliJobCard> {
                 onPressed: (_isAccepting || _isDeclining) ? null : _handleAccept,
               );
 
-              if (widget.onDecline == null) {
+              if (widget.onDecline == null && widget.onDetails == null) {
                 return SizedBox(
                   width: double.infinity,
                   child: acceptBtn,
                 );
               }
 
-              final declineBtn = CooliSecondaryButton(
-                label: widget.declineLabel ?? 'DECLINE',
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                textColor: AppColors.textSecondary,
-                isLoading: _isDeclining,
-                onPressed: (_isAccepting || _isDeclining) ? null : _handleDecline,
-              );
+              final secondaryBtn = widget.onDetails != null
+                  ? CooliSecondaryButton(
+                      label: widget.detailsLabel ?? 'DETAILS',
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      icon: Icons.info_outline_rounded,
+                      textColor: AppColors.primaryBlue,
+                      onPressed: widget.onDetails,
+                    )
+                  : CooliSecondaryButton(
+                      label: widget.declineLabel ?? 'DECLINE',
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textColor: AppColors.textSecondary,
+                      isLoading: _isDeclining,
+                      onPressed:
+                          (_isAccepting || _isDeclining) ? null : _handleDecline,
+                    );
 
               if (isCompact) {
                 // Stack vertically on narrow cards so buttons remain comfortable and responsive
@@ -224,7 +238,7 @@ class _CooliJobCardState extends State<CooliJobCard> {
                   children: [
                     SizedBox(width: double.infinity, child: acceptBtn),
                     const SizedBox(height: 8),
-                    SizedBox(width: double.infinity, child: declineBtn),
+                    SizedBox(width: double.infinity, child: secondaryBtn),
                   ],
                 );
               }
@@ -233,7 +247,7 @@ class _CooliJobCardState extends State<CooliJobCard> {
                 children: [
                   Expanded(
                     flex: 1,
-                    child: declineBtn,
+                    child: secondaryBtn,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -364,6 +378,7 @@ class CooliBidCard extends StatelessWidget {
   final VoidCallback? onAcceptCounter;
   final VoidCallback? onRejectCounter;
   final VoidCallback? onCounterAgain;
+  final VoidCallback? onViewBidStatus;
 
   const CooliBidCard({
     super.key,
@@ -376,6 +391,7 @@ class CooliBidCard extends StatelessWidget {
     this.onAcceptCounter,
     this.onRejectCounter,
     this.onCounterAgain,
+    this.onViewBidStatus,
   });
 
   @override
@@ -677,11 +693,23 @@ class CooliBidCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Confirmed & Accepted! Load booked for your vehicle.',
+                    ' Accepted! Load booked for your vehicle.',
                     style: AppTextStyles.captionBold.copyWith(color: AppColors.success, fontSize: 11.5),
                   ),
                 ),
               ],
+            ),
+          ],
+          if (onViewBidStatus != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: CooliSecondaryButton(
+                label: 'VIEW BID STATUS',
+                height: 40,
+                icon: Icons.visibility_outlined,
+                onPressed: onViewBidStatus,
+              ),
             ),
           ],
         ],
@@ -1161,6 +1189,7 @@ class CooliLoadCard extends StatelessWidget {
   final VoidCallback onAccept;
   final VoidCallback onBid;
   final VoidCallback? onTap;
+  final bool showTruckType;
 
   const CooliLoadCard({
     super.key,
@@ -1168,90 +1197,221 @@ class CooliLoadCard extends StatelessWidget {
     required this.onAccept,
     required this.onBid,
     this.onTap,
+    this.showTruckType = true,
   });
+
+  String _resolveLocationLabel(LocationPoint point) {
+    final addr = point.address.trim();
+    if (addr.isNotEmpty) return addr;
+    return point.title.trim();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final hasFareRange = load.expectedFareMax != null &&
+        load.expectedFareMax! > load.customerOfferedPrice;
+    final hasLoadCode = load.loadCode != null && load.loadCode!.trim().isNotEmpty;
+    final hasStatus =
+        load.statusDisplay != null && load.statusDisplay!.trim().isNotEmpty;
+    final hasPickupDate =
+        load.pickupDate != null && load.pickupDate!.trim().isNotEmpty;
+
     return CooliCard(
       onTap: onTap,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Top Route Timeline + Right Chevron Circle
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              RealCargoImage(
-                materialName: load.material,
-                width: 56,
-                height: 56,
-                borderRadius: 12,
+              Column(
+                children: [
+                  const SizedBox(height: 3),
+                  _buildHollowCircle(AppColors.success),
+                  _buildDashedConnector(),
+                  _buildHollowCircle(AppColors.error),
+                ],
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            load.material,
-                            style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
-                          style: AppTextStyles.priceLarge.copyWith(fontSize: 20, fontWeight: FontWeight.w900),
-                        ),
-                      ],
+                    Text(
+                      _resolveLocationLabel(load.pickup),
+                      style: AppTextStyles.titleMedium.copyWith(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        AppChip(label: load.weightDescription, icon: Icons.scale_rounded),
-                        AppChip(label: load.vehicleRequired, icon: Icons.local_shipping_rounded),
-                        if (load.loadCode != null && load.loadCode!.isNotEmpty)
-                          AppChip(label: load.loadCode!, icon: Icons.tag_rounded),
-                        if (load.statusDisplay != null && load.statusDisplay!.isNotEmpty)
-                          AppChip(
-                            label: load.statusDisplay!,
-                            icon: Icons.gavel_rounded,
-                            backgroundColor: AppColors.infoLight,
-                            textColor: AppColors.primaryBlue,
-                          ),
-                      ],
+                    const SizedBox(height: 16),
+                    Text(
+                      _resolveLocationLabel(load.destination),
+                      style: AppTextStyles.titleMedium.copyWith(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
+              InkWell(
+                onTap: onTap,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.cardBorder, width: 1),
+                  ),
+                  child: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppColors.primaryBlue,
+                  ),
+                ),
+              ),
             ],
           ),
+
           const SizedBox(height: 14),
-          RouteRow(
-            pickup: load.pickup.title.split(',').first,
-            destination: load.destination.title.split(',').first,
-            distanceText: '${load.distanceKm} km',
-          ),
-          if (load.expectedFareMax != null &&
-              load.expectedFareMax! > load.customerOfferedPrice) ...[
-            const SizedBox(height: 8),
+
+          // Truck Type Section (hidden when showTruckType is false)
+          if (showTruckType) ...[
             Text(
-              'Expected Fare: ₹${load.customerOfferedPrice.toStringAsFixed(0)} - ₹${load.expectedFareMax!.toStringAsFixed(0)}'
-              '${load.pickupDate != null && load.pickupDate!.isNotEmpty ? ' • Pickup: ${load.pickupDate}' : ''}',
+              'Truck Type',
               style: AppTextStyles.caption.copyWith(
                 color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
               ),
             ),
+            const SizedBox(height: 6),
           ],
+          Wrap(
+            spacing: 16,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (showTruckType)
+                _buildSpecItem(
+                  icon: Icons.local_shipping_outlined,
+                  label: load.vehicleRequired,
+                ),
+              _buildSpecItem(
+                icon: Icons.scale_outlined,
+                label: load.weightDescription,
+              ),
+              _buildSpecItem(
+                icon: Icons.route_outlined,
+                label: '${load.distanceKm} km',
+              ),
+            ],
+          ),
+
           const SizedBox(height: 14),
+
+          // 2-Column Details Grid (Contents from current card)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildMetaField(
+                  label: 'Material',
+                  value: load.material,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildMetaField(
+                  label: hasLoadCode ? 'Load ID' : 'Status',
+                  value: hasLoadCode
+                      ? load.loadCode!.trim()
+                      : (hasStatus ? load.statusDisplay!.trim() : 'Bidding'),
+                ),
+              ),
+            ],
+          ),
+
+          if (hasStatus && hasLoadCode || hasPickupDate) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hasStatus && hasLoadCode)
+                  Expanded(
+                    child: _buildMetaField(
+                      label: 'Status',
+                      value: load.statusDisplay!.trim(),
+                      valueColor: AppColors.primaryBlue,
+                    ),
+                  ),
+                if (hasStatus && hasLoadCode && hasPickupDate)
+                  const SizedBox(width: 16),
+                if (hasPickupDate)
+                  Expanded(
+                    child: _buildMetaField(
+                      label: 'Pickup Date',
+                      value: load.pickupDate!.trim(),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 14),
+
+          // Rate / Expected Fare Section
+          Text(
+            hasFareRange ? 'Expected Fare' : 'Rate',
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
+                style: AppTextStyles.priceLarge.copyWith(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              if (hasFareRange)
+                Flexible(
+                  child: Text(
+                    ' - ₹${load.expectedFareMax!.toStringAsFixed(0)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.body.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          // Existing Action Buttons
           Row(
             children: [
               Expanded(
@@ -1275,6 +1435,91 @@ class CooliLoadCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildHollowCircle(Color color) {
+    return Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: color, width: 2.5),
+      ),
+    );
+  }
+
+  Widget _buildDashedConnector() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        children: List.generate(
+          4,
+          (_) => Container(
+            width: 1.5,
+            height: 3,
+            margin: const EdgeInsets.symmetric(vertical: 1.2),
+            color: AppColors.textTertiary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpecItem({
+    required IconData icon,
+    required String label,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 17, color: AppColors.textSecondary),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.body.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMetaField({
+    required String label,
+    required String value,
+    Color? valueColor,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTextStyles.caption.copyWith(
+            color: AppColors.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.body.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: valueColor ?? AppColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }

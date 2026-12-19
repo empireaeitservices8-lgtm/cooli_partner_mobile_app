@@ -29,6 +29,8 @@ class _PartnerRegistrationScreenState
     extends ConsumerState<PartnerRegistrationScreen> {
   int _currentStep = 0; // 0 to 6 (7 steps total)
   bool _isSubmitting = false;
+  bool _showStepValidationErrors = false;
+  final _formKey = GlobalKey<FormState>();
 
   // Step 1: Partner Role & Personal (Rider, Porter, Truck Driver, Fleet Owner)
   PartnerRole _selectedRole = PartnerRole.rider;
@@ -63,9 +65,10 @@ class _PartnerRegistrationScreenState
   String? _rcDocFileName;
   List<int>? _rcDocBytes;
 
-  // Step 5: Documents
+  // Step 5: Driving License Details
   final _dlNumberController = TextEditingController();
-  final _rcNumberController = TextEditingController();
+  String? _dlDocFileName;
+  List<int>? _dlDocBytes;
 
   // Step 6: Bank
   final _bankNameController = TextEditingController();
@@ -92,7 +95,6 @@ class _PartnerRegistrationScreenState
     _vehicleRegController.text = '';
     _vehicleModelController.text = '';
     _dlNumberController.text = '';
-    _rcNumberController.text = '';
     _bankNameController.text = '';
     _accountNumberController.text = '';
     _ifscController.text = '';
@@ -213,7 +215,13 @@ class _PartnerRegistrationScreenState
             child: SingleChildScrollView(
               padding:
                   const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
-              child: _buildStepContent(),
+              child: Form(
+                key: _formKey,
+                autovalidateMode: _showStepValidationErrors
+                    ? AutovalidateMode.onUserInteraction
+                    : AutovalidateMode.disabled,
+                child: _buildStepContent(),
+              ),
             ),
           ),
 
@@ -287,7 +295,6 @@ class _PartnerRegistrationScreenState
     _vehicleRegController.dispose();
     _vehicleModelController.dispose();
     _dlNumberController.dispose();
-    _rcNumberController.dispose();
     _bankNameController.dispose();
     _accountNumberController.dispose();
     _ifscController.dispose();
@@ -987,9 +994,13 @@ class _PartnerRegistrationScreenState
                 : const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: _selfieFileName != null
-                  ? const Color(0xFF86EFAC)
-                  : const Color(0xFFE2E8F0),
+              color: _showStepValidationErrors &&
+                      (_selfieFileName == null ||
+                          _selfieFileName!.trim().isEmpty)
+                  ? AppColors.error
+                  : (_selfieFileName != null
+                      ? const Color(0xFF86EFAC)
+                      : const Color(0xFFE2E8F0)),
               width: 1.5,
             ),
           ),
@@ -1155,6 +1166,10 @@ class _PartnerRegistrationScreenState
             ],
           ),
         ),
+        if (_showStepValidationErrors &&
+            (_selfieFileName == null || _selfieFileName!.trim().isEmpty))
+          _buildInlineFieldError(
+              'Please take or upload your profile selfie to continue.'),
         const SizedBox(height: 16),
         const Divider(height: 20),
         Text('Personal Information',
@@ -1167,8 +1182,10 @@ class _PartnerRegistrationScreenState
         CooliTextField(
           controller: _nameController,
           label: 'Full Legal Name',
+          isRequired: true,
           hintText: 'e.g. Rahul Kumar',
           prefixIcon: const Icon(Icons.person_outline_rounded),
+          validator: _validateNameField,
         ),
         const SizedBox(height: 16),
         Text('Gender',
@@ -1227,9 +1244,11 @@ class _PartnerRegistrationScreenState
         CooliTextField(
           controller: _emailController,
           label: 'Email Address',
+          isRequired: true,
           hintText: 'e.g. rahul@gmail.com',
           keyboardType: TextInputType.emailAddress,
           prefixIcon: const Icon(Icons.email_outlined),
+          validator: _validateEmailField,
         ),
       ],
     );
@@ -1249,8 +1268,10 @@ class _PartnerRegistrationScreenState
         CooliTextField(
           controller: _cityController,
           label: 'Primary Operating City',
+          isRequired: true,
           hintText: 'e.g. Kochi, Thrissur, Kozhikode',
           prefixIcon: const Icon(Icons.location_city_rounded),
+          validator: _validateCityField,
         ),
       ],
     );
@@ -1705,11 +1726,7 @@ class _PartnerRegistrationScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isFleetOwner
-              ? 'Commercial Truck Fleet Registration'
-              : (isTruckOnly
-                  ? 'Heavy Commercial Truck Registration'
-                  : 'Vehicle Registration'),
+          isFleetOwner ? 'Commercial Truck Fleet Registration' : 'Vehicle Details',
           style:
               AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
         ),
@@ -1719,7 +1736,7 @@ class _PartnerRegistrationScreenState
               ? 'Register your commercial heavy freight trucks and container carriers.'
               : (isTruckOnly
                   ? 'Register your heavy commercial freight truck for interstate biddings.'
-                  : 'Add your initial vehicle for rides, goods delivery, or freight.'),
+                  : 'Add your vehicle details'),
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
@@ -1728,7 +1745,7 @@ class _PartnerRegistrationScreenState
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                isTruckOnly ? 'Truck Category' : 'Vehicle Category',
+                'Vehicle Category',
                 style: AppTextStyles.bodyMedium
                     .copyWith(fontWeight: FontWeight.w600),
               ),
@@ -1828,58 +1845,55 @@ class _PartnerRegistrationScreenState
               ],
             ),
           ],
+          if (_showStepValidationErrors && !_hasValidVehicleCategory())
+            _buildInlineFieldError(
+              _vehicleTypesError ??
+                  (isTruckOnly
+                      ? 'Please select a truck category.'
+                      : 'Select a vehicle category returned by the backend.'),
+            ),
           const SizedBox(height: 16),
         ],
         CooliTextField(
           controller: _vehicleModelController,
-          label: isTruckOnly ? 'Truck Make & Model' : 'Make & Model',
+          label: 'Make & Model',
+          isRequired: true,
           hintText: isTruckOnly
               ? 'e.g. BharatBenz 2823R, Ashok Leyland 16T'
               : 'e.g. Maruti Dzire Tour',
           prefixIcon: Icon(isTruckOnly
               ? Icons.local_shipping_rounded
               : Icons.local_shipping_outlined),
+          validator: (value) =>
+              _validateVehicleModelField(value, isTruckOnly: isTruckOnly),
         ),
         const SizedBox(height: 16),
         CooliTextField(
           controller: _vehicleRegController,
-          label: isTruckOnly
-              ? 'Truck Registration Number'
-              : 'Vehicle Registration Number',
+          label: 'Vehicle Registration Number',
+          isRequired: true,
           hintText: isTruckOnly ? 'e.g. KL 08 TR 9012' : 'e.g. KL 07 AB 1234',
           prefixIcon: const Icon(Icons.confirmation_number_outlined),
+          validator: (value) =>
+              _validateVehicleRegField(value, isTruckOnly: isTruckOnly),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        Row(
-          children: [
-            const Icon(Icons.folder_shared_rounded,
-                color: AppColors.primaryBlue, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              'Vehicle Supporting Documents',
-              style: AppTextStyles.titleMedium
-                  .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
         Text(
-          'Upload RC Book for fast RTO verification.',
-          style:
-              AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+          'Upload RC Book',
+          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
 
-        // 1. RC Book
+        // RC Upload
         VehicleDocumentUploadCard(
-          title: 'RC Book Document',
-          subtitle: 'Vehicle Registration Certificate Copy (Front & Back)',
+          title: 'RC Upload',
+          subtitle: '',
           icon: Icons.badge_outlined,
           fileName: _rcDocFileName,
           documentBytes: _rcDocBytes,
           isUploaded: _rcDocFileName != null,
-          isRequired: false,
+          isRequired: true,
           showRequirementBadge: false,
           onDocumentPicked: (name, bytes) {
             setState(() {
@@ -1894,6 +1908,10 @@ class _PartnerRegistrationScreenState
             });
           },
         ),
+        if (_showStepValidationErrors &&
+            (_rcDocFileName == null || _rcDocFileName!.trim().isEmpty))
+          _buildInlineFieldError(
+              'Please upload your RC Book document to continue.'),
       ],
     );
   }
@@ -1904,7 +1922,7 @@ class _PartnerRegistrationScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isFleetOwner ? 'Fleet Documents' : 'Official Documents',
+          isFleetOwner ? 'Fleet Documents' : 'Driving License Details',
           style:
               AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
         ),
@@ -1912,7 +1930,7 @@ class _PartnerRegistrationScreenState
         Text(
           isFleetOwner
               ? 'Enter the registration number for a vehicle in your fleet.'
-              : 'Enter your verification license and registration numbers.',
+              : 'Enter your Driving License number and upload your Driving License.',
           style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 20),
@@ -1920,44 +1938,39 @@ class _PartnerRegistrationScreenState
           CooliTextField(
             controller: _dlNumberController,
             label: 'Driving License (DL) Number',
+            isRequired: true,
             hintText: 'e.g. KL-07-2015-0049210',
             prefixIcon: const Icon(Icons.badge_outlined),
+            validator: _validateDlField,
           ),
           const SizedBox(height: 16),
-        ],
-        CooliTextField(
-          controller: _rcNumberController,
-          label: 'RC Book Registration Number',
-          hintText: 'e.g. KL07AB12349012',
-          prefixIcon: const Icon(Icons.description_outlined),
-        ),
-        const SizedBox(height: 20),
-        CooliCard(
-          backgroundColor: const Color(0xFFF0FDF4),
-          border: Border.all(color: const Color(0xFF86EFAC)),
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              const Icon(Icons.shield_outlined,
-                  color: AppColors.success, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Auto-verification Enabled',
-                        style: AppTextStyles.captionBold
-                            .copyWith(color: AppColors.success)),
-                    Text(
-                      'Government Sarathi & Vahan database checks are automatically processed.',
-                      style: AppTextStyles.bodySmall.copyWith(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          VehicleDocumentUploadCard(
+            title: 'Driving License',
+            subtitle: 'Driving License Copy (Front & Back)',
+            icon: Icons.badge_outlined,
+            fileName: _dlDocFileName,
+            documentBytes: _dlDocBytes,
+            isUploaded: _dlDocFileName != null,
+            isRequired: true,
+            showRequirementBadge: false,
+            onDocumentPicked: (name, bytes) {
+              setState(() {
+                _dlDocFileName = name;
+                _dlDocBytes = bytes;
+              });
+            },
+            onRemove: () {
+              setState(() {
+                _dlDocFileName = null;
+                _dlDocBytes = null;
+              });
+            },
           ),
-        ),
+          if (_showStepValidationErrors &&
+              (_dlDocFileName == null || _dlDocFileName!.trim().isEmpty))
+            _buildInlineFieldError(
+                'Please upload your Driving License to continue.'),
+        ],
       ],
     );
   }
@@ -1977,23 +1990,29 @@ class _PartnerRegistrationScreenState
         CooliTextField(
           controller: _bankNameController,
           label: 'Bank Name',
+          isRequired: true,
           hintText: 'e.g. HDFC Bank Ltd.',
           prefixIcon: const Icon(Icons.account_balance_outlined),
+          validator: _validateBankNameField,
         ),
         const SizedBox(height: 16),
         CooliTextField(
           controller: _accountNumberController,
           label: 'Account Number',
+          isRequired: true,
           hintText: 'e.g. 50100452189245',
           keyboardType: TextInputType.number,
           prefixIcon: const Icon(Icons.credit_card_outlined),
+          validator: _validateAccountNumberField,
         ),
         const SizedBox(height: 16),
         CooliTextField(
           controller: _ifscController,
           label: 'Bank IFSC Code',
+          isRequired: true,
           hintText: 'e.g. HDFC0001248',
           prefixIcon: const Icon(Icons.domain_verification_outlined),
+          validator: _validateIfscField,
         ),
       ],
     );
@@ -2163,11 +2182,11 @@ class _PartnerRegistrationScreenState
       case 3:
         return _selectedRole == PartnerRole.fleetOwner
             ? 'Bank Details'
-            : 'Vehicle Setup';
+            : 'Vehicle Details';
       case 4:
         return _selectedRole == PartnerRole.fleetOwner
             ? 'Verification Pending'
-            : 'Documents';
+            : 'Driving License Details';
       case 5:
         return 'Bank Details';
       case 6:
@@ -2185,6 +2204,7 @@ class _PartnerRegistrationScreenState
     }
     if (_currentStep > 0) {
       setState(() {
+        _showStepValidationErrors = false;
         _currentStep--;
       });
     } else {
@@ -2204,6 +2224,7 @@ class _PartnerRegistrationScreenState
     if ((_selectedRole == PartnerRole.fleetOwner && _currentStep < 3) ||
         (_selectedRole != PartnerRole.fleetOwner && _currentStep < 5)) {
       setState(() {
+        _showStepValidationErrors = false;
         _currentStep++;
       });
       if (_currentStep == 3 &&
@@ -2246,9 +2267,7 @@ class _PartnerRegistrationScreenState
     };
     final rawRegNumber = _vehicleRegController.text.trim().toUpperCase();
     final rawMakeModel = _vehicleModelController.text.trim();
-    final effectiveRcNumber = _rcNumberController.text.trim().isNotEmpty
-        ? _rcNumberController.text.trim()
-        : rawRegNumber;
+    final effectiveRcNumber = rawRegNumber;
     final effectiveFuelType =
         (vehType == VehicleType.bike || vehType == VehicleType.auto)
             ? 'petrol'
@@ -2263,7 +2282,7 @@ class _PartnerRegistrationScreenState
           avatarUrl: _selfieUrl,
           avatarBytes: _selfieBytes,
           drivingLicence: _dlNumberController.text.trim(),
-          idProof: _rcNumberController.text.trim(),
+          idProof: _dlDocFileName?.trim() ?? '',
           bankAccountNumber: _accountNumberController.text.trim(),
           bankName: _bankNameController.text.trim(),
           ifscCode: _ifscController.text.trim(),
@@ -2360,87 +2379,164 @@ class _PartnerRegistrationScreenState
     context.go('/home');
   }
 
+  Widget _buildInlineFieldError(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 4),
+      child: Text(
+        message,
+        style: AppTextStyles.caption.copyWith(
+          color: AppColors.error,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+
+  bool _hasValidVehicleCategory() {
+    return _vehicleType.trim().isNotEmpty &&
+        (_rideVehicleTypes.isEmpty
+            ? _vehicleTypesError == null
+            : _rideVehicleTypes.any((type) =>
+                type.name.trim().toLowerCase() ==
+                _vehicleType.trim().toLowerCase()));
+  }
+
   bool _validateCurrentStep() {
-    if (_selectedRole == PartnerRole.rider ||
-        _selectedRole == PartnerRole.porter ||
-        _selectedRole == PartnerRole.fleetOwner) {
-      return true;
+    if (!_showStepValidationErrors) {
+      setState(() => _showStepValidationErrors = true);
     }
-    String? message;
+
+    final isFormValid = _formKey.currentState?.validate() ?? true;
+    final isFleetOwner = _selectedRole == PartnerRole.fleetOwner;
+
+    bool isNonFieldValid = true;
     switch (_currentStep) {
-      case 0: // Personal Details
-        final name = _nameController.text.trim();
-        if (name.isEmpty) {
-          message = 'Please enter your full legal name to continue.';
-        } else if (name.length < 3) {
-          message = 'Full legal name must be at least 3 characters.';
-        } else if (!RegExp(r"^[a-zA-Z\s\.\']+$").hasMatch(name)) {
-          message = 'Full legal name should only contain letters and spaces.';
+      case 0:
+        if (_selfieFileName == null || _selfieFileName!.trim().isEmpty) {
+          isNonFieldValid = false;
+        }
+        if (_selectedGender.trim().isEmpty) {
+          isNonFieldValid = false;
         }
         break;
-
-      case 1: // Contact Information
-        final email = _emailController.text.trim();
-
-        if (email.isEmpty) {
-          message = 'Please enter your email address.';
-        } else if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
-            .hasMatch(email)) {
-          message =
-              'Please enter a valid email address (e.g. rahul@gmail.com).';
+      case 3:
+        if (!isFleetOwner) {
+          if (!_hasValidVehicleCategory()) {
+            isNonFieldValid = false;
+          }
+          if (_rcDocFileName == null || _rcDocFileName!.trim().isEmpty) {
+            isNonFieldValid = false;
+          }
         }
         break;
-
-      case 2: // Address
-        final city = _cityController.text.trim();
-
-        if (city.isEmpty) {
-          message = 'Please enter your primary operating city.';
-        } else if (city.length < 2) {
-          message = 'City name must be at least 2 characters.';
+      case 4:
+        if (!isFleetOwner &&
+            (_dlDocFileName == null || _dlDocFileName!.trim().isEmpty)) {
+          isNonFieldValid = false;
         }
-        break;
-
-      case 3: // Vehicle Setup
-        final isTruckOnly = _selectedRole == PartnerRole.fleetOwner ||
-            _selectedRole == PartnerRole.truckDriver;
-        final model = _vehicleModelController.text.trim();
-        final reg = _vehicleRegController.text.trim();
-
-        if (model.isEmpty) {
-          message = isTruckOnly
-              ? 'Please enter truck make & model name.'
-              : 'Please enter vehicle make & model name.';
-        } else if (model.length < 3) {
-          message = 'Vehicle model must be at least 3 characters.';
-        } else if (reg.isEmpty) {
-          message = isTruckOnly
-              ? 'Please enter truck registration number.'
-              : 'Please enter vehicle registration number.';
-        } else if (!RegExp(r'^[A-Z]{2}[0-9A-Z\s-]{4,14}$', caseSensitive: false)
-            .hasMatch(reg)) {
-          message =
-              'Please enter a valid vehicle registration number (e.g. KL 07 AB 1234).';
-        } else if (!_rideVehicleTypes.any((type) =>
-            type.name.trim().toLowerCase() ==
-            _vehicleType.trim().toLowerCase())) {
-          message = _vehicleTypesError ??
-              (isTruckOnly
-                  ? 'Please select a truck category.'
-                  : 'Select a vehicle category returned by the backend.');
-        }
-        break;
-
-      case 4: // Official Documents
-        break;
-
-      case 5: // Bank Details
         break;
     }
 
-    if (message == null) return true;
-    _showErrorSnackBar(message);
-    return false;
+    return isFormValid && isNonFieldValid;
+  }
+
+  String? _validateNameField(String? value) {
+    final name = (value ?? '').trim();
+    if (name.isEmpty) {
+      return 'Please enter your full legal name to continue.';
+    }
+    if (name.length < 3) {
+      return 'Full legal name must be at least 3 characters.';
+    }
+    if (!RegExp(r"^[a-zA-Z\s\.\']+$").hasMatch(name)) {
+      return 'Full legal name should only contain letters and spaces.';
+    }
+    return null;
+  }
+
+  String? _validateEmailField(String? value) {
+    final email = (value ?? '').trim();
+    if (email.isEmpty) {
+      return 'Please enter your email address.';
+    }
+    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email)) {
+      return 'Please enter a valid email address (e.g. rahul@gmail.com).';
+    }
+    return null;
+  }
+
+  String? _validateCityField(String? value) {
+    final city = (value ?? '').trim();
+    if (city.isEmpty) {
+      return 'Please enter your primary operating city.';
+    }
+    if (city.length < 2) {
+      return 'City name must be at least 2 characters.';
+    }
+    return null;
+  }
+
+  String? _validateVehicleModelField(String? value,
+      {required bool isTruckOnly}) {
+    final model = (value ?? '').trim();
+    if (model.isEmpty) {
+      return isTruckOnly
+          ? 'Please enter truck make & model name.'
+          : 'Please enter vehicle make & model name.';
+    }
+    if (model.length < 3) {
+      return 'Vehicle model must be at least 3 characters.';
+    }
+    return null;
+  }
+
+  String? _validateVehicleRegField(String? value,
+      {required bool isTruckOnly}) {
+    final reg = (value ?? '').trim();
+    if (reg.isEmpty) {
+      return isTruckOnly
+          ? 'Please enter truck registration number.'
+          : 'Please enter vehicle registration number.';
+    }
+    if (!RegExp(r'^[A-Z]{2}[0-9A-Z\s-]{4,14}$', caseSensitive: false)
+        .hasMatch(reg)) {
+      return 'Please enter a valid vehicle registration number (e.g. KL 07 AB 1234).';
+    }
+    return null;
+  }
+
+  String? _validateDlField(String? value) {
+    if (_selectedRole != PartnerRole.fleetOwner &&
+        (value ?? '').trim().isEmpty) {
+      return 'Please enter your Driving License (DL) number.';
+    }
+    return null;
+  }
+
+  String? _validateBankNameField(String? value) {
+    if ((value ?? '').trim().isEmpty) {
+      return 'Please enter your bank name.';
+    }
+    return null;
+  }
+
+  String? _validateAccountNumberField(String? value) {
+    final account = (value ?? '').trim();
+    if (account.isEmpty) {
+      return 'Please enter your bank account number.';
+    }
+    if (!RegExp(r'^\d+$').hasMatch(account)) {
+      return 'Bank account number should contain only digits.';
+    }
+    return null;
+  }
+
+  String? _validateIfscField(String? value) {
+    if ((value ?? '').trim().isEmpty) {
+      return 'Please enter your bank IFSC code.';
+    }
+    return null;
   }
 
   void _showErrorSnackBar(String message) {

@@ -22,8 +22,6 @@ class TruckBidScreen extends ConsumerStatefulWidget {
 
 class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
   late final TextEditingController _bidController;
-  bool _isSubmitted = false;
-  double _submittedBidAmount = 0.0;
 
   @override
   void initState() {
@@ -54,19 +52,9 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
         );
 
     if (success && mounted) {
-      final isFleetOwner =
-          ref.read(partnerNotifierProvider).partner.role ==
-              PartnerRole.fleetOwner;
-      if (isFleetOwner) {
-        final submittedAmount =
-            ref.read(truckNotifierProvider).lastSubmittedBidAmount ?? entered;
-        context.pushReplacement('/truck/bid-submitted', extra: submittedAmount);
-        return;
-      }
-      setState(() {
-        _isSubmitted = true;
-        _submittedBidAmount = entered;
-      });
+      final submittedAmount =
+          ref.read(truckNotifierProvider).lastSubmittedBidAmount ?? entered;
+      context.pushReplacement('/truck/bid-submitted', extra: submittedAmount);
     } else if (mounted) {
       final errMsg =
           ref.read(truckNotifierProvider).error ?? 'Could not submit bid.';
@@ -84,56 +72,6 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
     final partner = ref.watch(partnerNotifierProvider).partner;
     final isTruckDriver = partner.role == PartnerRole.truckDriver;
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
-
-    if (_isSubmitted) {
-      return AppScaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFDCFCE7),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.check_circle_rounded, color: AppColors.success, size: 50),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  isTruckDriver ? 'Bid Sent ✓' : 'Bid Submitted ✓',
-                  style: AppTextStyles.headline.copyWith(fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '₹${_submittedBidAmount.toStringAsFixed(0)}',
-                  style: AppTextStyles.numberDisplayLarge.copyWith(color: AppColors.primaryBlue),
-                ),
-                const SizedBox(height: 8),
-                
-                const SizedBox(height: 32),
-                CooliPrimaryButton(
-                  label: isTruckDriver ? 'VIEW MY SUBMITTED BIDS' : 'VIEW FLEET BIDS',
-                  onPressed: () {
-                    context.pushReplacement('/truck/bids');
-                  },
-                ),
-                const SizedBox(height: 12),
-                CooliSecondaryButton(
-                  label: 'BACK TO MARKETPLACE',
-                  onPressed: () => context.pop(),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
 
     return AppScaffold(
       header: BackHeader(

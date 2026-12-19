@@ -324,6 +324,8 @@ class LoadApiModel {
   final double? expectedFareMax;
   final String? customerName;
   final String? customerPhone;
+  final String? paymentMethod;
+  final String? bidId;
   final String? createdAt;
 
   LoadApiModel({
@@ -352,6 +354,8 @@ class LoadApiModel {
     this.expectedFareMax,
     this.customerName,
     this.customerPhone,
+    this.paymentMethod,
+    this.bidId,
     this.createdAt,
   });
 
@@ -370,6 +374,13 @@ class LoadApiModel {
             json['drop_city_state'] ??
             '')
         .toString();
+
+    final rawBidRef = json['bid_id'] ??
+        json['accepted_bid_id'] ??
+        (json['bid'] is Map
+            ? (json['bid'] as Map)['bid_id'] ?? (json['bid'] as Map)['id']
+            : json['bid']);
+    final parsedBidId = rawBidRef?.toString().trim();
 
     return LoadApiModel(
       id: json['id'],
@@ -406,7 +417,11 @@ class LoadApiModel {
       bodyType: json['body_type']?.toString() ?? '',
       specialRequirements: json['special_requirements']?.toString(),
       expectedPrice: double.tryParse(
-              (json['expected_fare_min'] ?? json['expected_price'])
+              (json['expected_fare_min'] ??
+                          json['expected_price'] ??
+                          json['estimated_fare'] ??
+                          json['final_fare'] ??
+                          json['fare'])
                       ?.toString() ??
                   '0.0') ??
           0.0,
@@ -415,6 +430,13 @@ class LoadApiModel {
       customerName: userMap?['username']?.toString(),
       customerPhone:
           (json['user_mobile'] ?? userMap?['mobile'])?.toString(),
+      paymentMethod:
+          (json['payment_method_display'] ?? json['payment_method'])?.toString(),
+      bidId: (parsedBidId != null &&
+              parsedBidId.isNotEmpty &&
+              parsedBidId.toLowerCase() != 'null')
+          ? parsedBidId
+          : null,
       createdAt: json['created_at']?.toString(),
     );
   }
@@ -441,19 +463,42 @@ class LoadApiModel {
     return double.parse(km.toStringAsFixed(1));
   }
 
+  static String _extractReadablePlaceTitle(
+    String rawLocation,
+    String? cityStateFallback,
+  ) {
+    final parts = rawLocation
+        .split(',')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    final plusCodePattern = RegExp(r'^[A-Z0-9]{4,8}\+[A-Z0-9]{2,4}$');
+    for (final part in parts) {
+      if (!plusCodePattern.hasMatch(part)) {
+        return part;
+      }
+    }
+    if (cityStateFallback != null && cityStateFallback.trim().isNotEmpty) {
+      return cityStateFallback.trim();
+    }
+    return rawLocation.trim();
+  }
+
   TruckLoad toTruckLoad() {
     final parsedTons = double.tryParse(
           weight.replaceAll(RegExp(r'[^\d.]'), ''),
         ) ??
-        10.0;
-    final formattedWeight = parsedTons == parsedTons.roundToDouble()
-        ? '${parsedTons.toInt()} Ton'
-        : '${parsedTons.toStringAsFixed(1)} Ton';
+        0.0;
+    final formattedWeight = parsedTons > 0
+        ? (parsedTons == parsedTons.roundToDouble()
+            ? '${parsedTons.toInt()} Ton'
+            : '${parsedTons.toStringAsFixed(1)} Ton')
+        : (weight.trim().isNotEmpty ? weight.trim() : 'N/A');
 
-    final minFare = expectedPrice > 0 ? expectedPrice : 20000.0;
+    final minFare = expectedPrice > 0 ? expectedPrice : 0.0;
     final maxFare = (expectedFareMax != null && expectedFareMax! > 0)
         ? expectedFareMax!
-        : (minFare * 1.1);
+        : minFare;
 
     final pickupAddr = (pickupCityState != null && pickupCityState!.isNotEmpty)
         ? pickupCityState!
@@ -497,15 +542,15 @@ class LoadApiModel {
       vehicleRequired:
           vehicleLabel.isNotEmpty ? vehicleLabel : 'Commercial Truck',
       pickup: LocationPoint(
-        latitude: pickupLat ?? 9.9312,
-        longitude: pickupLng ?? 76.2673,
-        title: pickupLocation.split(',').first.trim(),
+        latitude: pickupLat ?? 0.0,
+        longitude: pickupLng ?? 0.0,
+        title: _extractReadablePlaceTitle(pickupLocation, pickupCityState),
         address: pickupAddr,
       ),
       destination: LocationPoint(
-        latitude: deliveryLat ?? 11.2588,
-        longitude: deliveryLng ?? 75.7804,
-        title: deliveryLocation.split(',').first.trim(),
+        latitude: deliveryLat ?? 0.0,
+        longitude: deliveryLng ?? 0.0,
+        title: _extractReadablePlaceTitle(deliveryLocation, dropCityState),
         address: dropAddr,
       ),
       distanceKm: _calculateDistanceKm(
@@ -529,6 +574,14 @@ class LoadApiModel {
       expectedFareMax: expectedFareMax,
       pickupDate: pickupDate,
       pickupTime: pickupTime,
+      pickupFullAddress: pickupLocation.trim().isNotEmpty
+          ? pickupLocation.trim()
+          : pickupAddr,
+      dropFullAddress: deliveryLocation.trim().isNotEmpty
+          ? deliveryLocation.trim()
+          : dropAddr,
+      paymentMethod: paymentMethod,
+      bidId: bidId,
     );
   }
 
@@ -595,8 +648,11 @@ class QuotationApiModel {
 class LoadBidModel {
   final dynamic id;
   final dynamic load;
+  final String loadCode;
+  final String loadStatus;
   final dynamic transporter;
   final String? transporterName;
+  final String bidderType;
   final double? transporterRating;
   final int transporterRatingCount;
   final double bidAmount;
@@ -608,12 +664,16 @@ class LoadBidModel {
   final String status;
   final String? createdAt;
   final String? updatedAt;
+  final LoadApiModel? loadDetails;
 
   LoadBidModel({
     this.id,
     this.load,
+    this.loadCode = '',
+    this.loadStatus = '',
     this.transporter,
     this.transporterName,
+    this.bidderType = '',
     this.transporterRating,
     this.transporterRatingCount = 0,
     required this.bidAmount,
@@ -625,14 +685,33 @@ class LoadBidModel {
     this.status = 'pending',
     this.createdAt,
     this.updatedAt,
+    this.loadDetails,
   });
 
   factory LoadBidModel.fromJson(Map<String, dynamic> json) {
+    LoadApiModel? parsedLoad;
+    final rawLoadObj = json['load_details'] ?? json['load_info'];
+    if (rawLoadObj is Map) {
+      parsedLoad = LoadApiModel.fromJson(Map<String, dynamic>.from(rawLoadObj));
+    } else if (json['load'] is Map) {
+      parsedLoad = LoadApiModel.fromJson(
+        Map<String, dynamic>.from(json['load'] as Map),
+      );
+    } else if (json.containsKey('pickup_location') ||
+        json.containsKey('drop_location') ||
+        json.containsKey('expected_fare_min')) {
+      parsedLoad = LoadApiModel.fromJson(json);
+    }
+
     return LoadBidModel(
       id: json['id'],
-      load: json['load'],
+      load: json['load'] is Map ? (json['load'] as Map)['id'] : json['load'],
+      loadCode: (json['load_code'] ?? parsedLoad?.loadId)?.toString() ?? '',
+      loadStatus:
+          (json['load_status'] ?? parsedLoad?.status)?.toString() ?? '',
       transporter: json['transporter'],
       transporterName: json['transporter_name']?.toString(),
+      bidderType: json['bidder_type']?.toString() ?? '',
       transporterRating: json['transporter_rating'] != null
           ? double.tryParse(json['transporter_rating'].toString())
           : null,
@@ -647,6 +726,56 @@ class LoadBidModel {
       status: json['status']?.toString() ?? 'pending',
       createdAt: json['created_at']?.toString(),
       updatedAt: json['updated_at']?.toString(),
+      loadDetails: parsedLoad,
+    );
+  }
+}
+
+class FleetBidDetailsResponse {
+  final dynamic bidId;
+  final String status;
+  final String loadCode;
+  final String pickupLocation;
+  final String dropLocation;
+  final String materialType;
+  final String loadWeight;
+  final String truckType;
+  final String pickupDatetime;
+  final String amount;
+  final String? paymentMethod;
+
+  const FleetBidDetailsResponse({
+    this.bidId,
+    this.status = '',
+    this.loadCode = '',
+    this.pickupLocation = '',
+    this.dropLocation = '',
+    this.materialType = '',
+    this.loadWeight = '',
+    this.truckType = '',
+    this.pickupDatetime = '',
+    this.amount = '',
+    this.paymentMethod,
+  });
+
+  factory FleetBidDetailsResponse.fromJson(Map<String, dynamic> json) {
+    final rawPayment = json['payment_method']?.toString().trim();
+    return FleetBidDetailsResponse(
+      bidId: json['bid_id'] ?? json['id'],
+      status: json['status']?.toString() ?? '',
+      loadCode: json['load_code']?.toString() ?? '',
+      pickupLocation: json['pickup_location']?.toString() ?? '',
+      dropLocation: json['drop_location']?.toString() ?? '',
+      materialType: json['material_type']?.toString() ?? '',
+      loadWeight: json['load_weight']?.toString() ?? '',
+      truckType: json['truck_type']?.toString() ?? '',
+      pickupDatetime: json['pickup_datetime']?.toString() ?? '',
+      amount: json['amount']?.toString() ?? '',
+      paymentMethod: (rawPayment != null &&
+              rawPayment.isNotEmpty &&
+              rawPayment.toLowerCase() != 'null')
+          ? rawPayment
+          : null,
     );
   }
 }

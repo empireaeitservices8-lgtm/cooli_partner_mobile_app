@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -191,6 +192,7 @@ abstract class DriverApiRepository {
 
   // Loads & Quotations
   Future<List<LoadApiModel>> getLoads();
+  Future<LoadApiModel?> getLoadById(dynamic loadId);
   Future<List<LoadApiModel>> getAvailableLoads();
   Future<List<LoadApiModel>> searchLoads({
     required String pickup,
@@ -222,6 +224,13 @@ abstract class DriverApiRepository {
     required String truckNumber,
     required String truckType,
   });
+  Future<Map<String, dynamic>> acceptFleetBid({
+    required dynamic bidId,
+    dynamic vehicleId,
+    required num finalFare,
+    required String truckNumber,
+    required String truckType,
+  });
   Future<ParcelWorkflowResponse> getFleetCargoWorkflow(
       dynamic bookingOrLoadId);
   Future<ParcelWorkflowResponse> markFleetCargoGoingToPickup(
@@ -239,6 +248,8 @@ abstract class DriverApiRepository {
   Future<FleetCargoLocationResponse> getFleetCargoCustomerLocation(
       dynamic bookingOrLoadId);
   Future<List<BookingApiModel>> getFleetAssignedLoads();
+  Future<FleetBidDetailsResponse?> getFleetBidDetails(dynamic bidId);
+  Future<List<LoadBidModel>> getMyLoadBids();
   Future<List<QuotationApiModel>> getQuotations();
   Future<bool> acceptQuotation(dynamic id);
 
@@ -1838,20 +1849,73 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
 
   // ──────────────────────── Loads & Quotations ───────────────────────────
   List<LoadApiModel> _parseLoadsResponse(dynamic data) {
-    if (data is List) {
-      return data
-          .whereType<Map>()
-          .map((e) => LoadApiModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-    } else if (data is Map) {
-      final map = Map<String, dynamic>.from(data);
-      final listData = map['results'] ?? map['data'] ?? map['loads'];
-      if (listData is List) {
-        return listData
-            .whereType<Map>()
-            .map((e) => LoadApiModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
+    dynamic payload = data;
+    if (payload is String && payload.trim().isNotEmpty) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {}
+    }
+
+    List<LoadApiModel> parseList(List rawList) {
+      final results = <LoadApiModel>[];
+      for (final item in rawList) {
+        if (item is Map) {
+          try {
+            results.add(
+              LoadApiModel.fromJson(Map<String, dynamic>.from(item)),
+            );
+          } catch (_) {
+            // Skip malformed load item without interrupting list parsing.
+          }
+        }
       }
+      return results;
+    }
+
+    List<LoadApiModel> extractFromMap(Map rawMap, {int depth = 0}) {
+      if (depth > 3) return [];
+      final map = Map<String, dynamic>.from(rawMap);
+      for (final key in const [
+        'results',
+        'data',
+        'loads',
+        'available_loads',
+        'available_bookings',
+        'bookings',
+        'available',
+        'items',
+        'records',
+      ]) {
+        final candidate = map[key];
+        if (candidate is List) {
+          return parseList(candidate);
+        }
+        if (candidate is Map) {
+          final nested = extractFromMap(candidate, depth: depth + 1);
+          if (nested.isNotEmpty) return nested;
+        }
+      }
+      for (final val in map.values) {
+        if (val is List) {
+          final parsed = parseList(val);
+          if (parsed.isNotEmpty) return parsed;
+        } else if (val is Map) {
+          final nested = extractFromMap(val, depth: depth + 1);
+          if (nested.isNotEmpty) return nested;
+        }
+      }
+      if (map.containsKey('load_id') ||
+          map.containsKey('pickup_location') ||
+          map.containsKey('expected_fare_min')) {
+        return parseList([map]);
+      }
+      return [];
+    }
+
+    if (payload is List) {
+      return parseList(payload);
+    } else if (payload is Map) {
+      return extractFromMap(payload);
     }
     return [];
   }
@@ -1860,6 +1924,50 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   Future<List<LoadApiModel>> getLoads() async {
     final response = await _client.get(ApiEndpoints.loads);
     return _parseLoadsResponse(response.data);
+  }
+
+  @override
+  Future<FleetBidDetailsResponse?> getFleetBidDetails(dynamic bidId) async {
+    final idStr = bidId?.toString().trim() ?? '';
+    if (idStr.isEmpty) return null;
+    final response = await _client.get(ApiEndpoints.fleetBidDetails(idStr));
+    dynamic payload = response.data;
+    if (payload is String && payload.trim().isNotEmpty) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {}
+    }
+    if (payload is Map) {
+      final map = Map<String, dynamic>.from(payload);
+      final inner = map['data'] is Map
+          ? Map<String, dynamic>.from(map['data'] as Map)
+          : (map['bid'] is Map
+              ? Map<String, dynamic>.from(map['bid'] as Map)
+              : map);
+      return FleetBidDetailsResponse.fromJson(inner);
+    }
+    return null;
+  }
+
+  @override
+  Future<LoadApiModel?> getLoadById(dynamic loadId) async {
+    final idStr = loadId?.toString().trim() ?? '';
+    if (idStr.isEmpty) return null;
+    try {
+      final response = await _client.get('${ApiEndpoints.loads}$idStr/');
+      final parsed = _parseLoadsResponse(response.data);
+      if (parsed.isNotEmpty) return parsed.first;
+    } catch (_) {}
+    try {
+      final allLoads = await getLoads();
+      for (final item in allLoads) {
+        if ('${item.id ?? ''}' == idStr ||
+            (item.loadId != null && item.loadId == idStr)) {
+          return item;
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   @override
@@ -1964,20 +2072,18 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     return _parseLoadBidResponse(response.data);
   }
 
-  @override
-  Future<Map<String, dynamic>> acceptFleetLoad({
-    required dynamic loadId,
+  Future<Map<String, dynamic>> _postFleetAccept(
+    String path, {
     dynamic vehicleId,
     required num finalFare,
     required String truckNumber,
     required String truckType,
   }) async {
-    final parsedLoadId = int.tryParse(loadId.toString()) ?? loadId;
     final parsedVehicleId = vehicleId == null
         ? null
         : (int.tryParse(vehicleId.toString()) ?? vehicleId);
     final response = await _client.post(
-      ApiEndpoints.acceptFleetLoad(parsedLoadId),
+      path,
       data: {
         if (parsedVehicleId != null &&
             parsedVehicleId.toString().trim().isNotEmpty)
@@ -1991,6 +2097,42 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     if (data is Map<String, dynamic>) return data;
     if (data is Map) return Map<String, dynamic>.from(data);
     return {'message': 'Load accepted successfully'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> acceptFleetLoad({
+    required dynamic loadId,
+    dynamic vehicleId,
+    required num finalFare,
+    required String truckNumber,
+    required String truckType,
+  }) {
+    final parsedLoadId = int.tryParse(loadId.toString()) ?? loadId;
+    return _postFleetAccept(
+      ApiEndpoints.acceptFleetLoad(parsedLoadId),
+      vehicleId: vehicleId,
+      finalFare: finalFare,
+      truckNumber: truckNumber,
+      truckType: truckType,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> acceptFleetBid({
+    required dynamic bidId,
+    dynamic vehicleId,
+    required num finalFare,
+    required String truckNumber,
+    required String truckType,
+  }) {
+    final parsedBidId = int.tryParse(bidId.toString()) ?? bidId;
+    return _postFleetAccept(
+      ApiEndpoints.acceptFleetBid(parsedBidId),
+      vehicleId: vehicleId,
+      finalFare: finalFare,
+      truckNumber: truckNumber,
+      truckType: truckType,
+    );
   }
 
   @override
@@ -2108,6 +2250,44 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       }
     } catch (_) {}
     return [];
+  }
+
+  @override
+  Future<List<LoadBidModel>> getMyLoadBids() async {
+    final response = await _client.get(ApiEndpoints.myLoadBids);
+    dynamic payload = response.data;
+    if (payload is String && payload.trim().isNotEmpty) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {}
+    }
+
+    List rawList = const [];
+    if (payload is List) {
+      rawList = payload;
+    } else if (payload is Map) {
+      final map = Map<String, dynamic>.from(payload);
+      final candidate = map['results'] ??
+          map['data'] ??
+          map['bids'] ??
+          map['my_bids'] ??
+          map['items'];
+      if (candidate is List) {
+        rawList = candidate;
+      }
+    }
+
+    final bids = <LoadBidModel>[];
+    for (final item in rawList) {
+      if (item is Map) {
+        try {
+          bids.add(LoadBidModel.fromJson(Map<String, dynamic>.from(item)));
+        } catch (_) {
+          // Skip malformed bid item without failing the entire list.
+        }
+      }
+    }
+    return bids;
   }
 
   @override

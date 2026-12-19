@@ -35,6 +35,10 @@ class TruckLoad {
   final double? expectedFareMax;
   final String? pickupDate;
   final String? pickupTime;
+  final String? pickupFullAddress;
+  final String? dropFullAddress;
+  final String? paymentMethod;
+  final String? bidId;
 
   const TruckLoad({
     required this.id,
@@ -61,6 +65,10 @@ class TruckLoad {
     this.expectedFareMax,
     this.pickupDate,
     this.pickupTime,
+    this.pickupFullAddress,
+    this.dropFullAddress,
+    this.paymentMethod,
+    this.bidId,
   });
 
   TruckLoad copyWith({
@@ -88,6 +96,10 @@ class TruckLoad {
     double? expectedFareMax,
     String? pickupDate,
     String? pickupTime,
+    String? pickupFullAddress,
+    String? dropFullAddress,
+    String? paymentMethod,
+    String? bidId,
   }) {
     return TruckLoad(
       id: id ?? this.id,
@@ -114,6 +126,10 @@ class TruckLoad {
       expectedFareMax: expectedFareMax ?? this.expectedFareMax,
       pickupDate: pickupDate ?? this.pickupDate,
       pickupTime: pickupTime ?? this.pickupTime,
+      pickupFullAddress: pickupFullAddress ?? this.pickupFullAddress,
+      dropFullAddress: dropFullAddress ?? this.dropFullAddress,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      bidId: bidId ?? this.bidId,
     );
   }
 }
