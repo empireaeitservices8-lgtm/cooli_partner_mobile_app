@@ -7,7 +7,8 @@ abstract class VehicleRepository {
   VehicleApiModel? get lastPorterVehicleDetails;
   Future<List<Vehicle>> getVehicles({Partner? partner});
   Future<Vehicle?> getActiveVehicle({Partner? partner});
-  Future<Vehicle> addVehicle(Vehicle vehicle);
+  Future<Vehicle> getRentalVehicleDetails(String vehicleId);
+  Future<Vehicle> addVehicle(Vehicle vehicle, {bool isRental = false});
   Future<bool> setActiveVehicle(String vehicleId);
   Future<bool> assignDriverToVehicle({
     required String vehicleId,
@@ -139,6 +140,19 @@ class ApiVehicleRepository implements VehicleRepository {
       _lastPartnerId = currentPartnerId;
     }
 
+    final isRental = partner?.isRentalPartner ?? false;
+    if (isRental) {
+      final apiList = await _api.getRentalVehicles();
+      return apiList.asMap().entries.map((entry) {
+        final v = entry.value;
+        final idStr = v.id?.toString() ?? '';
+        final isActive = _activeVehicleId != null
+            ? idStr == _activeVehicleId
+            : entry.key == 0;
+        return v.toVehicle(isActive: isActive);
+      }).toList();
+    }
+
     final isPorter = partner?.role == PartnerRole.porter;
     final isRider = partner?.role == PartnerRole.rider;
     final isBlackbuck = partner?.role == PartnerRole.truckDriver;
@@ -201,12 +215,21 @@ class ApiVehicleRepository implements VehicleRepository {
   }
 
   @override
-  Future<Vehicle> addVehicle(Vehicle vehicle) async {
+  Future<Vehicle> getRentalVehicleDetails(String vehicleId) async {
+    final details = await _api.getRentalVehicleById(vehicleId);
+    final idStr = details.id?.toString() ?? vehicleId;
+    return details.toVehicle(isActive: _activeVehicleId == idStr);
+  }
+
+  @override
+  Future<Vehicle> addVehicle(Vehicle vehicle, {bool isRental = false}) async {
     final driverId = int.tryParse(vehicle.partnerId);
     final apiModel = VehicleApiModel.fromVehicle(vehicle, driverId: driverId);
-    final created = vehicle.fleetOwnerId != null
-        ? await _api.addFleetVehicle(apiModel)
-        : await _api.addVehicle(apiModel);
+    final created = isRental
+        ? await _api.addRentalVehicle(apiModel)
+        : (vehicle.fleetOwnerId != null
+            ? await _api.addFleetVehicle(apiModel)
+            : await _api.addVehicle(apiModel));
     final createdId = created.id?.toString().trim();
     if (createdId != null && createdId.isNotEmpty) {
       _activeVehicleId = createdId;

@@ -271,24 +271,36 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
 
     final success =
         await ref.read(vehicleNotifierProvider.notifier).addVehicle(newVeh);
-    if (success && mounted) {
+    if (!mounted) return;
+    if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Vehicle & supporting documents submitted successfully for RTO verification!'),
+        SnackBar(
+          content: Text(partner.isRentalPartner
+              ? 'Rental vehicle added successfully!'
+              : 'Vehicle & supporting documents submitted successfully for RTO verification!'),
           backgroundColor: AppColors.success,
         ),
       );
       context.pop();
+    } else {
+      final errorMsg = ref.read(vehicleNotifierProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errorMsg ?? 'Failed to add vehicle. Please try again.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final partner = ref.watch(partnerNotifierProvider).partner;
-    final isTruckOnly = partner.role == PartnerRole.fleetOwner ||
-        partner.role == PartnerRole.truckDriver;
-    final isFleetOwner = partner.role == PartnerRole.fleetOwner;
+    final isRental = partner.isRentalPartner;
+    final isTruckOnly = !isRental &&
+        (partner.role == PartnerRole.fleetOwner ||
+            partner.role == PartnerRole.truckDriver);
+    final isFleetOwner = !isRental && partner.role == PartnerRole.fleetOwner;
 
     final availableTypes = isTruckOnly
         ? [VehicleType.heavyTruck, VehicleType.container]
@@ -304,9 +316,11 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
 
     return AppScaffold(
       header: BackHeader(
-        title: isFleetOwner
-            ? 'Register Fleet Truck'
-            : (isTruckOnly ? 'Add Heavy Freight Truck' : 'Add New Vehicle'),
+        title: isRental
+            ? 'Add New Rental Vehicle'
+            : (isFleetOwner
+                ? 'Register Fleet Truck'
+                : (isTruckOnly ? 'Add Heavy Freight Truck' : 'Add New Vehicle')),
         onBack: () => context.pop(),
       ),
       body: SingleChildScrollView(
@@ -322,50 +336,75 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                     fontWeight: FontWeight.w700, color: AppColors.textPrimary),
               ),
               const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.cardBorder, width: 1.2),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<VehicleType>(
-                    isExpanded: true,
-                    value: effectiveSelectedType,
-                    items: availableTypes.map((v) {
-                      String label;
-                      switch (v) {
-                        case VehicleType.miniTruck:
-                          label = 'Mini Truck (Tata Ace, Dost)';
-                          break;
-                        case VehicleType.pickupTruck:
-                          label = 'Pickup Truck (Mahindra Bolero)';
-                          break;
-                        case VehicleType.heavyTruck:
-                          label =
-                              'Heavy Commercial Truck (16T - 28T Multi-Axle)';
-                          break;
-                        case VehicleType.auto:
-                          label = '3-Wheeler Cargo Auto';
-                          break;
-                        case VehicleType.bike:
-                          label = '2-Wheeler Delivery Bike';
-                          break;
-                        case VehicleType.container:
-                          label = 'Closed Container Carrier (19T - 35T)';
-                          break;
-                      }
-                      return DropdownMenuItem(
-                          value: v,
-                          child: Text(label, style: AppTextStyles.body));
-                    }).toList(),
-                    onChanged: (val) {
-                      if (val != null) setState(() => _selectedType = val);
-                    },
+              if (isRental)
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.car_rental_rounded,
+                          color: AppColors.primaryBlue, size: 20),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Rental',
+                        style: AppTextStyles.body.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<VehicleType>(
+                      isExpanded: true,
+                      value: effectiveSelectedType,
+                      items: availableTypes.map((v) {
+                        String label;
+                        switch (v) {
+                          case VehicleType.miniTruck:
+                            label = 'Mini Truck (Tata Ace, Dost)';
+                            break;
+                          case VehicleType.pickupTruck:
+                            label = 'Pickup Truck (Mahindra Bolero)';
+                            break;
+                          case VehicleType.heavyTruck:
+                            label =
+                                'Heavy Commercial Truck (16T - 28T Multi-Axle)';
+                            break;
+                          case VehicleType.auto:
+                            label = '3-Wheeler Cargo Auto';
+                            break;
+                          case VehicleType.bike:
+                            label = '2-Wheeler Delivery Bike';
+                            break;
+                          case VehicleType.container:
+                            label = 'Closed Container Carrier (19T - 35T)';
+                            break;
+                        }
+                        return DropdownMenuItem(
+                            value: v,
+                            child: Text(label, style: AppTextStyles.body));
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedType = val);
+                      },
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(height: 16),
 
               CooliTextField(
@@ -373,10 +412,14 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                 label: isTruckOnly
                     ? 'Truck Make & Model Name'
                     : 'Make & Model Name',
-                hintText: isTruckOnly
-                    ? 'e.g. BharatBenz 2823R, Ashok Leyland 16T'
-                    : 'e.g. Tata Ace Gold, Bolero Maxi Truck',
-                prefixIcon: const Icon(Icons.local_shipping_outlined),
+                hintText: isRental
+                    ? 'e.g. Toyota Innova'
+                    : (isTruckOnly
+                        ? 'e.g. BharatBenz 2823R, Ashok Leyland 16T'
+                        : 'e.g. Tata Ace Gold, Bolero Maxi Truck'),
+                prefixIcon: Icon(isRental
+                    ? Icons.directions_car_outlined
+                    : Icons.local_shipping_outlined),
               ),
               const SizedBox(height: 16),
 
@@ -385,8 +428,9 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                 label: isTruckOnly
                     ? 'Truck Registration Number'
                     : 'Registration Number',
-                hintText:
-                    isTruckOnly ? 'e.g. KL 08 TR 9012' : 'e.g. KL 07 AB 1234',
+                hintText: isRental
+                    ? 'e.g. KL01AB1234'
+                    : (isTruckOnly ? 'e.g. KL 08 TR 9012' : 'e.g. KL 07 AB 1234'),
                 prefixIcon: const Icon(Icons.confirmation_number_outlined),
               ),
               const SizedBox(height: 16),
@@ -399,9 +443,11 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                       label: isTruckOnly
                           ? 'Payload (Tonnage)'
                           : 'Payload Capacity',
-                      hintText: isTruckOnly
-                          ? 'e.g. 28.0 Ton, 35.0 Ton'
-                          : 'e.g. 1.5 Ton, 750 kg',
+                      hintText: isRental
+                          ? 'e.g. 7'
+                          : (isTruckOnly
+                              ? 'e.g. 28.0 Ton, 35.0 Ton'
+                              : 'e.g. 1.5 Ton, 750 kg'),
                       prefixIcon: const Icon(Icons.scale_rounded),
                     ),
                   ),
@@ -452,130 +498,134 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
               CooliTextField(
                 controller: _rcController,
                 label: 'RC Book Number',
-                hintText: 'e.g. KL07AB12349012',
+                hintText: isRental ? 'e.g. KL012345' : 'e.g. KL07AB12349012',
                 prefixIcon: const Icon(Icons.badge_outlined),
               ),
               const SizedBox(height: 24),
 
-              Row(
-                children: [
-                  const Icon(Icons.folder_shared_rounded,
-                      color: AppColors.primaryBlue, size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Supporting Documents',
-                    style: AppTextStyles.titleMedium
-                        .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Upload digital copies or scan original vehicle certificates for RTO compliance and instant approval.',
-                style: AppTextStyles.bodySmall
-                    .copyWith(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-
-              // 1. RC Book
-              VehicleDocumentUploadCard(
-                title: 'RC Book Document',
-                subtitle: 'Registration Certificate (Front & Back Copy)',
-                icon: Icons.badge_outlined,
-                fileName: _rcDocFileName,
-                documentBytes: _rcDocBytes,
-                isUploaded: _rcDocFileName != null,
-                onDocumentPicked: (name, bytes) {
-                  setState(() {
-                    _rcDocFileName = name;
-                    _rcDocBytes = bytes;
-                  });
-                },
-                onRemove: () {
-                  setState(() {
-                    _rcDocFileName = null;
-                    _rcDocBytes = null;
-                  });
-                },
-              ),
-
-              // 2. Pollution Certificate
-              VehicleDocumentUploadCard(
-                title: 'Pollution Certificate (PUC)',
-                subtitle: 'Valid Emission Test / Pollution Under Control',
-                icon: Icons.eco_outlined,
-                fileName: _pollutionDocFileName,
-                documentBytes: _pollutionDocBytes,
-                isUploaded: _pollutionDocFileName != null,
-                onDocumentPicked: (name, bytes) {
-                  setState(() {
-                    _pollutionDocFileName = name;
-                    _pollutionDocBytes = bytes;
-                  });
-                },
-                onRemove: () {
-                  setState(() {
-                    _pollutionDocFileName = null;
-                    _pollutionDocBytes = null;
-                  });
-                },
-              ),
-
-              // 3. Insurance Document
-              VehicleDocumentUploadCard(
-                title: 'Vehicle Insurance Policy',
-                subtitle: 'Commercial Comprehensive / Third-party Policy',
-                icon: Icons.shield_outlined,
-                fileName: _insuranceDocFileName,
-                documentBytes: _insuranceDocBytes,
-                isUploaded: _insuranceDocFileName != null,
-                onDocumentPicked: (name, bytes) {
-                  setState(() {
-                    _insuranceDocFileName = name;
-                    _insuranceDocBytes = bytes;
-                  });
-                },
-                onRemove: () {
-                  setState(() {
-                    _insuranceDocFileName = null;
-                    _insuranceDocBytes = null;
-                  });
-                },
-              ),
-
-              const SizedBox(height: 16),
-
-              CooliCard(
-                backgroundColor: const Color(0xFFF0FDF4),
-                border: Border.all(color: AppColors.success.withOpacity(0.3)),
-                padding: const EdgeInsets.all(14),
-                child: Row(
+              if (!isRental) ...[
+                Row(
                   children: [
-                    const Icon(Icons.verified_user_rounded,
-                        color: AppColors.success, size: 24),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Attached documents are automatically verified and linked to your Partner Profile & RTO record.',
-                        style: AppTextStyles.caption.copyWith(
-                            color: AppColors.success,
-                            height: 1.3,
-                            fontWeight: FontWeight.w600),
-                      ),
+                    const Icon(Icons.folder_shared_rounded,
+                        color: AppColors.primaryBlue, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Supporting Documents',
+                      style: AppTextStyles.titleMedium
+                          .copyWith(fontWeight: FontWeight.w800, fontSize: 16),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 4),
+                Text(
+                  'Upload digital copies or scan original vehicle certificates for RTO compliance and instant approval.',
+                  style: AppTextStyles.bodySmall
+                      .copyWith(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 14),
+
+                // 1. RC Book
+                VehicleDocumentUploadCard(
+                  title: 'RC Book Document',
+                  subtitle: 'Registration Certificate (Front & Back Copy)',
+                  icon: Icons.badge_outlined,
+                  fileName: _rcDocFileName,
+                  documentBytes: _rcDocBytes,
+                  isUploaded: _rcDocFileName != null,
+                  onDocumentPicked: (name, bytes) {
+                    setState(() {
+                      _rcDocFileName = name;
+                      _rcDocBytes = bytes;
+                    });
+                  },
+                  onRemove: () {
+                    setState(() {
+                      _rcDocFileName = null;
+                      _rcDocBytes = null;
+                    });
+                  },
+                ),
+
+                // 2. Pollution Certificate
+                VehicleDocumentUploadCard(
+                  title: 'Pollution Certificate (PUC)',
+                  subtitle: 'Valid Emission Test / Pollution Under Control',
+                  icon: Icons.eco_outlined,
+                  fileName: _pollutionDocFileName,
+                  documentBytes: _pollutionDocBytes,
+                  isUploaded: _pollutionDocFileName != null,
+                  onDocumentPicked: (name, bytes) {
+                    setState(() {
+                      _pollutionDocFileName = name;
+                      _pollutionDocBytes = bytes;
+                    });
+                  },
+                  onRemove: () {
+                    setState(() {
+                      _pollutionDocFileName = null;
+                      _pollutionDocBytes = null;
+                    });
+                  },
+                ),
+
+                // 3. Insurance Document
+                VehicleDocumentUploadCard(
+                  title: 'Vehicle Insurance Policy',
+                  subtitle: 'Commercial Comprehensive / Third-party Policy',
+                  icon: Icons.shield_outlined,
+                  fileName: _insuranceDocFileName,
+                  documentBytes: _insuranceDocBytes,
+                  isUploaded: _insuranceDocFileName != null,
+                  onDocumentPicked: (name, bytes) {
+                    setState(() {
+                      _insuranceDocFileName = name;
+                      _insuranceDocBytes = bytes;
+                    });
+                  },
+                  onRemove: () {
+                    setState(() {
+                      _insuranceDocFileName = null;
+                      _insuranceDocBytes = null;
+                    });
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                CooliCard(
+                  backgroundColor: const Color(0xFFF0FDF4),
+                  border: Border.all(color: AppColors.success.withOpacity(0.3)),
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_user_rounded,
+                          color: AppColors.success, size: 24),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Attached documents are automatically verified and linked to your Partner Profile & RTO record.',
+                          style: AppTextStyles.caption.copyWith(
+                              color: AppColors.success,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
 
               CooliPrimaryButton(
                 label: _isUpdating
                     ? 'UPDATE VEHICLE'
-                    : (isFleetOwner
-                        ? 'REGISTER FLEET TRUCK'
-                        : (isTruckOnly
-                            ? 'REGISTER FREIGHT TRUCK'
-                            : 'REGISTER VEHICLE')),
+                    : (isRental
+                        ? 'REGISTER RENTAL VEHICLE'
+                        : (isFleetOwner
+                            ? 'REGISTER FLEET TRUCK'
+                            : (isTruckOnly
+                                ? 'REGISTER FREIGHT TRUCK'
+                                : 'REGISTER VEHICLE'))),
                 icon: Icons.check_circle_rounded,
                 isLoading: ref.watch(vehicleNotifierProvider).isLoading,
                 onPressed: _onSaveVehicle,

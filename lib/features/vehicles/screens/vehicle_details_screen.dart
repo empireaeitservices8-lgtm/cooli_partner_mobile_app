@@ -26,16 +26,51 @@ class VehicleDetailsScreen extends ConsumerStatefulWidget {
 
 class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
   late Vehicle _currentVehicle;
+  bool _isLoadingDetails = false;
+  String? _detailsError;
 
   @override
   void initState() {
     super.initState();
     _currentVehicle = widget.vehicle;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadRentalDetailsIfNeeded();
+    });
+  }
+
+  Future<void> _loadRentalDetailsIfNeeded() async {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (!partner.isRentalPartner || _currentVehicle.id.trim().isEmpty) {
+      return;
+    }
+    setState(() {
+      _isLoadingDetails = true;
+      _detailsError = null;
+    });
+    try {
+      final detailed = await ref
+          .read(vehicleRepositoryProvider)
+          .getRentalVehicleDetails(_currentVehicle.id);
+      if (mounted) {
+        setState(() {
+          _currentVehicle = detailed;
+          _isLoadingDetails = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoadingDetails = false;
+          _detailsError = 'Could not refresh latest rental vehicle details.';
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final vehicle = _currentVehicle;
+    final isRental = ref.watch(partnerNotifierProvider).partner.isRentalPartner;
 
     return AppScaffold(
       header: BackHeader(
@@ -46,6 +81,30 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         child: Column(
           children: [
+            if (_isLoadingDetails)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 3),
+              ),
+            if (_detailsError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _detailsError!,
+                        style: AppTextStyles.caption
+                            .copyWith(color: AppColors.error),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _loadRentalDetailsIfNeeded,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
             // Hero Header Card (Vehicle Illustration)
             CooliCard(
               padding: const EdgeInsets.all(18),
@@ -103,7 +162,7 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
                   const SizedBox(height: 12),
                   InfoRow(
                       label: 'Vehicle Category',
-                      value: vehicle.typeDisplayName),
+                      value: isRental ? 'Rental' : vehicle.typeDisplayName),
                   InfoRow(label: 'Load Capacity', value: vehicle.capacity),
                   InfoRow(label: 'Fuel / Propulsion', value: vehicle.fuelType),
                   InfoRow(label: 'RC Book Reference', value: vehicle.rcNumber),
@@ -126,7 +185,7 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
             ),
             const SizedBox(height: 24),
 
-            if (!vehicle.isActive) ...[
+            if (!isRental && !vehicle.isActive) ...[
               CooliPrimaryButton(
                 label: 'SET AS ACTIVE VEHICLE',
                 icon: Icons.check_circle_rounded,
@@ -147,34 +206,36 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
               const SizedBox(height: 12),
             ],
 
-            CooliSecondaryButton(
-              label: 'UPDATE VEHICLE DOCUMENTS',
-              icon: Icons.upload_file_rounded,
-              onPressed: () async {
-                final role = ref.read(partnerNotifierProvider).partner.role;
-                if (role == PartnerRole.fleetOwner) {
-                  final updated = await context.push<Vehicle>(
-                    '/vehicles/add',
-                    extra: vehicle,
-                  );
-                  if (updated != null && mounted) {
-                    setState(() {
-                      _currentVehicle = updated;
-                    });
+            if (!isRental) ...[
+              CooliSecondaryButton(
+                label: 'UPDATE VEHICLE DOCUMENTS',
+                icon: Icons.upload_file_rounded,
+                onPressed: () async {
+                  final role = ref.read(partnerNotifierProvider).partner.role;
+                  if (role == PartnerRole.fleetOwner) {
+                    final updated = await context.push<Vehicle>(
+                      '/vehicles/add',
+                      extra: vehicle,
+                    );
+                    if (updated != null && mounted) {
+                      setState(() {
+                        _currentVehicle = updated;
+                      });
+                    }
+                  } else {
+                    context.push('/documents');
                   }
-                } else {
-                  context.push('/documents');
-                }
-              },
-            ),
-            const SizedBox(height: 14),
-            CooliSecondaryButton(
-              label: 'DELETE VEHICLE FROM FLEET',
-              icon: Icons.delete_forever_rounded,
-              textColor: AppColors.error,
-              borderColor: AppColors.error.withOpacity(0.5),
-              onPressed: () => _showDeleteWarningDialog(context, ref, vehicle),
-            ),
+                },
+              ),
+              const SizedBox(height: 14),
+              CooliSecondaryButton(
+                label: 'DELETE VEHICLE FROM FLEET',
+                icon: Icons.delete_forever_rounded,
+                textColor: AppColors.error,
+                borderColor: AppColors.error.withOpacity(0.5),
+                onPressed: () => _showDeleteWarningDialog(context, ref, vehicle),
+              ),
+            ],
           ],
         ),
       ),

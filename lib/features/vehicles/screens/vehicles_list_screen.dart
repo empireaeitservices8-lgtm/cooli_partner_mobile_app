@@ -27,6 +27,7 @@ class VehiclesListScreen extends ConsumerStatefulWidget {
 
 class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
   String _selectedFleetFilter = 'all';
+  bool _showRentalVehiclesList = false;
 
   @override
   void initState() {
@@ -528,11 +529,259 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
     );
   }
 
+  Widget _buildRentalOptionCard({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return CooliCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: color, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyles.titleMedium.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded,
+              color: AppColors.textSecondary, size: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRentalVehiclesTab(
+    BuildContext context,
+    VehicleState vehicleState,
+    Partner partner,
+  ) {
+    const roleColor = AppColors.primaryBlue;
+    final rentalVehicles = vehicleState.vehicles;
+
+    if (!_showRentalVehiclesList) {
+      return AppScaffold(
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Rental Vehicles',
+                style: AppTextStyles.headline.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: roleColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'REGISTERED: RENTAL',
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                    color: roleColor,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'View your rental vehicles or add a new vehicle.',
+                style: AppTextStyles.bodyMedium.copyWith(fontSize: 13),
+              ),
+              const SizedBox(height: 20),
+              _buildRentalOptionCard(
+                icon: Icons.directions_car_rounded,
+                color: roleColor,
+                title: 'View My Vehicles',
+                subtitle: 'See your registered rental vehicles and details',
+                onTap: () {
+                  setState(() => _showRentalVehiclesList = true);
+                  ref
+                      .read(vehicleNotifierProvider.notifier)
+                      .loadVehicles(partner);
+                },
+              ),
+              const SizedBox(height: 12),
+              _buildRentalOptionCard(
+                icon: Icons.add_circle_outline_rounded,
+                color: const Color(0xFF059669),
+                title: 'Add New Vehicle',
+                subtitle: 'Register a new rental vehicle to your profile',
+                onTap: () => context.push('/vehicles/add'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return AppScaffold(
+      body: RefreshIndicator(
+        onRefresh: () =>
+            ref.read(vehicleNotifierProvider.notifier).loadVehicles(partner),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    tooltip: 'Back to options',
+                    onPressed: () =>
+                        setState(() => _showRentalVehiclesList = false),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'My Vehicles',
+                      style: AppTextStyles.headline.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded, color: roleColor),
+                    tooltip: 'Refresh vehicles',
+                    onPressed: () => ref
+                        .read(vehicleNotifierProvider.notifier)
+                        .loadVehicles(partner),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (vehicleState.isLoading)
+                const LoadingState(message: 'Loading rental vehicles...')
+              else if (rentalVehicles.isEmpty && vehicleState.error != null)
+                EmptyState(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Could Not Load Vehicles',
+                  message: vehicleState.error!,
+                  actionLabel: 'RETRY',
+                  onAction: () => ref
+                      .read(vehicleNotifierProvider.notifier)
+                      .loadVehicles(partner),
+                )
+              else if (rentalVehicles.isEmpty)
+                EmptyState(
+                  icon: Icons.directions_car_rounded,
+                  title: 'No Rental Vehicles Yet',
+                  message: 'Add a new rental vehicle to see it listed here.',
+                  actionLabel: 'ADD NEW VEHICLE',
+                  onAction: () => context.push('/vehicles/add'),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: rentalVehicles.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final vehicle = rentalVehicles[index];
+                    final vehicleName = vehicle.makeModel.trim().isNotEmpty
+                        ? vehicle.makeModel.trim()
+                        : (vehicle.registrationNumber.trim().isNotEmpty
+                            ? vehicle.registrationNumber.trim()
+                            : 'Rental Vehicle');
+                    return CooliCard(
+                      onTap: () {
+                        context.push('/vehicles/details', extra: vehicle);
+                      },
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 16),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: roleColor.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.directions_car_rounded,
+                              color: roleColor,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              vehicleName,
+                              style: AppTextStyles.titleMedium.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vehicleState = ref.watch(vehicleNotifierProvider);
     final partner = ref.watch(partnerNotifierProvider).partner;
     final allVehicles = vehicleState.vehicles;
+
+    final isRental = partner.isRentalPartner ||
+        (vehicleState.porterVehicleDetails?.vehicleType
+                .toLowerCase()
+                .contains('rental') ??
+            false);
+    if (isRental) {
+      return _buildRentalVehiclesTab(context, vehicleState, partner);
+    }
 
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
     final isPorterOrRider = partner.role == PartnerRole.porter ||

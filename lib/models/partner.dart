@@ -106,6 +106,9 @@ class Partner {
   final String city;
   final DateTime joinedAt;
 
+  bool get isRentalPartner =>
+      (vehicleType?.trim().toLowerCase().contains('rental') ?? false);
+
   const Partner({
     required this.id,
     required this.name,

@@ -55,6 +55,10 @@ class ApiEndpoints {
 
   // Shared Vehicles
   static const String vehicles = '/api/vehicles/';
+  static const String addRentalVehicle = '/api/vehicles/add/';
+  static const String rentalVehicles = '/api/rental/vehicles/';
+  static String rentalVehicleById(dynamic id) => '/api/rental/vehicles/$id/';
+
   static String vehicleById(dynamic id) => '/api/vehicles/$id/';
   static String updateVehicleStatus(dynamic id) =>
       '/api/vehicles/$id/update_status/';
