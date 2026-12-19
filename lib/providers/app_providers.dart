@@ -78,3 +78,8 @@ final supportRepositoryProvider = Provider<SupportRepository>((ref) {
 final locationServiceProvider = Provider<LocationService>((ref) {
   return PartnerLocationService();
 });
+
+final bookingsRequestedSubTabProvider = StateProvider<int?>((ref) => null);
+
+final fleetAssignedBookingVehiclesProvider =
+    StateProvider<Map<String, String>>((ref) => const {});

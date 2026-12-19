@@ -108,7 +108,13 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: '/bookings',
-      builder: (context, state) => const MainShellScreen(initialTab: 1),
+      builder: (context, state) {
+        final tabParam = int.tryParse(state.uri.queryParameters['tab'] ?? '');
+        return MainShellScreen(
+          initialTab: 1,
+          initialBookingsTab: tabParam,
+        );
+      },
     ),
     GoRoute(
       path: '/earnings',

@@ -11,10 +11,12 @@ import '../../profile/screens/profile_screen.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
   final int initialTab;
+  final int? initialBookingsTab;
 
   const MainShellScreen({
     super.key,
     this.initialTab = 0,
+    this.initialBookingsTab,
   });
 
   @override
@@ -43,6 +45,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant MainShellScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab) {
+      _currentIndex = widget.initialTab;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final partner = ref.watch(partnerNotifierProvider).partner;
     final showBookings = partner.role != PartnerRole.porter &&
@@ -52,7 +62,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
     final pages = [
       DriverHomeScreen(isActive: effectiveIndex == 0),
-      const JobsDashboardScreen(),
+      JobsDashboardScreen(initialTabIndex: widget.initialBookingsTab),
       const EarningsDashboardScreen(),
       const VehiclesListScreen(),
       const ProfileScreen(),

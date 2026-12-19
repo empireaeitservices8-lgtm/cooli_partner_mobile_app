@@ -141,6 +141,7 @@ class RouteRow extends StatelessWidget {
   final String destination;
   final String? distanceText;
   final String? etaText;
+  final bool isCompact;
 
   const RouteRow({
     super.key,
@@ -148,10 +149,17 @@ class RouteRow extends StatelessWidget {
     required this.destination,
     this.distanceText,
     this.etaText,
+    this.isCompact = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final dotSize = isCompact ? 10.0 : 12.0;
+    final locationStyle = AppTextStyles.body.copyWith(
+      fontWeight: FontWeight.w600,
+      fontSize: isCompact ? 13.5 : null,
+    );
+
     return Column(
       children: [
         Row(
@@ -159,47 +167,47 @@ class RouteRow extends StatelessWidget {
           children: [
             Column(
               children: [
-                const SizedBox(height: 3),
+                SizedBox(height: isCompact ? 2 : 3),
                 Container(
-                  width: 12,
-                  height: 12,
+                  width: dotSize,
+                  height: dotSize,
                   decoration: BoxDecoration(
                     color: AppColors.success,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: Border.all(color: Colors.white, width: isCompact ? 1.5 : 2),
                   ),
                 ),
                 Container(
-                  width: 2,
-                  height: 32,
+                  width: isCompact ? 1.5 : 2,
+                  height: isCompact ? 18 : 32,
                   color: AppColors.cardBorder,
                 ),
                 Container(
-                  width: 12,
-                  height: 12,
+                  width: dotSize,
+                  height: dotSize,
                   decoration: BoxDecoration(
                     color: AppColors.error,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: Border.all(color: Colors.white, width: isCompact ? 1.5 : 2),
                   ),
                 ),
               ],
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: isCompact ? 10 : 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     pickup,
-                    style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+                    style: locationStyle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: isCompact ? 8 : 20),
                   Text(
                     destination,
-                    style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+                    style: locationStyle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -213,21 +221,27 @@ class RouteRow extends StatelessWidget {
                 children: [
                   if (distanceText != null)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isCompact ? 7 : 8,
+                        vertical: isCompact ? 2 : 3,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         distanceText!,
-                        style: AppTextStyles.captionBold.copyWith(fontSize: 11),
+                        style: AppTextStyles.captionBold.copyWith(
+                          fontSize: isCompact ? 10.5 : 11,
+                        ),
                       ),
                     ),
                   if (etaText != null) ...[
-                    const SizedBox(height: 8),
+                    SizedBox(height: isCompact ? 4 : 8),
                     Text(
                       etaText!,
                       style: AppTextStyles.caption.copyWith(
+                        fontSize: isCompact ? 11 : null,
                         color: AppColors.primaryBlue,
                         fontWeight: FontWeight.w700,
                       ),

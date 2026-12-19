@@ -428,8 +428,14 @@ class LoadApiModel {
       expectedFareMax: double.tryParse(
           json['expected_fare_max']?.toString() ?? ''),
       customerName: userMap?['username']?.toString(),
-      customerPhone:
-          (json['user_mobile'] ?? userMap?['mobile'])?.toString(),
+      customerPhone: [
+        json['user_mobile'],
+        userMap?['mobile'],
+        json['customer_mobile'],
+        json['phone'],
+      ]
+          .map((e) => e?.toString().trim() ?? '')
+          .firstWhere((e) => e.isNotEmpty, orElse: () => ''),
       paymentMethod:
           (json['payment_method_display'] ?? json['payment_method'])?.toString(),
       bidId: (parsedBidId != null &&
@@ -619,6 +625,7 @@ class QuotationApiModel {
   final double quotedPrice;
   final String status;
   final String? createdAt;
+  final String? loadCode;
 
   QuotationApiModel({
     this.id,
@@ -626,15 +633,20 @@ class QuotationApiModel {
     required this.quotedPrice,
     this.status = 'submitted',
     this.createdAt,
+    this.loadCode,
   });
 
   factory QuotationApiModel.fromJson(Map<String, dynamic> json) {
     return QuotationApiModel(
-      id: json['id'],
+      id: json['bid_id'] ?? json['id'],
       loadId: json['load'] ?? json['load_id'],
-      quotedPrice: double.tryParse(json['quoted_price']?.toString() ?? '0.0') ?? 0.0,
+      quotedPrice: double.tryParse(
+              (json['quoted_price'] ?? json['bid_amount'] ?? '0.0')
+                  .toString()) ??
+          0.0,
       status: json['status']?.toString() ?? 'submitted',
       createdAt: json['created_at']?.toString(),
+      loadCode: json['load_code']?.toString(),
     );
   }
 

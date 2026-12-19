@@ -121,12 +121,17 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
   Widget build(BuildContext context) {
     final porterState = ref.watch(porterNotifierProvider);
     final locationState = ref.watch(locationNotifierProvider);
+    final isBlackbuck =
+        ref.watch(partnerNotifierProvider).partner.role ==
+            PartnerRole.truckDriver;
     final job = porterState.job;
 
     if (job == null) {
       return AppScaffold(
         header: BackHeader(
-          title: widget.isFleetMode ? 'Fleet Cargo Delivery' : 'Porter Logistics',
+          title: widget.isFleetMode
+              ? (isBlackbuck ? 'Delivery' : 'Fleet Cargo Delivery')
+              : 'Porter Logistics',
           onBack: () => context.pop(),
         ),
         body: Center(
@@ -227,7 +232,7 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
     return AppScaffold(
       header: BackHeader(
         title: widget.isFleetMode
-            ? 'Fleet Cargo Delivery'
+            ? (isBlackbuck ? 'Delivery' : 'Fleet Cargo Delivery')
             : 'Porter Goods Delivery',
         onBack: () => context.pop(),
         actions: [

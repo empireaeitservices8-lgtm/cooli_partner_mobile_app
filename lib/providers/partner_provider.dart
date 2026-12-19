@@ -103,6 +103,8 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
       final effectiveProfile = _resolveEffectivePartner(profile);
       ApiConsoleLogger.isFleetMode =
           effectiveProfile.role == PartnerRole.fleetOwner;
+      ApiConsoleLogger.isBlackbuckMode =
+          effectiveProfile.role == PartnerRole.truckDriver;
       state = state.copyWith(
           partner: effectiveProfile, isLoading: false, error: null);
       await _syncBackendOnlineState(profile);
@@ -180,6 +182,8 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     final effectivePartner = _resolveEffectivePartner(partner);
     ApiConsoleLogger.isFleetMode =
         effectivePartner.role == PartnerRole.fleetOwner;
+    ApiConsoleLogger.isBlackbuckMode =
+        effectivePartner.role == PartnerRole.truckDriver;
     state = state.copyWith(partner: effectivePartner);
     await _syncBackendOnlineState(partner);
     await ref

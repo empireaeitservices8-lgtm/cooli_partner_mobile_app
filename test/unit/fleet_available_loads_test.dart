@@ -9,10 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cooli_partner/core/network/api_endpoints.dart';
 import 'package:cooli_partner/core/network/dio_client.dart';
 import 'package:cooli_partner/core/widgets/selection_widgets.dart';
+import 'package:cooli_partner/features/earnings/screens/earnings_dashboard_screen.dart';
+import 'package:cooli_partner/features/home/screens/main_shell_screen.dart';
 import 'package:cooli_partner/features/jobs/screens/jobs_dashboard_screen.dart';
+import 'package:cooli_partner/features/porter/screens/porter_dashboard_screen.dart';
 import 'package:cooli_partner/features/truck/screens/bid_submitted_success_screen.dart';
 import 'package:cooli_partner/features/truck/screens/truck_bid_screen.dart';
 import 'package:cooli_partner/features/truck/screens/truck_bids_history_screen.dart';
+import 'package:cooli_partner/features/truck/screens/truck_dashboard_screen.dart';
 import 'package:cooli_partner/models/api/api_models.dart';
 import 'package:cooli_partner/models/models.dart';
 import 'package:cooli_partner/providers/providers.dart';
@@ -23,6 +27,7 @@ class _StubAvailableLoadsAdapter implements HttpClientAdapter {
   RequestOptions? lastOptions;
   final List<RequestOptions> recordedRequests = [];
   Map<String, dynamic>? bidDetails72Override;
+  List<Map<String, dynamic>>? vehiclesOverride;
 
   static const List<Map<String, dynamic>> sampleResponse = [
     {
@@ -286,6 +291,27 @@ class _StubAvailableLoadsAdapter implements HttpClientAdapter {
         },
       );
     }
+    if (options.uri.path == ApiEndpoints.fleetBidDetails(40)) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'bid_id': 40,
+          'status': 'rejected',
+          'load_code': 'LOAD-2026-066',
+          'pickup_location': 'Kakkanad, Keralam',
+          'drop_location': 'Bengaluru, Karnataka',
+          'material_type': 'Construction Material',
+          'load_weight': '1020 Tons',
+          'truck_type': 'Open Body 10-20T',
+          'pickup_datetime': '2026-12-17T10:00:00',
+          'amount': '22000.00',
+          'payment_method': 'Cash',
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     if (options.uri.path == ApiEndpoints.fleetBidDetails(72)) {
       return ResponseBody.fromString(
         jsonEncode(
@@ -305,6 +331,63 @@ class _StubAvailableLoadsAdapter implements HttpClientAdapter {
                 'payment_method': null,
               },
         ),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (options.uri.path == ApiEndpoints.fleetCargoWorkflow(66)) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'id': 66,
+          'local_id': 366,
+          'status': 'accepted',
+          'service_type': 'transport',
+          'partner_type': 'fleet_owner',
+          'pickup_location': 'Kakkanad, Keralam',
+          'pickup_lat': 10.0039,
+          'pickup_lng': 76.3757,
+          'drop_location': 'Bengaluru, Karnataka',
+          'drop_lat': 12.9716,
+          'drop_lng': 77.5946,
+          'goods_category': 'construction_material',
+          'goods_weight': '1020.00',
+          'estimated_fare': '18500.00',
+          'final_fare': '18500.00',
+          'parcel_stage': 'booking_accepted',
+          'load_id': 'LOAD-2026-066',
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (options.uri.path == ApiEndpoints.fleetCargoGoingToPickup(66)) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'message': 'Booking status updated successfully',
+          'booking_id': 66,
+          'status': 'driver_arriving',
+          'pickup_location': 'Kakkanad, Keralam',
+          'pickup_lat': 10.0039,
+          'pickup_lng': 76.3757,
+          'drop_location': 'Bengaluru, Karnataka',
+          'drop_lat': 12.9716,
+          'drop_lng': 77.5946,
+          'parcel_stage': 'going_to_pickup',
+          'load_id': 'LOAD-2026-066',
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (options.uri.path == ApiEndpoints.vehicles) {
+      return ResponseBody.fromString(
+        jsonEncode(vehiclesOverride ?? const []),
         200,
         headers: {
           Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -545,8 +628,10 @@ void main() {
       expect(find.text('LOAD-2026-074'), findsOneWidget);
       expect(find.text('Open Body 10-20T'), findsNothing);
       expect(find.text('₹18500'), findsWidgets);
+      expect(find.text('CALL'), findsWidgets);
       expect(find.text('BID'), findsWidgets);
-      expect(find.text('ACCEPT'), findsWidgets);
+      expect(find.text('ACCEPT'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
     },
   );
 
@@ -584,6 +669,10 @@ void main() {
       expect(find.text('Material'), findsWidgets);
       expect(find.text('LOAD-2026-074'), findsOneWidget);
       expect(find.text('₹18500'), findsWidgets);
+      expect(find.text('CALL'), findsWidgets);
+      expect(find.text('BID'), findsWidgets);
+      expect(find.text('ACCEPT'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
     },
   );
 
@@ -980,7 +1069,7 @@ void main() {
   );
 
   testWidgets(
-    'Fleet Bookings -> Accepted includes DETAILS button that calls GET /api/fleet/bids/72/ while BlackBuck omits it',
+    'BlackBuck and Fleet Bookings -> Accepted includes DETAILS button that calls GET /api/fleet/bids/72/',
     (tester) async {
       final apiRepo = DriverApiRepositoryImpl(client: client);
       (client.dio.httpClientAdapter as _StubAvailableLoadsAdapter)
@@ -1036,7 +1125,27 @@ void main() {
       await tester.tap(find.text('Accepted'));
       await tester.pumpAndSettle();
       expect(find.text('START'), findsOneWidget);
-      expect(find.text('DETAILS'), findsNothing);
+      expect(find.text('DETAILS'), findsOneWidget);
+
+      await tester.tap(find.text('DETAILS'));
+      await tester.pumpAndSettle();
+
+      expect(
+        (client.dio.httpClientAdapter as _StubAvailableLoadsAdapter)
+            .lastOptions
+            ?.uri
+            .path,
+        ApiEndpoints.fleetBidDetails(72),
+      );
+      expect(find.text('Bid Status Details'), findsOneWidget);
+      expect(find.text('Cash'), findsOneWidget);
+      expect(find.text('₹ 22,000'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('CLOSE'));
+      await tester.tap(find.text('CLOSE'));
+      await tester.pumpAndSettle();
+      (client.dio.httpClientAdapter as _StubAvailableLoadsAdapter).lastOptions =
+          null;
 
       await tester.pumpWidget(
         ProviderScope(
@@ -1065,7 +1174,7 @@ void main() {
       await tester.tap(find.text('Accepted'));
       await tester.pumpAndSettle();
 
-      expect(find.text('START'), findsOneWidget);
+      expect(find.text('ASSIGN'), findsOneWidget);
       expect(find.text('DETAILS'), findsOneWidget);
 
       await tester.tap(find.text('DETAILS'));
@@ -1095,7 +1204,7 @@ void main() {
   );
 
   testWidgets(
-    'Fleet Bookings -> Available ACCEPT calls POST /api/fleet/bids/72/accept/',
+    'Fleet Truck Marketplace ACCEPT calls POST /api/fleet/bids/72/accept/',
     (tester) async {
       final apiRepo = DriverApiRepositoryImpl(client: client);
       final adapter = client.dio.httpClientAdapter as _StubAvailableLoadsAdapter;
@@ -1116,7 +1225,7 @@ void main() {
         routes: [
           GoRoute(
             path: '/',
-            builder: (_, __) => const JobsDashboardScreen(),
+            builder: (_, __) => const TruckDashboardScreen(),
           ),
           GoRoute(
             path: '/truck/details',
@@ -1225,6 +1334,669 @@ void main() {
       expect(find.text('Bid Sent ✓'), findsNothing);
     },
   );
+
+  testWidgets(
+    'BlackBuck and Fleet tapping VIEW on BidSubmittedSuccessScreen goes to Bookings -> All Bids',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final driverBidRepo = _SingleBidRepository(
+        Bid(
+          id: '72',
+          loadId: '79',
+          partnerId: '112',
+          loadTitle: 'LOAD-2026-079',
+          routeSummary: 'Open Body 10-20T',
+          customerOfferedPrice: 22000,
+          yourBidAmount: 22000,
+          status: BidStatus.active,
+          submittedAt: DateTime(2026, 12, 18, 12),
+          rawStatus: 'pending',
+        ),
+      );
+
+      final blackbuckRouter = GoRouter(
+        initialLocation: '/truck/bid-submitted',
+        routes: [
+          GoRoute(
+            path: '/bookings',
+            builder: (_, state) {
+              final tabParam =
+                  int.tryParse(state.uri.queryParameters['tab'] ?? '');
+              return MainShellScreen(
+                initialTab: 1,
+                initialBookingsTab: tabParam,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/truck/bid-submitted',
+            builder: (_, __) => const BidSubmittedSuccessScreen(bidAmount: 22000),
+          ),
+          GoRoute(
+            path: '/truck/bids',
+            builder: (_, __) => const Scaffold(body: Text('Fleet Bids Page')),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.truckDriver),
+            ),
+            jobRepositoryProvider.overrideWithValue(_EmptyJobRepository()),
+            bidRepositoryProvider.overrideWithValue(driverBidRepo),
+          ],
+          child: MaterialApp.router(routerConfig: blackbuckRouter),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('VIEW'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(JobsDashboardScreen), findsOneWidget);
+      expect(find.text('LOAD-2026-079'), findsOneWidget);
+      expect(find.text('VIEW BID STATUS'), findsOneWidget);
+      expect(find.text('Fleet Bids Page'), findsNothing);
+
+      final fleetRouter = GoRouter(
+        initialLocation: '/truck/bid-submitted',
+        routes: [
+          GoRoute(
+            path: '/bookings',
+            builder: (_, state) {
+              final tabParam =
+                  int.tryParse(state.uri.queryParameters['tab'] ?? '');
+              return MainShellScreen(
+                initialTab: 1,
+                initialBookingsTab: tabParam,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/truck/bid-submitted',
+            builder: (_, __) => const BidSubmittedSuccessScreen(bidAmount: 22000),
+          ),
+          GoRoute(
+            path: '/truck/bids',
+            builder: (_, __) => const Scaffold(body: Text('Fleet Bids Page')),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.fleetOwner),
+            ),
+            jobRepositoryProvider.overrideWithValue(_EmptyJobRepository()),
+            bidRepositoryProvider.overrideWithValue(driverBidRepo),
+          ],
+          child: MaterialApp.router(routerConfig: fleetRouter),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('VIEW'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(JobsDashboardScreen), findsOneWidget);
+      expect(find.text('LOAD-2026-079'), findsOneWidget);
+      expect(find.text('VIEW BID STATUS'), findsOneWidget);
+      expect(find.text('Fleet Bids Page'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
+  testWidgets(
+    'Fleet and BlackBuck Available CALL button fits on narrow screens and reports unavailable customer phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final loadNoPhone = LoadApiModel.fromJson({
+        'id': 79,
+        'load_id': 'LOAD-2026-079',
+        'status': 'bidding',
+        'pickup_location': 'Kochi, Keralam',
+        'drop_location': 'Bengaluru, Karnataka',
+        'material_type_display': 'Construction Material',
+        'load_weight': '20.00',
+        'truck_type_display': 'Open Body 10-20T',
+        'expected_fare_min': '22000.00',
+      }).toTruckLoad();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              _SingleLoadTruckRepository(loadNoPhone),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.truckDriver),
+            ),
+            jobRepositoryProvider.overrideWithValue(_EmptyJobRepository()),
+            bidRepositoryProvider.overrideWithValue(_EmptyBidRepository()),
+          ],
+          child: const MaterialApp(home: JobsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('CALL'), findsOneWidget);
+      expect(find.text('BID'), findsOneWidget);
+      expect(find.text('ACCEPT'), findsNothing);
+
+      await tester.ensureVisible(find.text('CALL'));
+      await tester.tap(find.text('CALL'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Customer phone number is unavailable.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'BlackBuck Bookings -> All Bids -> VIEW BID STATUS calls GET /api/fleet/bids/40/ and displays rejected details',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final bid40Repo = _SingleBidRepository(
+        Bid(
+          id: '40',
+          loadId: '66',
+          partnerId: '112',
+          loadTitle: 'LOAD-2026-066',
+          routeSummary: 'Open Body 10-20T',
+          customerOfferedPrice: 22000,
+          yourBidAmount: 22000,
+          status: BidStatus.rejected,
+          submittedAt: DateTime(2026, 12, 17, 10),
+          rawStatus: 'rejected',
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.truckDriver),
+            ),
+            jobRepositoryProvider.overrideWithValue(_EmptyJobRepository()),
+            bidRepositoryProvider.overrideWithValue(bid40Repo),
+          ],
+          child: const MaterialApp(home: JobsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('All Bids'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All Bids'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('VIEW BID STATUS').first);
+      await tester.pumpAndSettle();
+
+      expect(
+        (client.dio.httpClientAdapter as _StubAvailableLoadsAdapter)
+            .lastOptions
+            ?.uri
+            .path,
+        ApiEndpoints.fleetBidDetails(40),
+      );
+      expect(find.text('Bid Status Details'), findsOneWidget);
+      expect(find.text('Rejected'), findsWidgets);
+      expect(find.text('Kakkanad, Keralam'), findsOneWidget);
+      expect(find.text('Bengaluru, Karnataka'), findsOneWidget);
+      expect(find.text('Construction Material'), findsOneWidget);
+      expect(find.text('1020 Tons'), findsOneWidget);
+      expect(find.text('Open Body 10-20T'), findsWidgets);
+      expect(find.text('17 Dec 2026, 10:00 AM'), findsOneWidget);
+      expect(find.text('₹ 22,000'), findsOneWidget);
+      expect(find.text('Cash'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BlackBuck Bookings -> Accepted -> DETAILS calls GET /api/fleet/bids/40/ and displays response details',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final acceptedJob = BookingApiModel.fromJson({
+        'id': 66,
+        'bid_id': 40,
+        'status': 'driver_assigned',
+        'partner_type': 'truck_driver',
+        'service_type': 'transport',
+        'load_code': 'LOAD-2026-066',
+        'pickup_location': 'Kakkanad, Keralam',
+        'drop_location': 'Bengaluru, Karnataka',
+        'estimated_fare': '22000.00',
+        'vehicle_type': 'Open Body 10-20T',
+        'goods_category': 'Construction Material',
+        'goods_weight': '1020.00',
+      }).toJob(overrideStatus: JobStatus.accepted);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.truckDriver),
+            ),
+            jobRepositoryProvider.overrideWithValue(
+              _SingleAcceptedJobRepository(acceptedJob),
+            ),
+            bidRepositoryProvider.overrideWithValue(_EmptyBidRepository()),
+          ],
+          child: const MaterialApp(home: JobsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accepted'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DETAILS'), findsOneWidget);
+      await tester.tap(find.text('DETAILS'));
+      await tester.pumpAndSettle();
+
+      expect(
+        (client.dio.httpClientAdapter as _StubAvailableLoadsAdapter)
+            .lastOptions
+            ?.uri
+            .path,
+        ApiEndpoints.fleetBidDetails(40),
+      );
+      expect(find.text('Bid Status Details'), findsOneWidget);
+      expect(find.text('Rejected'), findsWidgets);
+      expect(find.text('Kakkanad, Keralam'), findsWidgets);
+      expect(find.text('Bengaluru, Karnataka'), findsWidgets);
+      expect(find.text('Construction Material'), findsOneWidget);
+      expect(find.text('1020 Tons'), findsOneWidget);
+      expect(find.text('Open Body 10-20T'), findsWidgets);
+      expect(find.text('17 Dec 2026, 10:00 AM'), findsOneWidget);
+      expect(find.text('₹ 22,000'), findsOneWidget);
+      expect(find.text('Cash'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Earnings screen displays My Earnings without back button',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            earningsRepositoryProvider.overrideWithValue(_EmptyEarningsRepository()),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.fleetOwner),
+            ),
+          ],
+          child: const MaterialApp(home: EarningsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('My Earnings'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'BlackBuck Bookings -> Accepted -> START opens Fleet Cargo Delivery screen and calls fleet cargo workflow APIs',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final adapter = client.dio.httpClientAdapter as _StubAvailableLoadsAdapter;
+      final acceptedJob = BookingApiModel.fromJson({
+        'id': 66,
+        'bid_id': 40,
+        'status': 'driver_assigned',
+        'partner_type': 'truck_driver',
+        'service_type': 'transport',
+        'load_code': 'LOAD-2026-066',
+        'pickup_location': 'Kakkanad, Keralam',
+        'drop_location': 'Bengaluru, Karnataka',
+        'estimated_fare': '18500.00',
+        'vehicle_type': 'Open Body 10-20T',
+        'goods_category': 'Construction Material',
+        'goods_weight': '1020.00',
+      }).toJob(overrideStatus: JobStatus.accepted);
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => const JobsDashboardScreen(),
+          ),
+          GoRoute(
+            path: '/fleet/delivery',
+            builder: (_, state) {
+              final job = state.extra is Job ? state.extra as Job : null;
+              return PorterDashboardScreen(initialJob: job, isFleetMode: true);
+            },
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            porterRepositoryProvider.overrideWithValue(
+              ApiPorterRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.truckDriver),
+            ),
+            jobRepositoryProvider.overrideWithValue(
+              _SingleAcceptedJobRepository(acceptedJob),
+            ),
+            bidRepositoryProvider.overrideWithValue(_EmptyBidRepository()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accepted'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('START'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(PorterDashboardScreen), findsOneWidget);
+      expect(find.text('Delivery'), findsOneWidget);
+      expect(find.text('Fleet Cargo Delivery'), findsNothing);
+      expect(find.text('NAVIGATE TO PICKUP'), findsOneWidget);
+      expect(
+        adapter.recordedRequests.any(
+          (r) => r.method == 'GET' && r.uri.path == ApiEndpoints.fleetCargoWorkflow(66),
+        ),
+        isTrue,
+      );
+
+      await tester.ensureVisible(find.text('NAVIGATE TO PICKUP'));
+      await tester.tap(find.text('NAVIGATE TO PICKUP'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(
+        adapter.recordedRequests.any(
+          (r) =>
+              r.method == 'POST' &&
+              r.uri.path == ApiEndpoints.fleetCargoGoingToPickup(66),
+        ),
+        isTrue,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
+  testWidgets(
+    'Fleet Bookings -> Accepted shows ASSIGN first, calls GET /api/vehicles/ with KA 12 H5134, and changes ASSIGN to START',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final adapter = client.dio.httpClientAdapter as _StubAvailableLoadsAdapter;
+      adapter.vehiclesOverride = [
+        {
+          'id': 12,
+          'vehicle_number': 'KA 12 H5134',
+          'brand': 'Tata',
+          'model': '407',
+          'vehicle_type': 'heavy_truck',
+          'status': 'available',
+        },
+      ];
+      final acceptedJob = BookingApiModel.fromJson({
+        'id': 66,
+        'bid_id': 72,
+        'status': 'driver_assigned',
+        'partner_type': 'fleet_owner',
+        'service_type': 'transport',
+        'load_code': 'LOAD-2026-066',
+        'pickup_location': 'Kakkanad, Keralam',
+        'drop_location': 'Bengaluru, Karnataka',
+        'estimated_fare': '18500.00',
+        'vehicle_type': 'Open Body 10-20T',
+        'goods_category': 'Construction Material',
+        'goods_weight': '1020.00',
+      }).toJob(overrideStatus: JobStatus.accepted);
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => const JobsDashboardScreen(),
+          ),
+          GoRoute(
+            path: '/fleet/delivery',
+            builder: (_, state) {
+              final job = state.extra is Job ? state.extra as Job : null;
+              return PorterDashboardScreen(initialJob: job, isFleetMode: true);
+            },
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            porterRepositoryProvider.overrideWithValue(
+              ApiPorterRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.fleetOwner),
+            ),
+            jobRepositoryProvider.overrideWithValue(
+              _SingleAcceptedJobRepository(acceptedJob),
+            ),
+            bidRepositoryProvider.overrideWithValue(_EmptyBidRepository()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Accepted'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accepted'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ASSIGN'), findsOneWidget);
+      expect(find.text('START'), findsNothing);
+
+      await tester.tap(find.text('ASSIGN'));
+      await tester.pumpAndSettle();
+
+      expect(
+        adapter.recordedRequests.any(
+          (r) => r.method == 'GET' && r.uri.path == ApiEndpoints.vehicles,
+        ),
+        isTrue,
+      );
+      expect(find.text('Assign Vehicle'), findsOneWidget);
+      expect(find.text('KA 12 H5134'), findsOneWidget);
+
+      await tester.tap(find.text('ASSIGN VEHICLE'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('START'), findsOneWidget);
+      expect(find.text('ASSIGN'), findsNothing);
+
+      await tester.tap(find.text('START'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(PorterDashboardScreen), findsOneWidget);
+      expect(find.text('Fleet Cargo Delivery'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
+  testWidgets(
+    'Fleet and BlackBuck Bookings -> Completed hides START button',
+    (tester) async {
+      final apiRepo = DriverApiRepositoryImpl(client: client);
+      final completedJob = BookingApiModel.fromJson({
+        'id': 66,
+        'status': 'trip_completed',
+        'partner_type': 'fleet_owner',
+        'service_type': 'transport',
+        'load_code': 'LOAD-2026-066',
+        'pickup_location': 'Kakkanad, Keralam',
+        'drop_location': 'Bengaluru, Karnataka',
+        'estimated_fare': '18500.00',
+        'vehicle_type': 'Open Body 10-20T',
+        'goods_category': 'Construction Material',
+        'goods_weight': '1020.00',
+      }).toJob(overrideStatus: JobStatus.completed);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.fleetOwner),
+            ),
+            jobRepositoryProvider.overrideWithValue(
+              _SingleHistoryJobRepository(completedJob),
+            ),
+            bidRepositoryProvider.overrideWithValue(_EmptyBidRepository()),
+          ],
+          child: const MaterialApp(home: JobsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Completed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Completed'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kakkanad'), findsOneWidget);
+      expect(find.text('START'), findsNothing);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            dioClientProvider.overrideWithValue(client),
+            driverApiRepositoryProvider.overrideWithValue(apiRepo),
+            truckRepositoryProvider.overrideWithValue(
+              ApiTruckRepository(apiRepo),
+            ),
+            profileRepositoryProvider.overrideWithValue(
+              _FakeFleetProfileRepository(role: PartnerRole.truckDriver),
+            ),
+            jobRepositoryProvider.overrideWithValue(
+              _SingleHistoryJobRepository(completedJob),
+            ),
+            bidRepositoryProvider.overrideWithValue(_EmptyBidRepository()),
+          ],
+          child: const MaterialApp(home: JobsDashboardScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Completed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Completed'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kakkanad'), findsOneWidget);
+      expect(find.text('START'), findsNothing);
+    },
+  );
+}
+
+class _SingleHistoryJobRepository extends _EmptyJobRepository {
+  final Job job;
+  _SingleHistoryJobRepository(this.job);
+
+  @override
+  Future<List<Job>> getJobHistory({JobType? filterType}) async => [job];
+}
+
+class _EmptyEarningsRepository extends Fake implements EarningsRepository {
+  @override
+  Future<EarningsDashboardData> getEarningsDashboardData({
+    required DateTime selectedMonth,
+    required DateTime selectedDate,
+    bool isPorter = false,
+    bool isBlackbuck = false,
+    bool isFleetOwner = false,
+    dynamic driverId,
+    int? userId,
+  }) async =>
+      const EarningsDashboardData(
+        summary: EarningsSummary(
+          totalGross: 0,
+          netEarnings: 0,
+          commissionDeducted: 0,
+          bonuses: 0,
+          completedTrips: 0,
+          onlineHours: 0,
+          todayEarnings: 0,
+          weekEarnings: 0,
+          monthEarnings: 0,
+        ),
+      );
 }
 
 class _SingleLoadTruckRepository extends Fake implements TruckRepository {

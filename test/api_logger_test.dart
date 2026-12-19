@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:cooli_partner/core/network/api_logger.dart';
@@ -223,4 +225,78 @@ void main() {
     expect(parsed[4].name, 'BMW');
     expect(parsed[4].description, 'VIP RIDE');
   });
+
+  test('ApiConsoleLogger prints BlackBuck API request and response in terminal',
+      () async {
+    final prevDebugPrint = debugPrint;
+    final prevFleetMode = ApiConsoleLogger.isFleetMode;
+    final prevBlackbuckMode = ApiConsoleLogger.isBlackbuckMode;
+    final printed = <String>[];
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) printed.add(message);
+    };
+
+    try {
+      final dio = Dio(BaseOptions(baseUrl: ApiEndpoints.baseUrl));
+      dio.httpClientAdapter = _JsonStubAdapter();
+      dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
+
+      // Rider/Porter mode: shared endpoint stays silent, exclusive blackbuck prints
+      ApiConsoleLogger.isFleetMode = false;
+      ApiConsoleLogger.isBlackbuckMode = false;
+      await dio.get(ApiEndpoints.availableLoads);
+      expect(printed, isEmpty);
+
+      await dio.get(ApiEndpoints.blackbuckEarnings);
+      expect(
+        printed.any((line) => line.contains('[BLACKBUCK API]')),
+        isTrue,
+      );
+      expect(
+        printed.any((line) => line.contains('[BLACKBUCK RESPONSE: 200]')),
+        isTrue,
+      );
+
+      // BlackBuck mode: prints all BlackBuck requests & responses
+      printed.clear();
+      ApiConsoleLogger.isBlackbuckMode = true;
+      await dio.get(ApiEndpoints.availableLoads);
+      expect(
+        printed.any((line) =>
+            line.contains('[BLACKBUCK API]') &&
+            line.contains(ApiEndpoints.availableLoads)),
+        isTrue,
+      );
+      expect(
+        printed.any((line) =>
+            line.contains('[BLACKBUCK RESPONSE: 200]') &&
+            line.contains(ApiEndpoints.availableLoads)),
+        isTrue,
+      );
+    } finally {
+      debugPrint = prevDebugPrint;
+      ApiConsoleLogger.isFleetMode = prevFleetMode;
+      ApiConsoleLogger.isBlackbuckMode = prevBlackbuckMode;
+    }
+  });
+}
+
+class _JsonStubAdapter implements HttpClientAdapter {
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode({'ok': true}),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
 }

@@ -72,6 +72,10 @@ class TruckNotifier extends StateNotifier<TruckState> {
     final partner = ref.read(partnerNotifierProvider).partner;
     if (partner.role == PartnerRole.fleetOwner) {
       ApiConsoleLogger.isFleetMode = true;
+      ApiConsoleLogger.isBlackbuckMode = false;
+    } else if (partner.role == PartnerRole.truckDriver) {
+      ApiConsoleLogger.isFleetMode = false;
+      ApiConsoleLogger.isBlackbuckMode = true;
     }
     state = state.copyWith(isLoading: true, error: null);
     try {
@@ -102,6 +106,10 @@ class TruckNotifier extends StateNotifier<TruckState> {
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
     if (isFleetOwner) {
       ApiConsoleLogger.isFleetMode = true;
+      ApiConsoleLogger.isBlackbuckMode = false;
+    } else if (partner.role == PartnerRole.truckDriver) {
+      ApiConsoleLogger.isFleetMode = false;
+      ApiConsoleLogger.isBlackbuckMode = true;
     }
     state = state.copyWith(isLoading: true, error: null);
     try {

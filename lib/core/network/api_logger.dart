@@ -62,8 +62,13 @@ class ApiConsoleLogger extends Interceptor {
   final bool enableConsoleLog;
 
   static bool isFleetMode = false;
+  static bool isBlackbuckMode = false;
 
   ApiConsoleLogger({this.enableConsoleLog = true});
+
+  static const List<String> _blackbuckExclusivePrefixes = [
+    '/api/blackbuck/',
+  ];
 
   static const List<String> _fleetExclusivePrefixes = [
     '/api/fleet/',
@@ -89,6 +94,14 @@ class ApiConsoleLogger extends Interceptor {
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
+    for (final prefix in _blackbuckExclusivePrefixes) {
+      if (path.startsWith(prefix)) {
+        return 'BLACKBUCK';
+      }
+    }
+    if (isBlackbuckMode && !isFleetMode) {
+      return 'BLACKBUCK';
+    }
     for (final prefix in _fleetExclusivePrefixes) {
       if (path.startsWith(prefix)) {
         return 'FLEET';

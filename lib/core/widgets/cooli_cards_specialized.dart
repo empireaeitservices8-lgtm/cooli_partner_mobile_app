@@ -14,7 +14,7 @@ import 'selection_widgets.dart';
 /// Interactive Job Card on Feed and Dashboard
 class CooliJobCard extends StatefulWidget {
   final Job job;
-  final dynamic Function() onAccept;
+  final dynamic Function()? onAccept;
   final dynamic Function()? onDecline;
   final VoidCallback? onDetails;
   final VoidCallback? onTap;
@@ -24,11 +24,12 @@ class CooliJobCard extends StatefulWidget {
   final String? detailsLabel;
   final bool? isAccepting;
   final bool? isDeclining;
+  final bool isCompact;
 
   const CooliJobCard({
     super.key,
     required this.job,
-    required this.onAccept,
+    this.onAccept,
     this.onDecline,
     this.onDetails,
     this.onTap,
@@ -38,6 +39,7 @@ class CooliJobCard extends StatefulWidget {
     this.detailsLabel,
     this.isAccepting,
     this.isDeclining,
+    this.isCompact = false,
   });
 
   @override
@@ -52,11 +54,11 @@ class _CooliJobCardState extends State<CooliJobCard> {
   bool get _isDeclining => widget.isDeclining ?? _internalDeclining;
 
   Future<void> _handleAccept() async {
-    if (_isAccepting || _isDeclining) return;
+    if (widget.onAccept == null || _isAccepting || _isDeclining) return;
     HapticFeedback.lightImpact();
     setState(() => _internalAccepting = true);
     try {
-      final res = widget.onAccept();
+      final res = widget.onAccept!();
       if (res is Future) {
         await res;
       }
@@ -108,9 +110,12 @@ class _CooliJobCardState extends State<CooliJobCard> {
         break;
     }
 
+    final isCompactCard = widget.isCompact;
+    final buttonHeight = isCompactCard ? 38.0 : 44.0;
+
     return CooliCard(
       onTap: widget.onTap,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isCompactCard ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -120,22 +125,28 @@ class _CooliJobCardState extends State<CooliJobCard> {
             children: [
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isCompactCard ? 8 : 10,
+                    vertical: isCompactCard ? 3 : 4,
+                  ),
                   decoration: BoxDecoration(
                     color: typeBg,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(isCompactCard ? 8 : 10),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(typeIcon, size: 14, color: typeFg),
+                      Icon(typeIcon, size: isCompactCard ? 12.5 : 14, color: typeFg),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
                           job.typeLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.captionBold.copyWith(color: typeFg, fontSize: 11),
+                          style: AppTextStyles.captionBold.copyWith(
+                            color: typeFg,
+                            fontSize: isCompactCard ? 10.5 : 11,
+                          ),
                         ),
                       ),
                     ],
@@ -148,7 +159,7 @@ class _CooliJobCardState extends State<CooliJobCard> {
                   Text(
                     '₹${job.displayPrice.toStringAsFixed(0)}',
                     style: AppTextStyles.priceLarge.copyWith(
-                      fontSize: 22,
+                      fontSize: isCompactCard ? 17.5 : 22,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -156,6 +167,7 @@ class _CooliJobCardState extends State<CooliJobCard> {
                   Text(
                     'Earn',
                     style: AppTextStyles.caption.copyWith(
+                      fontSize: isCompactCard ? 11 : null,
                       color: AppColors.success,
                       fontWeight: FontWeight.w700,
                     ),
@@ -164,7 +176,7 @@ class _CooliJobCardState extends State<CooliJobCard> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: isCompactCard ? 10 : 14),
 
           // Route row (Pickup to Destination)
           RouteRow(
@@ -172,92 +184,115 @@ class _CooliJobCardState extends State<CooliJobCard> {
             destination: job.destination.title.split(',').first,
             distanceText: '${job.distanceKm} km',
             etaText: '${job.estimatedMinutes} min',
+            isCompact: isCompactCard,
           ),
 
           if (job.packageDetails != null) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: isCompactCard ? 8 : 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompactCard ? 8 : 10,
+                vertical: isCompactCard ? 4 : 6,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(isCompactCard ? 8 : 10),
               ),
               child: Text(
                 job.packageDetails!,
-                style: AppTextStyles.caption.copyWith(color: AppColors.textPrimary),
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.textPrimary,
+                  fontSize: isCompactCard ? 11.5 : null,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
 
-          const SizedBox(height: 16),
-          // Responsive Action Buttons
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isCompact = constraints.maxWidth < 280;
+          if (widget.onAccept != null ||
+              widget.onDecline != null ||
+              widget.onDetails != null) ...[
+            SizedBox(height: isCompactCard ? 10 : 16),
+            // Responsive Action Buttons
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 280;
 
-              final acceptBtn = CooliPrimaryButton(
-                label: widget.acceptLabel ?? 'ACCEPT',
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                icon: widget.acceptIcon ?? Icons.check_circle_outline_rounded,
-                isLoading: _isAccepting,
-                onPressed: (_isAccepting || _isDeclining) ? null : _handleAccept,
-              );
+                final acceptBtn = widget.onAccept != null
+                    ? CooliPrimaryButton(
+                        label: widget.acceptLabel ?? 'ACCEPT',
+                        height: buttonHeight,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        icon: widget.acceptIcon ??
+                            Icons.check_circle_outline_rounded,
+                        isLoading: _isAccepting,
+                        onPressed:
+                            (_isAccepting || _isDeclining) ? null : _handleAccept,
+                      )
+                    : null;
 
-              if (widget.onDecline == null && widget.onDetails == null) {
-                return SizedBox(
-                  width: double.infinity,
-                  child: acceptBtn,
-                );
-              }
+                if (widget.onDecline == null && widget.onDetails == null) {
+                  return SizedBox(
+                    width: double.infinity,
+                    child: acceptBtn!,
+                  );
+                }
 
-              final secondaryBtn = widget.onDetails != null
-                  ? CooliSecondaryButton(
-                      label: widget.detailsLabel ?? 'DETAILS',
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      icon: Icons.info_outline_rounded,
-                      textColor: AppColors.primaryBlue,
-                      onPressed: widget.onDetails,
-                    )
-                  : CooliSecondaryButton(
-                      label: widget.declineLabel ?? 'DECLINE',
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textColor: AppColors.textSecondary,
-                      isLoading: _isDeclining,
-                      onPressed:
-                          (_isAccepting || _isDeclining) ? null : _handleDecline,
-                    );
+                final secondaryBtn = widget.onDetails != null
+                    ? CooliSecondaryButton(
+                        label: widget.detailsLabel ?? 'DETAILS',
+                        height: buttonHeight,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        icon: Icons.info_outline_rounded,
+                        textColor: AppColors.primaryBlue,
+                        onPressed: widget.onDetails,
+                      )
+                    : CooliSecondaryButton(
+                        label: widget.declineLabel ?? 'DECLINE',
+                        height: buttonHeight,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textColor: AppColors.textSecondary,
+                        isLoading: _isDeclining,
+                        onPressed: (_isAccepting || _isDeclining)
+                            ? null
+                            : _handleDecline,
+                      );
 
-              if (isCompact) {
-                // Stack vertically on narrow cards so buttons remain comfortable and responsive
-                return Column(
+                if (acceptBtn == null) {
+                  return SizedBox(
+                    width: double.infinity,
+                    child: secondaryBtn,
+                  );
+                }
+
+                if (isCompact) {
+                  // Stack vertically on narrow cards so buttons remain comfortable and responsive
+                  return Column(
+                    children: [
+                      SizedBox(width: double.infinity, child: acceptBtn),
+                      const SizedBox(height: 8),
+                      SizedBox(width: double.infinity, child: secondaryBtn),
+                    ],
+                  );
+                }
+
+                return Row(
                   children: [
-                    SizedBox(width: double.infinity, child: acceptBtn),
-                    const SizedBox(height: 8),
-                    SizedBox(width: double.infinity, child: secondaryBtn),
+                    Expanded(
+                      flex: 1,
+                      child: secondaryBtn,
+                    ),
+                    SizedBox(width: isCompactCard ? 8 : 10),
+                    Expanded(
+                      flex: 1,
+                      child: acceptBtn,
+                    ),
                   ],
                 );
-              }
-
-              return Row(
-                children: [
-                  Expanded(
-                    flex: 1,
-                    child: secondaryBtn,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 1,
-                    child: acceptBtn,
-                  ),
-                ],
-              );
-            },
-          ),
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -1186,18 +1221,24 @@ class CooliNotificationCard extends StatelessWidget {
 /// Truck Load Marketplace Card
 class CooliLoadCard extends StatelessWidget {
   final TruckLoad load;
-  final VoidCallback onAccept;
+  final VoidCallback? onAccept;
   final VoidCallback onBid;
+  final VoidCallback? onCall;
   final VoidCallback? onTap;
   final bool showTruckType;
+  final bool showNextArrow;
+  final bool isCompact;
 
   const CooliLoadCard({
     super.key,
     required this.load,
-    required this.onAccept,
+    this.onAccept,
     required this.onBid,
+    this.onCall,
     this.onTap,
     this.showTruckType = true,
+    this.showNextArrow = true,
+    this.isCompact = false,
   });
 
   String _resolveLocationLabel(LocationPoint point) {
@@ -1216,9 +1257,13 @@ class CooliLoadCard extends StatelessWidget {
     final hasPickupDate =
         load.pickupDate != null && load.pickupDate!.trim().isNotEmpty;
 
+    final double sectionGap = isCompact ? 9 : 14;
+    final double routeFontSize = isCompact ? 14 : 15.5;
+    final double buttonHeight = isCompact ? 38 : 44;
+
     return CooliCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isCompact ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1228,13 +1273,13 @@ class CooliLoadCard extends StatelessWidget {
             children: [
               Column(
                 children: [
-                  const SizedBox(height: 3),
+                  SizedBox(height: isCompact ? 2 : 3),
                   _buildHollowCircle(AppColors.success),
                   _buildDashedConnector(),
                   _buildHollowCircle(AppColors.error),
                 ],
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: isCompact ? 10 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1242,18 +1287,18 @@ class CooliLoadCard extends StatelessWidget {
                     Text(
                       _resolveLocationLabel(load.pickup),
                       style: AppTextStyles.titleMedium.copyWith(
-                        fontSize: 15.5,
+                        fontSize: routeFontSize,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: isCompact ? 10 : 16),
                     Text(
                       _resolveLocationLabel(load.destination),
                       style: AppTextStyles.titleMedium.copyWith(
-                        fontSize: 15.5,
+                        fontSize: routeFontSize,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
@@ -1263,28 +1308,30 @@ class CooliLoadCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              InkWell(
-                onTap: onTap,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.cardBorder, width: 1),
-                  ),
-                  child: const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppColors.primaryBlue,
+              if (showNextArrow) ...[
+                const SizedBox(width: 10),
+                InkWell(
+                  onTap: onTap,
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.cardBorder, width: 1),
+                    ),
+                    child: const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: AppColors.primaryBlue,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
 
-          const SizedBox(height: 14),
+          SizedBox(height: sectionGap),
 
           // Truck Type Section (hidden when showTruckType is false)
           if (showTruckType) ...[
@@ -1299,8 +1346,8 @@ class CooliLoadCard extends StatelessWidget {
             const SizedBox(height: 6),
           ],
           Wrap(
-            spacing: 16,
-            runSpacing: 6,
+            spacing: isCompact ? 12 : 16,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (showTruckType)
@@ -1319,7 +1366,17 @@ class CooliLoadCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 14),
+          if (isCompact) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Divider(
+                height: 1,
+                thickness: 0.7,
+                color: AppColors.cardBorder,
+              ),
+            ),
+          ] else
+            SizedBox(height: sectionGap),
 
           // 2-Column Details Grid (Contents from current card)
           Row(
@@ -1331,7 +1388,7 @@ class CooliLoadCard extends StatelessWidget {
                   value: load.material,
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: _buildMetaField(
                   label: hasLoadCode ? 'Load ID' : 'Status',
@@ -1344,7 +1401,7 @@ class CooliLoadCard extends StatelessWidget {
           ),
 
           if (hasStatus && hasLoadCode || hasPickupDate) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: isCompact ? 8 : 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1357,7 +1414,7 @@ class CooliLoadCard extends StatelessWidget {
                     ),
                   ),
                 if (hasStatus && hasLoadCode && hasPickupDate)
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                 if (hasPickupDate)
                   Expanded(
                     child: _buildMetaField(
@@ -1369,68 +1426,143 @@ class CooliLoadCard extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: 14),
+          SizedBox(height: sectionGap),
 
           // Rate / Expected Fare Section
-          Text(
-            hasFareRange ? 'Expected Fare' : 'Rate',
-            style: AppTextStyles.caption.copyWith(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
-                style: AppTextStyles.priceLarge.copyWith(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
+          if (isCompact)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(10),
               ),
-              if (hasFareRange)
-                Flexible(
-                  child: Text(
-                    ' - ₹${load.expectedFareMax!.toStringAsFixed(0)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.body.copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
+              child: Row(
+                children: [
+                  Text(
+                    hasFareRange ? 'Expected Fare' : 'Rate',
+                    style: AppTextStyles.caption.copyWith(
                       color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
+                              style: AppTextStyles.priceLarge.copyWith(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            if (hasFareRange)
+                              Text(
+                                ' - ₹${load.expectedFareMax!.toStringAsFixed(0)}',
+                                maxLines: 1,
+                                style: AppTextStyles.body.copyWith(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            Text(
+              hasFareRange ? 'Expected Fare' : 'Rate',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '₹${load.customerOfferedPrice.toStringAsFixed(0)}',
+                  style: AppTextStyles.priceLarge.copyWith(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-            ],
-          ),
+                if (hasFareRange)
+                  Flexible(
+                    child: Text(
+                      ' - ₹${load.expectedFareMax!.toStringAsFixed(0)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.body.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
 
-          const SizedBox(height: 14),
+          SizedBox(height: isCompact ? 10 : 14),
 
           // Existing Action Buttons
           Row(
             children: [
+              if (onCall != null) ...[
+                Expanded(
+                  child: CooliSecondaryButton(
+                    label: 'CALL',
+                    height: buttonHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    icon: Icons.call_rounded,
+                    textColor: AppColors.success,
+                    borderColor: AppColors.success.withOpacity(0.45),
+                    onPressed: onCall,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: CooliSecondaryButton(
                   label: 'BID',
-                  height: 44,
+                  height: buttonHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   icon: Icons.gavel_rounded,
                   onPressed: onBid,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: CooliPrimaryButton(
-                  label: 'ACCEPT',
-                  height: 44,
-                  icon: Icons.check_circle_outline_rounded,
-                  onPressed: onAccept,
+              if (onAccept != null) ...[
+                SizedBox(width: onCall != null ? 8 : 10),
+                Expanded(
+                  child: CooliPrimaryButton(
+                    label: 'ACCEPT',
+                    height: buttonHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    icon: Icons.check_circle_outline_rounded,
+                    onPressed: onAccept,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -1439,27 +1571,28 @@ class CooliLoadCard extends StatelessWidget {
   }
 
   Widget _buildHollowCircle(Color color) {
+    final size = isCompact ? 10.0 : 12.0;
     return Container(
-      width: 12,
-      height: 12,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: Colors.white,
         shape: BoxShape.circle,
-        border: Border.all(color: color, width: 2.5),
+        border: Border.all(color: color, width: isCompact ? 2.0 : 2.5),
       ),
     );
   }
 
   Widget _buildDashedConnector() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: isCompact ? 1.5 : 2),
       child: Column(
         children: List.generate(
-          4,
+          isCompact ? 3 : 4,
           (_) => Container(
             width: 1.5,
-            height: 3,
-            margin: const EdgeInsets.symmetric(vertical: 1.2),
+            height: isCompact ? 2.5 : 3,
+            margin: EdgeInsets.symmetric(vertical: isCompact ? 0.9 : 1.2),
             color: AppColors.textTertiary,
           ),
         ),
@@ -1474,15 +1607,19 @@ class CooliLoadCard extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 17, color: AppColors.textSecondary),
-        const SizedBox(width: 5),
+        Icon(
+          icon,
+          size: isCompact ? 15 : 17,
+          color: AppColors.textSecondary,
+        ),
+        const SizedBox(width: 4),
         Flexible(
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.body.copyWith(
-              fontSize: 13.5,
+              fontSize: isCompact ? 12.5 : 13.5,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
             ),
@@ -1504,17 +1641,17 @@ class CooliLoadCard extends StatelessWidget {
           label,
           style: AppTextStyles.caption.copyWith(
             color: AppColors.textSecondary,
-            fontSize: 12,
+            fontSize: isCompact ? 11 : 12,
             fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(height: 3),
+        SizedBox(height: isCompact ? 1.5 : 3),
         Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.body.copyWith(
-            fontSize: 14,
+            fontSize: isCompact ? 12.5 : 14,
             fontWeight: FontWeight.w700,
             color: valueColor ?? AppColors.textPrimary,
           ),

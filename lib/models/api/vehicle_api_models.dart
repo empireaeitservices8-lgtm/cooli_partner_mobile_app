@@ -98,7 +98,9 @@ class VehicleApiModel {
     return VehicleApiModel(
       id: data['id'] ?? data['vehicle_id'],
       driver: resolvedDriver,
-      vehicleNumber: data['vehicle_number']?.toString() ?? '',
+      vehicleNumber: (data['vehicle_number'] ?? data['registration_number'])
+              ?.toString() ??
+          '',
       vehicleType: data['vehicle_type']?.toString() ?? '',
       brand: data['brand']?.toString() ?? '',
       model: data['model']?.toString() ?? '',

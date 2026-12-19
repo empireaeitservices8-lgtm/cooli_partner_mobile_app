@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../providers/providers.dart';
 
-class BidSubmittedSuccessScreen extends StatelessWidget {
+class BidSubmittedSuccessScreen extends ConsumerWidget {
   final double bidAmount;
 
   const BidSubmittedSuccessScreen({
@@ -17,7 +19,7 @@ class BidSubmittedSuccessScreen extends StatelessWidget {
       : bidAmount.toStringAsFixed(2);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Stack(
@@ -89,8 +91,13 @@ class BidSubmittedSuccessScreen extends StatelessWidget {
                                 label: 'VIEW',
                                 icon: Icons.gavel_rounded,
                                 isPrimary: true,
-                                onPressed: () =>
-                                    context.pushReplacement('/truck/bids'),
+                                onPressed: () {
+                                  ref
+                                      .read(bookingsRequestedSubTabProvider
+                                          .notifier)
+                                      .state = 3;
+                                  context.go('/bookings?tab=3');
+                                },
                               ),
                               const SizedBox(height: 14),
                               _PillActionButton(

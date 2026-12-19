@@ -114,16 +114,20 @@ class ApiBidRepository implements BidRepository {
       } else {
         final quotations = await _api.getQuotations();
         bids = quotations.map((q) {
+          final cleanCode = q.loadCode?.trim();
           return Bid(
             id: q.id?.toString() ?? '',
             loadId: q.loadId?.toString() ?? '',
             partnerId: '',
-            loadTitle: 'Load #${q.loadId ?? ''}',
+            loadTitle: (cleanCode != null && cleanCode.isNotEmpty)
+                ? cleanCode
+                : 'Load #${q.loadId ?? ''}',
             routeSummary: '',
             customerOfferedPrice: q.quotedPrice,
             yourBidAmount: q.quotedPrice,
             status: _mapStatus(q.status),
             submittedAt: DateTime.tryParse(q.createdAt ?? '') ?? DateTime.now(),
+            rawStatus: q.status.trim().isNotEmpty ? q.status.trim() : null,
           );
         }).toList();
       }

@@ -4,16 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/selection_widgets.dart';
 import '../../../core/widgets/cooli_cards_specialized.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
+import '../../truck/widgets/assign_vehicle_sheet.dart';
 import '../../truck/widgets/bid_status_details_sheet.dart';
 
 class JobsDashboardScreen extends ConsumerStatefulWidget {
-  const JobsDashboardScreen({super.key});
+  final int? initialTabIndex;
+
+  const JobsDashboardScreen({super.key, this.initialTabIndex});
 
   @override
   ConsumerState<JobsDashboardScreen> createState() =>
@@ -34,14 +38,31 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    final requestedTab =
+        ref.read(bookingsRequestedSubTabProvider) ?? widget.initialTabIndex;
+    if (requestedTab != null) {
+      _selectedTabIndex = requestedTab;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (ref.read(bookingsRequestedSubTabProvider) != null) {
+        ref.read(bookingsRequestedSubTabProvider.notifier).state = null;
+      }
       final partner = ref.read(partnerNotifierProvider).partner;
       if (partner.role == PartnerRole.truckDriver ||
           partner.role == PartnerRole.fleetOwner) {
         ref.read(truckNotifierProvider.notifier).loadTruckData();
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant JobsDashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTabIndex != null &&
+        widget.initialTabIndex != oldWidget.initialTabIndex) {
+      _selectedTabIndex = widget.initialTabIndex!;
+    }
   }
 
   void _openJobInsidePage(
@@ -70,8 +91,9 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           );
       context.push('/porter', extra: job);
     } else {
-      if (ref.read(partnerNotifierProvider).partner.role ==
-              PartnerRole.fleetOwner &&
+      final role = ref.read(partnerNotifierProvider).partner.role;
+      if ((role == PartnerRole.fleetOwner ||
+              role == PartnerRole.truckDriver) &&
           isAccepted &&
           !isCompleted) {
         ref.read(porterNotifierProvider.notifier).setPorterFromJob(
@@ -95,6 +117,24 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int?>(bookingsRequestedSubTabProvider, (prev, next) {
+      if (next != null) {
+        setState(() {
+          _selectedTabIndex = next;
+        });
+        if (next == 3 || next == 4) {
+          ref.read(truckNotifierProvider.notifier).loadBids();
+        } else if (next == 0) {
+          ref.read(truckNotifierProvider.notifier).loadTruckData();
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (ref.read(bookingsRequestedSubTabProvider) == next) {
+            ref.read(bookingsRequestedSubTabProvider.notifier).state = null;
+          }
+        });
+      }
+    });
     final jobsState = ref.watch(jobsNotifierProvider);
     final truckState = ref.watch(truckNotifierProvider);
     final partnerState = ref.watch(partnerNotifierProvider);
@@ -204,6 +244,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                         jobsState,
                         activeTabIndex: activeTabIndex,
                         isFleetOwner: isFleetOwner,
+                        isTruckPartner: isTruckPartner,
                       )),
           ),
         ],
@@ -289,45 +330,21 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         itemCount: loads.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 14),
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           final load = loads[index];
           return CooliLoadCard(
             load: load,
             showTruckType: false,
+            showNextArrow: false,
+            isCompact: true,
             onTap: () => context.push('/truck/details', extra: load),
+            onCall: () => PhoneDialer.callPassenger(
+              context,
+              load.shipperPhone,
+              unavailableMessage: 'Customer phone number is unavailable.',
+            ),
             onBid: () => context.push('/truck/bid', extra: load),
-            onAccept: () async {
-              final res = await ref
-                  .read(truckNotifierProvider.notifier)
-                  .acceptLoad(load);
-              if (context.mounted) {
-                if (!res.success) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          res.message ?? 'Could not accept load. Please try again.'),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                  return;
-                }
-                final bookedLoad = load.copyWith(
-                  status: TruckLoadStatus.booked,
-                );
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      (res.message != null && res.message!.isNotEmpty)
-                          ? res.message!
-                          : '✓ Accepted load for ${load.material} at ₹${load.customerOfferedPrice.toStringAsFixed(0)}! Ready for dispatch.',
-                    ),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
-                context.push('/truck/details', extra: bookedLoad);
-              }
-            },
           );
         },
       ),
@@ -449,7 +466,9 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     JobsState state, {
     required int activeTabIndex,
     required bool isFleetOwner,
+    required bool isTruckPartner,
   }) {
+    final assignedVehicles = ref.watch(fleetAssignedBookingVehiclesProvider);
     if (state.isLoading) {
       return const LoadingState(
           message: 'Fetching live jobs from COOLI API...');
@@ -549,15 +568,22 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           itemCount: targetList.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          separatorBuilder: (_, __) => SizedBox(
+            height: (isTruckPartner && activeTabIndex == 1) ? 10 : 12,
+          ),
           itemBuilder: (context, index) {
             final job = targetList[index];
             final isAvailableTab = activeTabIndex == 0;
             final isAcceptedTab = activeTabIndex == 1;
             final isCompletedTab = activeTabIndex == 2;
+            final isCompactTruckAccepted = isTruckPartner && isAcceptedTab;
+            final isFleetAssignPending = isFleetOwner &&
+                isAcceptedTab &&
+                !assignedVehicles.containsKey(job.id);
 
             return CooliJobCard(
               job: job,
+              isCompact: isCompactTruckAccepted,
               onTap: () => _openJobInsidePage(
                 job,
                 isAccepted: !isAvailableTab,
@@ -565,17 +591,25 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
               ),
               acceptLabel: isAvailableTab
                   ? 'ACCEPT'
-                  : (isAcceptedTab ? 'START' : 'START'),
+                  : (isFleetAssignPending ? 'ASSIGN' : 'START'),
               acceptIcon: isAvailableTab
                   ? Icons.check_circle_outline_rounded
-                  : (isAcceptedTab
-                      ? Icons.navigation_rounded
-                      : Icons.receipt_long_rounded),
+                  : (isFleetAssignPending
+                      ? Icons.local_shipping_outlined
+                      : (isAcceptedTab
+                          ? Icons.navigation_rounded
+                          : Icons.receipt_long_rounded)),
               declineLabel: 'DECLINE',
-              onDetails: isFleetOwner && isAcceptedTab
+              onDetails: isTruckPartner && isAcceptedTab
                   ? () => _openFleetAcceptedDetails(job)
                   : null,
-              onAccept: () async {
+              onAccept: (isTruckPartner && isCompletedTab)
+                  ? null
+                  : () async {
+                      if (isFleetAssignPending) {
+                  showFleetAssignVehicleSheet(context, ref, job);
+                  return;
+                }
                 if (isAvailableTab) {
                   final acceptedJob = job.copyWith(
                     status: JobStatus.accepted,
