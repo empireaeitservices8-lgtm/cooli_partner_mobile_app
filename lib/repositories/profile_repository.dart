@@ -79,7 +79,10 @@ class ApiProfileRepository implements ProfileRepository {
       },
       city: '',
       activeVehicleId: profile.primaryVehicleId,
-      vehicleType: profile.vehicleType,
+      vehicleType: profile.vehicleType ??
+          (profile.partnerType?.toLowerCase().contains('rental') == true
+              ? 'rental'
+              : null),
       joinedAt: DateTime.now(),
     );
   }

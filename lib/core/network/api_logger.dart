@@ -107,6 +107,9 @@ class ApiConsoleLogger extends Interceptor {
         return 'FLEET';
       }
     }
+    if (path.startsWith('/api/rental/') || path == '/api/vehicles/add/') {
+      return 'RENTAL';
+    }
     if (isFleetMode) {
       for (final prefix in _fleetModePrefixes) {
         if (path.startsWith(prefix)) {
@@ -114,7 +117,7 @@ class ApiConsoleLogger extends Interceptor {
         }
       }
     }
-    return null;
+    return 'COOLI';
   }
 
   static const String _lineSeparator =
@@ -155,8 +158,10 @@ class ApiConsoleLogger extends Interceptor {
 
     final apiLabel = _consoleApiLabel(options);
     if (apiLabel != null) {
+      final authHeader = options.headers['Authorization']?.toString();
       debugPrint('\n┌$_lineSeparator');
       debugPrint('│ 🚀 [$apiLabel API] ── $method $url');
+      debugPrint('│ 🔑 Authorization: ${authHeader ?? '<NONE>'}');
       if (options.data != null) {
         debugPrint('├$_lineSeparator');
         debugPrint('│ 📤 Request Body:');

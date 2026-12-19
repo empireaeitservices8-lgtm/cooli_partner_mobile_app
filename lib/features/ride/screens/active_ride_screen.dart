@@ -12,6 +12,7 @@ import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/partner_map.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../models/models.dart';
+import '../../../models/api/api_models.dart';
 import '../../../providers/providers.dart';
 
 class ActiveRideScreen extends ConsumerStatefulWidget {
@@ -29,6 +30,8 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   StreamSubscription<RemoteMessage>? _fcmSub;
   bool _handledRemoteCancel = false;
   bool _driverInitiatedCancel = false;
+  bool _isSelectingRentalVehicle = false;
+  VehicleApiModel? _selectedRentalVehicle;
 
   @override
   void initState() {
@@ -106,6 +109,279 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
     _fcmSub?.cancel();
     _otpController.dispose();
     super.dispose();
+  }
+
+  bool get _isRentalPartner {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (partner.isRentalPartner) return true;
+    final detailsType =
+        ref.read(vehicleNotifierProvider).porterVehicleDetails?.vehicleType ?? '';
+    return detailsType.toLowerCase().contains('rental');
+  }
+
+  String _formatVehicleTitle(VehicleApiModel vehicle) {
+    final display = vehicle.displayName?.trim() ?? '';
+    if (display.isNotEmpty && display.toLowerCase() != 'null') {
+      return display;
+    }
+    final brandModel = '${vehicle.brand.trim()} ${vehicle.model.trim()}'.trim();
+    if (brandModel.isNotEmpty) return brandModel;
+    final typeDisplay = vehicle.vehicleTypeDisplay?.trim() ?? '';
+    if (typeDisplay.isNotEmpty && typeDisplay.toLowerCase() != 'null') {
+      return typeDisplay;
+    }
+    if (vehicle.vehicleType.trim().isNotEmpty) {
+      return vehicle.vehicleType.trim();
+    }
+    return 'Rental Vehicle';
+  }
+
+  String _formatVehicleSubtitle(VehicleApiModel vehicle) {
+    final parts = <String>[
+      if (vehicle.vehicleNumber.trim().isNotEmpty) vehicle.vehicleNumber.trim(),
+      if (vehicle.capacity.trim().isNotEmpty) vehicle.capacity.trim(),
+      if (vehicle.fuelType.trim().isNotEmpty) vehicle.fuelType.trim(),
+    ];
+    return parts.join(' • ');
+  }
+
+  Future<VehicleApiModel?> _showRentalVehiclePickerDialog() async {
+    Future<List<VehicleApiModel>> vehiclesFuture =
+        ref.read(driverApiRepositoryProvider).getVehicles();
+
+    return showDialog<VehicleApiModel>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                const Icon(Icons.directions_car_rounded,
+                    color: AppColors.primaryBlue),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Select Vehicle',
+                    style: AppTextStyles.titleMedium
+                        .copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: FutureBuilder<List<VehicleApiModel>>(
+                future: vehiclesFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 14),
+                          Text('Loading your vehicles...'),
+                        ],
+                      ),
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.cloud_off_rounded,
+                            color: AppColors.error, size: 36),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Could not load vehicles: ${snapshot.error}',
+                          style: AppTextStyles.bodySmall
+                              .copyWith(color: AppColors.error),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        TextButton.icon(
+                          onPressed: () {
+                            setDialogState(() {
+                              vehiclesFuture = ref
+                                  .read(driverApiRepositoryProvider)
+                                  .getVehicles();
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('RETRY'),
+                        ),
+                      ],
+                    );
+                  }
+
+                  final vehicles = snapshot.data ?? const [];
+                  if (vehicles.isEmpty) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.directions_car_outlined,
+                            color: AppColors.textSecondary, size: 36),
+                        const SizedBox(height: 10),
+                        Text(
+                          'No vehicles found for your account.',
+                          style: AppTextStyles.bodyMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        TextButton.icon(
+                          onPressed: () {
+                            setDialogState(() {
+                              vehiclesFuture = ref
+                                  .read(driverApiRepositoryProvider)
+                                  .getVehicles();
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('REFRESH'),
+                        ),
+                      ],
+                    );
+                  }
+
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Choose a vehicle to start navigation:',
+                          style: AppTextStyles.bodySmall
+                              .copyWith(color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 12),
+                        Flexible(
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: vehicles.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final vehicle = vehicles[index];
+                              final title = _formatVehicleTitle(vehicle);
+                              final subtitle = _formatVehicleSubtitle(vehicle);
+                              final isSelected =
+                                  _selectedRentalVehicle?.id != null &&
+                                      _selectedRentalVehicle?.id == vehicle.id;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => Navigator.of(ctx).pop(vehicle),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? AppColors.infoLight
+                                        : const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? AppColors.primaryBlue
+                                          : AppColors.cardBorder,
+                                      width: isSelected ? 1.6 : 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primaryBlue
+                                              .withOpacity(0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: const Icon(
+                                          Icons.directions_car_rounded,
+                                          color: AppColors.primaryBlue,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              title,
+                                              style: AppTextStyles.bodyMedium
+                                                  .copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                            if (subtitle.isNotEmpty) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                subtitle,
+                                                style: AppTextStyles.caption
+                                                    .copyWith(
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('CANCEL'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _onStartNavigationPressed() async {
+    if (_isSelectingRentalVehicle) return;
+    if (_isRentalPartner) {
+      setState(() => _isSelectingRentalVehicle = true);
+      VehicleApiModel? selectedVehicle;
+      try {
+        selectedVehicle = await _showRentalVehiclePickerDialog();
+      } finally {
+        if (mounted) {
+          setState(() => _isSelectingRentalVehicle = false);
+        }
+      }
+      if (!mounted || selectedVehicle == null) return;
+      setState(() => _selectedRentalVehicle = selectedVehicle);
+    }
+    ref.read(locationNotifierProvider.notifier).refreshLocation();
+    await ref.read(rideNotifierProvider.notifier).advanceToNextState();
   }
 
   void _showOtpDialog(Ride ride) {
@@ -338,10 +614,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
       case RideState.requested:
       case RideState.accepted:
         actionButtonLabel = 'START NAVIGATION TO PICKUP';
-        onActionTap = () {
-          ref.read(locationNotifierProvider.notifier).refreshLocation();
-          ref.read(rideNotifierProvider.notifier).advanceToNextState();
-        };
+        onActionTap = _onStartNavigationPressed;
         break;
       case RideState.navigatingToPickup:
         actionButtonLabel = 'ARRIVED AT PICKUP';
@@ -683,6 +956,33 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                               },
                             ),
                             const SizedBox(height: 18),
+                            if (_selectedRentalVehicle != null) ...[
+                              Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.infoLight,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.directions_car_rounded,
+                                        size: 18, color: AppColors.primaryBlue),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Selected Vehicle: ${_formatVehicleTitle(_selectedRentalVehicle!)}${_selectedRentalVehicle!.vehicleNumber.trim().isNotEmpty ? ' (${_selectedRentalVehicle!.vehicleNumber.trim()})' : ''}',
+                                        style: AppTextStyles.captionBold
+                                            .copyWith(
+                                                color: AppColors.primaryBlue),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             CooliGradientButton(
                               label: actionButtonLabel,
                               icon: Icons.navigation_rounded,

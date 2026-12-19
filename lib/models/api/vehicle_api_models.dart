@@ -95,6 +95,35 @@ class VehicleApiModel {
             rawDriver['rider_id'])
         : rawDriver;
 
+    final rawMakeModelName = (data['make_model_name'] ??
+            data['vehicle_name'] ??
+            data['name'])
+        ?.toString()
+        .trim();
+    final rawBrand = data['brand']?.toString().trim() ?? '';
+    final rawModel = data['model']?.toString().trim() ?? '';
+    String resolvedBrand = rawBrand;
+    String resolvedModel = rawModel;
+    if (resolvedBrand.isEmpty &&
+        resolvedModel.isEmpty &&
+        rawMakeModelName != null &&
+        rawMakeModelName.isNotEmpty &&
+        rawMakeModelName.toLowerCase() != 'null') {
+      final parts = rawMakeModelName.split(RegExp(r'\s+'));
+      resolvedBrand = parts.first;
+      resolvedModel = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+    }
+    final rawDisplayName = data['display_name']?.toString().trim();
+    final resolvedDisplayName = (rawDisplayName != null &&
+            rawDisplayName.isNotEmpty &&
+            rawDisplayName.toLowerCase() != 'null')
+        ? rawDisplayName
+        : ((rawMakeModelName != null &&
+                rawMakeModelName.isNotEmpty &&
+                rawMakeModelName.toLowerCase() != 'null')
+            ? rawMakeModelName
+            : null);
+
     return VehicleApiModel(
       id: data['id'] ?? data['vehicle_id'],
       driver: resolvedDriver,
@@ -106,7 +135,8 @@ class VehicleApiModel {
       model: data['model']?.toString() ?? '',
       capacity: data['capacity']?.toString() ?? '',
       fuelType: data['fuel_type']?.toString() ?? '',
-      rcBookNumber: data['rc_book_number']?.toString() ?? rawRcDoc,
+      rcBookNumber: (data['rc_book_number'] ?? data['rc_number'])?.toString() ??
+          rawRcDoc,
       rcDocument: rawRcDoc,
       insuranceDocument: rawInsDoc,
       fitnessCertificate: rawFitDoc,
@@ -128,7 +158,7 @@ class VehicleApiModel {
       partnerType: data['partner_type']?.toString(),
       partnerLabel: data['partner_label']?.toString(),
       vehicleTypeDisplay: data['vehicle_type_display']?.toString(),
-      displayName: data['display_name']?.toString(),
+      displayName: resolvedDisplayName,
       statusDisplay: data['status_display']?.toString(),
       raw: data,
     );

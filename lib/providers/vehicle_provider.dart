@@ -63,9 +63,10 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
           ? vehicles.firstWhere((v) => v.isActive, orElse: () => vehicles.first)
           : null;
 
-      final isSingleVehiclePartner = partner.role == PartnerRole.porter ||
-          partner.role == PartnerRole.rider ||
-          partner.role == PartnerRole.truckDriver;
+      final isSingleVehiclePartner = !partner.isRentalPartner &&
+          (partner.role == PartnerRole.porter ||
+              partner.role == PartnerRole.rider ||
+              partner.role == PartnerRole.truckDriver);
       state = state.copyWith(
         vehicles: vehicles,
         activeVehicle: active,
@@ -102,11 +103,24 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
     }
   }
 
+  Future<Vehicle?> getRentalVehicleDetails(String vehicleId) async {
+    try {
+      return await ref
+          .read(vehicleRepositoryProvider)
+          .getRentalVehicleDetails(vehicleId);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> addVehicle(Vehicle vehicle) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      await ref.read(vehicleRepositoryProvider).addVehicle(vehicle);
-      await loadVehicles();
+      final partner = ref.read(partnerNotifierProvider).partner;
+      await ref
+          .read(vehicleRepositoryProvider)
+          .addVehicle(vehicle, isRental: partner.isRentalPartner);
+      await loadVehicles(partner);
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, error: 'Failed to add vehicle.');

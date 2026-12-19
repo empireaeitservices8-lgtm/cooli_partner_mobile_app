@@ -87,12 +87,15 @@ abstract class DriverApiRepository {
   Future<List<RideVehicleType>> getPorterVehicleTypes();
   Future<List<RideVehicleType>> getTransportVehicleTypes();
   Future<List<VehicleApiModel>> getVehicles();
+  Future<List<VehicleApiModel>> getRentalVehicles();
   Future<List<VehicleApiModel>> getPorterVehicles({dynamic driverId});
   Future<List<VehicleApiModel>> getRiderVehicles({dynamic driverId});
   Future<VehicleApiModel> getVehicleById(dynamic vehicleId);
+  Future<VehicleApiModel> getRentalVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> getPorterVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> getRiderVehicleById(dynamic vehicleId);
   Future<VehicleApiModel> addVehicle(VehicleApiModel vehicle);
+  Future<VehicleApiModel> addRentalVehicle(VehicleApiModel vehicle);
   Future<VehicleApiModel> addFleetVehicle(VehicleApiModel vehicle);
   Future<VehicleApiModel> updateFleetVehicle(
       dynamic id, Map<String, dynamic> data);
@@ -231,8 +234,7 @@ abstract class DriverApiRepository {
     required String truckNumber,
     required String truckType,
   });
-  Future<ParcelWorkflowResponse> getFleetCargoWorkflow(
-      dynamic bookingOrLoadId);
+  Future<ParcelWorkflowResponse> getFleetCargoWorkflow(dynamic bookingOrLoadId);
   Future<ParcelWorkflowResponse> markFleetCargoGoingToPickup(
       dynamic bookingOrLoadId);
   Future<ParcelWorkflowResponse> markFleetCargoArrivedAtPickup(
@@ -345,6 +347,9 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       ApiEndpoints.registerDriver,
       data: request.toJson(fcmToken: fcmToken),
     );
+    print("REgistwer");
+    print(request.toString());
+    print(response);
     final data = response.data;
     if (data is Map<String, dynamic>) {
       if (data['success'] == false ||
@@ -1048,6 +1053,12 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     return _parseVehicleListResponse(response.data);
   }
 
+  @override
+  Future<List<VehicleApiModel>> getRentalVehicles() async {
+    final response = await _client.get(ApiEndpoints.rentalVehicles);
+    return _parseVehicleListResponse(response.data);
+  }
+
   Future<List<VehicleApiModel>> _fetchPartnerVehiclesList(
     String Function({dynamic driverId}) endpointBuilder, {
     dynamic driverId,
@@ -1109,6 +1120,13 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       );
 
   @override
+  Future<VehicleApiModel> getRentalVehicleById(dynamic vehicleId) =>
+      _fetchVehicleByEndpoint(
+        ApiEndpoints.rentalVehicleById(vehicleId),
+        'Empty rental vehicle response',
+      );
+
+  @override
   Future<VehicleApiModel> getRiderVehicleById(dynamic vehicleId) =>
       _fetchVehicleByEndpoint(
         ApiEndpoints.riderVehicleById(vehicleId),
@@ -1164,6 +1182,33 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<VehicleApiModel> addRentalVehicle(VehicleApiModel vehicle) async {
+    final makeModel = [vehicle.brand, vehicle.model]
+        .where((part) => part.trim().isNotEmpty)
+        .join(' ');
+    final response = await _client.post(
+      ApiEndpoints.addRentalVehicle,
+      data: {
+        'vehicle_category': 'rental',
+        'make_model_name':
+            makeModel.isNotEmpty ? makeModel : (vehicle.displayName ?? ''),
+        'registration_number': vehicle.vehicleNumber,
+        'payload_capacity': vehicle.capacity,
+        'fuel_type': vehicle.fuelType.toLowerCase(),
+        'rc_book_number': vehicle.rcBookNumber ?? '',
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return VehicleApiModel.fromJson(data);
+    }
+    if (data is Map) {
+      return VehicleApiModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    throw Exception('Empty rental vehicle creation response');
   }
 
   @override
