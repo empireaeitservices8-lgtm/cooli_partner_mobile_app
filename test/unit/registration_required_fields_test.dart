@@ -39,21 +39,76 @@ class _StubRegistrationAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final path = options.path;
-    if (path.contains(ApiEndpoints.rideVehicleTypes) ||
-        path.contains(ApiEndpoints.porterVehicleTypes) ||
-        path.contains(ApiEndpoints.transportVehicleTypes)) {
+    if (path.contains(ApiEndpoints.rideVehicleTypes)) {
       return ResponseBody.fromString(
         jsonEncode([
           {
             'id': 1,
             'name': 'Bike',
             'description': 'Two wheeler',
+            'service_name': 'ride',
             'is_active': true,
           },
           {
             'id': 2,
             'name': 'Auto',
             'description': 'Auto rickshaw',
+            'service_name': 'ride',
+            'is_active': true,
+          },
+          {
+            'id': 3,
+            'name': 'Car',
+            'description': 'Standard car',
+            'service_name': 'ride',
+            'is_active': true,
+          },
+        ]),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (path.contains(ApiEndpoints.porterVehicleTypes)) {
+      return ResponseBody.fromString(
+        jsonEncode([
+          {
+            'id': 4,
+            'name': 'Bike delivery',
+            'description': 'Goods delivery bike',
+            'service_name': 'goods',
+            'is_active': true,
+          },
+          {
+            'id': 5,
+            'name': 'Mini truck',
+            'description': 'Goods delivery truck',
+            'service_name': 'goods',
+            'is_active': true,
+          },
+        ]),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (path.contains(ApiEndpoints.transportVehicleTypes)) {
+      return ResponseBody.fromString(
+        jsonEncode([
+          {
+            'id': 6,
+            'name': 'Small truck',
+            'description': 'Commercial truck',
+            'service_name': 'transport',
+            'is_active': true,
+          },
+          {
+            'id': 7,
+            'name': 'Large truck',
+            'description': 'Heavy commercial truck',
+            'service_name': 'transport',
             'is_active': true,
           },
         ]),
@@ -120,13 +175,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  test('vehicle category APIs return categories for their partner services',
+      () async {
+    final repository = DriverApiRepositoryImpl(client: client);
+
+    final rideTypes = await repository.getRideVehicleTypes();
+    final porterTypes = await repository.getPorterVehicleTypes();
+    final truckTypes = await repository.getTransportVehicleTypes();
+    final fleetTypes = await repository.getTransportVehicleTypes();
+
+    expect(rideTypes.map((type) => type.name), ['Bike', 'Auto', 'Car']);
+    expect(
+        porterTypes.map((type) => type.name), ['Bike delivery', 'Mini truck']);
+    expect(truckTypes.map((type) => type.name), ['Small truck', 'Large truck']);
+    expect(
+      fleetTypes.map((type) => type.serviceName),
+      everyElement('transport'),
+    );
+  });
+
   testWidgets(
     'Rider registration enforces required fields on every step (Steps 1 to 6)',
     (tester) async {
       await pumpRegistrationScreen(tester);
 
       // Step 1: Mandatory Full Legal Name shows * and inline errors appear immediately on step
-      expect(find.textContaining('Step 1 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 1 of 6'), findsOneWidget);
       expect(find.text('*'), findsOneWidget);
       await tapButton(tester, 'NEXT STEP');
       expect(
@@ -137,7 +211,7 @@ void main() {
         find.text('Please enter your full legal name to continue.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Step 1 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 1 of 6'), findsOneWidget);
 
       // Pick selfie via camera button, inline name error remains until resolved
       await clearSnackBars(tester);
@@ -155,7 +229,7 @@ void main() {
         find.text('Please enter your full legal name to continue.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Step 1 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 1 of 6'), findsOneWidget);
 
       // Fill Full Legal Name -> advances to Step 2
       await tester.ensureVisible(
@@ -166,19 +240,19 @@ void main() {
         'Maya Nair',
       );
       await tapButton(tester, 'NEXT STEP');
-      expect(find.textContaining('Step 2 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 2 of 6'), findsOneWidget);
 
       // Step 2: Empty email blocks progress
       await tapButton(tester, 'NEXT STEP');
       expect(find.text('Please enter your email address.'), findsOneWidget);
-      expect(find.textContaining('Step 2 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 2 of 6'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'e.g. rahul@gmail.com'),
         'maya@gmail.com',
       );
       await tapButton(tester, 'NEXT STEP');
-      expect(find.textContaining('Step 3 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 3 of 6'), findsOneWidget);
 
       // Step 3: Empty city blocks progress
       await tapButton(tester, 'NEXT STEP');
@@ -186,14 +260,14 @@ void main() {
         find.text('Please enter your primary operating city.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Step 3 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 3 of 6'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'e.g. Kochi, Thrissur, Kozhikode'),
         'Kochi',
       );
       await tapButton(tester, 'NEXT STEP');
-      expect(find.text('Step 4 of 7: Vehicle Details'), findsOneWidget);
+      expect(find.text('Step 4 of 6: Vehicle Details'), findsOneWidget);
       expect(find.text('Vehicle Details'), findsOneWidget);
       expect(find.text('Add your vehicle details'), findsOneWidget);
       expect(
@@ -233,7 +307,7 @@ void main() {
         find.text('Please upload your RC Book document to continue.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Step 4 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 4 of 6'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'e.g. Maruti Dzire Tour'),
@@ -254,7 +328,7 @@ void main() {
         find.text('Please upload your RC Book document to continue.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Step 4 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 4 of 6'), findsOneWidget);
 
       // Upload RC -> advances to Step 5
       await clearSnackBars(tester);
@@ -266,7 +340,7 @@ void main() {
 
       await tapButton(tester, 'NEXT STEP');
       expect(
-        find.text('Step 5 of 7: Driving License Details'),
+        find.text('Step 5 of 6: Driving License Details'),
         findsOneWidget,
       );
       expect(find.text('Driving License Details'), findsOneWidget);
@@ -308,7 +382,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tapButton(tester, 'NEXT STEP');
-      expect(find.textContaining('Step 6 of 7'), findsOneWidget);
+      expect(find.textContaining('Step 6 of 6'), findsOneWidget);
 
       // Step 6: Bank fields are all marked mandatory and show inline errors immediately
       expect(find.text('*'), findsNWidgets(3));
@@ -374,8 +448,40 @@ void main() {
       await tapButton(tester, 'NEXT STEP');
 
       expect(find.textContaining('Step 4 of 5: Bank Details'), findsOneWidget);
-      await tapButton(tester, 'SUBMIT REGISTRATION');
+      await tapButton(tester, 'NEXT STEP');
       expect(find.text('Please enter your bank name.'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'e.g. HDFC Bank Ltd.'),
+        'HDFC Bank',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'e.g. 50100452189245'),
+        '13358898889',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'e.g. HDFC0001248'),
+        'HDFC0001248',
+      );
+      await tapButton(tester, 'NEXT STEP');
+
+      expect(
+        find.textContaining('Step 5 of 5: Document Submission'),
+        findsOneWidget,
+      );
+      expect(find.text('PAN Card'), findsOneWidget);
+      expect(find.text('Aadhaar Card'), findsOneWidget);
+      expect(find.text('Verification Pending'), findsNothing);
+      await tapButton(tester, 'SUBMIT REGISTRATION');
+      expect(find.text('Please enter your PAN number.'), findsOneWidget);
+      expect(
+        find.text('Please upload your PAN Card document to continue.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Please upload your Aadhaar Card document to continue.'),
+        findsOneWidget,
+      );
     },
   );
 }

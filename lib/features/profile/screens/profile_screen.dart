@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/api_exceptions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_scaffold.dart';
@@ -42,6 +43,45 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _onDeleteAccount(BuildContext context, WidgetRef ref) async {
+    final confirmed = await ConfirmationDialog.show(
+      context,
+      title: 'Delete Account?',
+      message: 'Are you sure you want to delete your account?',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      isDangerous: true,
+      icon: Icons.delete_forever_outlined,
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: AppColors.primaryBlue),
+      ),
+    );
+
+    try {
+      await ref.read(authNotifierProvider.notifier).deleteAccount();
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      context.go('/login');
+    } catch (error) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   Future<T?> _fetchWithLoading<T>(
     BuildContext context,
     Future<T> Function() loader, {
@@ -56,10 +96,14 @@ class ProfileScreen extends ConsumerWidget {
     );
 
     T? result;
+    String? caughtError;
     try {
       result = await loader();
-    } catch (_) {
+    } catch (e) {
       result = null;
+      if (e is ApiException && e.message.trim().isNotEmpty) {
+        caughtError = e.message.trim();
+      }
     }
 
     if (context.mounted &&
@@ -71,7 +115,7 @@ class ProfileScreen extends ConsumerWidget {
     if (result == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(errorMessage),
+          content: Text(caughtError ?? errorMessage),
           backgroundColor: AppColors.error,
         ),
       );
@@ -93,7 +137,8 @@ class ProfileScreen extends ConsumerWidget {
           PartnerRole.rider => api.getRiderProfileDetails(driverId: partner.id),
           PartnerRole.truckDriver =>
             api.getBlackbuckProfileDetails(blackbuckId: partner.id),
-          PartnerRole.fleetOwner => api.getFleetProfileDetails(),
+          PartnerRole.fleetOwner =>
+            api.getFleetProfileDetails(driverId: partner.id),
           _ => api.getDriverProfileDetails(driverId: partner.id),
         };
       },
@@ -250,31 +295,39 @@ class ProfileScreen extends ConsumerWidget {
     final vehicleState = ref.watch(vehicleNotifierProvider);
     final partner = partnerState.partner;
 
-    final rawVehicleType = (partner.vehicleType != null &&
-            partner.vehicleType!.trim().isNotEmpty)
-        ? partner.vehicleType!.trim()
-        : ((vehicleState.porterVehicleDetails?.vehicleTypeDisplay
-                    ?.trim()
-                    .isNotEmpty ==
-                true)
-            ? vehicleState.porterVehicleDetails!.vehicleTypeDisplay!.trim()
-            : (vehicleState.porterVehicleDetails?.vehicleType
-                        .trim()
+    final rawVehicleType =
+        (partner.vehicleType != null && partner.vehicleType!.trim().isNotEmpty)
+            ? partner.vehicleType!.trim()
+            : ((vehicleState.porterVehicleDetails?.vehicleTypeDisplay
+                        ?.trim()
                         .isNotEmpty ==
-                    true
-                ? vehicleState.porterVehicleDetails!.vehicleType.trim()
-                : (vehicleState.activeVehicle?.typeDisplayName ?? '')));
+                    true)
+                ? vehicleState.porterVehicleDetails!.vehicleTypeDisplay!.trim()
+                : (vehicleState.porterVehicleDetails?.vehicleType
+                            .trim()
+                            .isNotEmpty ==
+                        true
+                    ? vehicleState.porterVehicleDetails!.vehicleType.trim()
+                    : (vehicleState.activeVehicle?.typeDisplayName ?? '')));
     final displayVehicleType = rawVehicleType.isEmpty
         ? partner.role.defaultVehicle
         : switch (rawVehicleType.toLowerCase()) {
             'bike' => 'Bike',
             'auto' => 'Auto',
+            'car' || 'car_sedan' || 'sedan' => 'Car',
+            'premium_car' || 'premium car' || 'car_premium' => 'Premium Car',
+            'tata_ace' || 'tata ace' || 'ace' => 'Tata Ace',
             'minitruck' || 'mini_truck' => 'Mini Truck',
             'pickuptruck' || 'pickup_truck' => 'Pickup Truck',
             'heavytruck' || 'heavy_truck' => 'Heavy Truck',
             'container' => 'Container',
             'rental' => 'Rental',
-            _ => rawVehicleType[0].toUpperCase() + rawVehicleType.substring(1),
+            _ => rawVehicleType
+                .replaceAll('_', ' ')
+                .split(RegExp(r'\s+'))
+                .where((w) => w.isNotEmpty)
+                .map((w) => w[0].toUpperCase() + w.substring(1))
+                .join(' '),
           };
 
     return AppScaffold(
@@ -300,7 +353,6 @@ class ProfileScreen extends ConsumerWidget {
                   _buildMenuItem(
                     icon: Icons.badge_outlined,
                     title: 'Personal Information',
-                    subtitle: 'Name, phone, and profile credentials',
                     onTap: () {
                       if (partner.role == PartnerRole.porter ||
                           partner.role == PartnerRole.rider ||
@@ -319,8 +371,7 @@ class ProfileScreen extends ConsumerWidget {
                   const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.description_outlined,
-                    title: 'Documents & Permits',
-                    subtitle: 'Driving license, RC, insurance',
+                    title: 'Documents',
                     onTap: () {
                       ref
                           .read(documentNotifierProvider.notifier)
@@ -332,14 +383,12 @@ class ProfileScreen extends ConsumerWidget {
                   _buildMenuItem(
                     icon: Icons.local_shipping_outlined,
                     title: 'Vehicle Details',
-                    subtitle: 'Manage mini-trucks and carriers',
                     onTap: () => context.push('/vehicles'),
                   ),
                   const Divider(indent: 56),
                   _buildMenuItem(
                     icon: Icons.account_balance_outlined,
-                    title: 'Bank Settlement Account',
-                    subtitle: 'HDFC Bank (•••• 4521)',
+                    title: 'Bank Details',
                     onTap: () {
                       ref.invalidate(bankAccountProvider);
                       context.push('/profile/bank');
@@ -358,7 +407,6 @@ class ProfileScreen extends ConsumerWidget {
                   _buildMenuItem(
                     icon: Icons.star_outline_rounded,
                     title: 'Ratings & Customer Reviews',
-                    subtitle: 'Overall rating 4.86 (342 reviews)',
                     onTap: () {
                       ref.invalidate(driverRatingsProvider);
                       context.push('/profile/ratings');
@@ -383,7 +431,6 @@ class ProfileScreen extends ConsumerWidget {
                   _buildMenuItem(
                     icon: Icons.help_outline_rounded,
                     title: 'Help & Partner Support',
-                    subtitle: 'FAQs, ticket desk, live chat',
                     onTap: () {
                       ref.invalidate(driverSupportProvider);
                       context.push('/profile/support');
@@ -417,6 +464,15 @@ class ProfileScreen extends ConsumerWidget {
                     iconColor: AppColors.error,
                     showArrow: false,
                     onTap: () => _onLogout(context, ref),
+                  ),
+                  const Divider(indent: 56),
+                  _buildMenuItem(
+                    icon: Icons.delete_outline_rounded,
+                    title: 'Delete Account',
+                    titleColor: AppColors.error,
+                    iconColor: AppColors.error,
+                    showArrow: false,
+                    onTap: () => _onDeleteAccount(context, ref),
                   ),
                 ],
               ),

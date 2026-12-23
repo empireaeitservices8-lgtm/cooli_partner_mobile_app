@@ -11,7 +11,9 @@ class ApiEndpoints {
         trimmed == 'assets/images/driver_avatar.jpg') {
       return '';
     }
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    if (trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('data:image/')) {
       return trimmed;
     }
     if (trimmed.startsWith('/')) {
@@ -47,6 +49,8 @@ class ApiEndpoints {
   // Driver
   static const String drivers = '/api/drivers/';
   static String driverById(dynamic id) => '/api/drivers/$id/';
+  static String deleteDriverProfile(dynamic id) =>
+      '/api/driver/profile/delete/$id/';
   static const String updateLocation = '/api/drivers/update_location/';
   static const String toggleOnline = '/api/drivers/toggle_online/';
   static const String driverDashboard = '/api/drivers/dashboard/';

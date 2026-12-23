@@ -1,7 +1,10 @@
 enum VehicleType {
   bike,
   auto,
-  miniTruck, // Tata Ace
+  car,
+  premiumCar,
+  tataAce,
+  miniTruck, // Mini Truck
   pickupTruck, // Bolero Pickup
   heavyTruck, // 10 Wheeler / 16 Ton
   container,
@@ -81,6 +84,12 @@ class Vehicle {
         return 'Bike / Scooter';
       case VehicleType.auto:
         return '3-Wheeler Cargo Auto';
+      case VehicleType.car:
+        return 'Car';
+      case VehicleType.premiumCar:
+        return 'Premium Car';
+      case VehicleType.tataAce:
+        return 'Tata Ace';
       case VehicleType.miniTruck:
         return 'Mini Truck (Tata Ace)';
       case VehicleType.pickupTruck:

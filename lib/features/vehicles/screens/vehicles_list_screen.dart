@@ -330,11 +330,6 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
             apiVehicle.statusDisplay!.trim().isNotEmpty)
         ? apiVehicle.statusDisplay!.trim()
         : apiVehicle.status.trim();
-    final rcNum = apiVehicle.rcBookNumber?.trim() ?? '';
-    final partnerRoleValue = (apiVehicle.partnerLabel != null &&
-            apiVehicle.partnerLabel!.trim().isNotEmpty)
-        ? apiVehicle.partnerLabel!.trim()
-        : (apiVehicle.partnerType?.trim() ?? '');
 
     String valueOrDash(String? val) {
       final clean = val?.trim() ?? '';
@@ -429,102 +424,10 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
                 label: 'Capacity',
                 value: valueOrDash(apiVehicle.capacity),
               ),
-              InfoRow(
-                label: 'Fuel Type',
-                value: valueOrDash(apiVehicle.fuelType),
-              ),
-              InfoRow(
-                label: 'Status',
-                value: valueOrDash(statusLabel),
-              ),
-              InfoRow(
-                label: 'RC Book Number',
-                value: valueOrDash(rcNum),
-              ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-
-        // Registered Driver / Partner Card
-        if ((apiVehicle.driverName != null &&
-                apiVehicle.driverName!.trim().isNotEmpty) ||
-            (apiVehicle.driverMobile != null &&
-                apiVehicle.driverMobile!.trim().isNotEmpty) ||
-            partnerRoleValue.isNotEmpty) ...[
-          CooliCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Registered Partner',
-                  style: AppTextStyles.titleMedium.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15.5,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (apiVehicle.driverName != null &&
-                    apiVehicle.driverName!.trim().isNotEmpty)
-                  InfoRow(
-                    label: 'Driver Name',
-                    value: apiVehicle.driverName!.trim(),
-                  ),
-                if (apiVehicle.driverMobile != null &&
-                    apiVehicle.driverMobile!.trim().isNotEmpty)
-                  InfoRow(
-                    label: 'Mobile Number',
-                    value: apiVehicle.driverMobile!.trim(),
-                  ),
-                if (partnerRoleValue.isNotEmpty)
-                  InfoRow(
-                    label: 'Partner Role',
-                    value: partnerRoleValue,
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // Vehicle Documents Summary Card
-        CooliCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Vehicle Documents',
-                style: AppTextStyles.titleMedium.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15.5,
-                ),
-              ),
-              const SizedBox(height: 10),
-              InfoRow(
-                label: 'RC Document',
-                value: valueOrDash(apiVehicle.rcDocument),
-              ),
-              InfoRow(
-                label: 'Insurance Document',
-                value: valueOrDash(apiVehicle.insuranceDocument),
-              ),
-              InfoRow(
-                label: 'Fitness Certificate',
-                value: valueOrDash(apiVehicle.fitnessCertificate),
-              ),
-              InfoRow(
-                label: 'Permit Document',
-                value: valueOrDash(apiVehicle.permitDocument),
-              ),
-              InfoRow(
-                label: 'Pollution Certificate',
-                value: valueOrDash(apiVehicle.pollutionCertificate),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -788,11 +691,13 @@ class _VehiclesListScreenState extends ConsumerState<VehiclesListScreen> {
         partner.role == PartnerRole.rider ||
         partner.role == PartnerRole.truckDriver;
 
-    // Filter vehicles for fleet owner tabs (strictly commercial trucks and containers)
+    // Filter vehicles for fleet owner tabs (commercial trucks and containers)
     final filteredVehicles = isFleetOwner
         ? allVehicles.where((v) {
             if (v.type != VehicleType.heavyTruck &&
-                v.type != VehicleType.container) {
+                v.type != VehicleType.container &&
+                v.type != VehicleType.miniTruck &&
+                v.type != VehicleType.pickupTruck) {
               return false;
             }
             switch (_selectedFleetFilter) {

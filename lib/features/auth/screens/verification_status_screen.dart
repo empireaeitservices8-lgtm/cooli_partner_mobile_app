@@ -67,6 +67,7 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
       setState(() => _isChecking = false);
       if (approvalRes.isApproved) {
         await UserPreferencesService.setApprovalStatus('approved');
+        await ref.read(partnerNotifierProvider.notifier).loadProfile();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -113,6 +114,7 @@ class _VerificationStatusScreenState extends ConsumerState<VerificationStatusScr
 
     if (isDone) {
       await UserPreferencesService.setApprovalStatus('approved');
+      await ref.read(partnerNotifierProvider.notifier).loadProfile();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

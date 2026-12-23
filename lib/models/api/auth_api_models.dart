@@ -136,8 +136,7 @@ class AuthTokenResponse {
   });
 
   String get validToken => access ?? token ?? '';
-  bool get isApproved =>
-      approvalStatus == 'approved' || redirectTo == 'home';
+  bool get isApproved => approvalStatus == 'approved' || redirectTo == 'home';
   bool get isPending =>
       approvalStatus == 'pending' ||
       (redirectTo == 'pending' && approvalStatus != 'rejected');
@@ -152,7 +151,8 @@ class AuthTokenResponse {
     UserModel? user;
     if (userJson is Map<String, dynamic>) {
       user = UserModel.fromJson(userJson);
-    } else if (payload.containsKey('username') || payload.containsKey('mobile')) {
+    } else if (payload.containsKey('username') ||
+        payload.containsKey('mobile')) {
       user = UserModel.fromJson(payload);
     }
 
@@ -213,8 +213,7 @@ class CheckApprovalStatusResponse {
     this.rawData,
   });
 
-  bool get isApproved =>
-      approvalStatus == 'approved' || redirectTo == 'home';
+  bool get isApproved => approvalStatus == 'approved' || redirectTo == 'home';
   bool get isPending =>
       approvalStatus == 'pending' ||
       (redirectTo == 'pending' && approvalStatus != 'rejected');
@@ -240,9 +239,11 @@ class DriverRegisterRequest {
   final String username;
   final String email;
   final String mobile;
-  final String partnerType; // rider, parcel_transportation, truck_driver, fleet_owner
+  final String
+      partnerType; // rider, parcel_transportation, truck_driver, fleet_owner
+  final String? profilePhoto;
   final String drivingLicence;
-  final String idProof;
+  final String? idProof;
   final String bankAccountNumber;
   final String bankName;
   final String ifscCode;
@@ -256,15 +257,17 @@ class DriverRegisterRequest {
   final String capacity;
   final String fuelType;
   final String rcBookNumber;
-  final String rcDocument;
+  final String? rcDocument;
+  final String? insuranceDocument;
 
   DriverRegisterRequest({
     required this.username,
     required this.email,
     required this.mobile,
     this.partnerType = 'rider',
+    this.profilePhoto,
     this.drivingLicence = 'driving_licence_doc',
-    this.idProof = 'id_proof_doc',
+    this.idProof,
     this.bankAccountNumber = '',
     this.bankName = '',
     this.ifscCode = '',
@@ -278,7 +281,8 @@ class DriverRegisterRequest {
     this.capacity = '',
     this.fuelType = '',
     this.rcBookNumber = '',
-    this.rcDocument = '',
+    this.rcDocument,
+    this.insuranceDocument,
   });
 
   Map<String, dynamic> toJson({String? fcmToken}) => {
@@ -286,8 +290,10 @@ class DriverRegisterRequest {
         'email': email,
         'mobile': mobile,
         'partner_type': partnerType,
+        if (profilePhoto != null && profilePhoto!.isNotEmpty)
+          'profile_photo': profilePhoto,
         'driving_licence': drivingLicence,
-        'id_proof': idProof,
+        if (idProof != null && idProof!.isNotEmpty) 'id_proof': idProof,
         'bank_account_number': bankAccountNumber,
         'bank_name': bankName,
         'ifsc_code': ifscCode,
@@ -297,6 +303,10 @@ class DriverRegisterRequest {
         if (capacity.isNotEmpty) 'capacity': capacity,
         if (fuelType.isNotEmpty) 'fuel_type': fuelType,
         if (rcBookNumber.isNotEmpty) 'rc_book_number': rcBookNumber,
+        if (rcDocument != null && rcDocument!.isNotEmpty)
+          'rc_document': rcDocument,
+        if (insuranceDocument != null && insuranceDocument!.isNotEmpty)
+          'insurance_document': insuranceDocument,
         if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
       };
 }
@@ -309,6 +319,8 @@ class DriverProfileModel {
   final String mobile;
   final String? partnerType;
   final String? verificationStatus;
+  final String? approvalStatus;
+  final bool isApproved;
   final String? drivingLicence;
   final String? idProof;
   final String? bankAccountNumber;
@@ -341,6 +353,8 @@ class DriverProfileModel {
     required this.mobile,
     this.partnerType,
     this.verificationStatus,
+    this.approvalStatus,
+    this.isApproved = false,
     this.drivingLicence,
     this.idProof,
     this.bankAccountNumber,
@@ -493,22 +507,28 @@ class DriverProfileModel {
               dataMap['username'] ??
               '')
           .toString(),
-      email: (profileMap['email'] ??
-              userPart?['email'] ??
-              dataMap['email'] ??
-              '')
-          .toString(),
+      email:
+          (profileMap['email'] ?? userPart?['email'] ?? dataMap['email'] ?? '')
+              .toString(),
       mobile: (profileMap['mobile'] ??
               userPart?['mobile'] ??
               profileMap['phone'] ??
               dataMap['mobile'] ??
               '')
           .toString(),
-      partnerType: (profileMap['partner_type'] ?? dataMap['partner_type'])
-          ?.toString(),
+      partnerType:
+          (profileMap['partner_type'] ?? dataMap['partner_type'])?.toString(),
       verificationStatus:
           (profileMap['verification_status'] ?? dataMap['verification_status'])
               ?.toString(),
+      approvalStatus: firstNonEmptyString([
+        profileMap['approval_status'],
+        dataMap['approval_status'],
+        json['approval_status'],
+      ]),
+      isApproved: profileMap['is_approved'] == true ||
+          dataMap['is_approved'] == true ||
+          json['is_approved'] == true,
       drivingLicence: (profileMap['driving_licence'] ??
               docsMap?['driving_licence'] ??
               dataMap['driving_licence'])
@@ -529,7 +549,8 @@ class DriverProfileModel {
               bankMap?['ifsc_code'] ??
               dataMap['ifsc_code'])
           ?.toString(),
-      upiId: profileMap['upi_id']?.toString() ?? userPart?['upi_id']?.toString(),
+      upiId:
+          profileMap['upi_id']?.toString() ?? userPart?['upi_id']?.toString(),
       accessToken: resolvedAccess,
       refreshToken: resolvedRefresh,
       fullName: (profileMap['full_name'] ?? dataMap['full_name'])?.toString(),
@@ -552,10 +573,9 @@ class DriverProfileModel {
       bankAccountDisplay: bankMap?['display_label']?.toString(),
       primaryVehicleId: resolvedPrimaryVehicleId,
       vehicleType: resolvedVehicleType,
-      isVerified: profileMap['is_verified'] == true ||
-          userPart?['is_verified'] == true,
-      isOnline:
-          profileMap['is_online'] == true || profileMap['is_online'] == 1,
+      isVerified:
+          profileMap['is_verified'] == true || userPart?['is_verified'] == true,
+      isOnline: profileMap['is_online'] == true || profileMap['is_online'] == 1,
       lat: profileMap['current_location_lat'] != null
           ? double.tryParse(profileMap['current_location_lat'].toString())
           : (profileMap['lat'] != null
@@ -566,8 +586,7 @@ class DriverProfileModel {
           : (profileMap['lng'] != null
               ? double.tryParse(profileMap['lng'].toString())
               : null),
-      rating:
-          double.tryParse(profileMap['rating']?.toString() ?? '0.0') ?? 0.0,
+      rating: double.tryParse(profileMap['rating']?.toString() ?? '0.0') ?? 0.0,
       totalTrips:
           int.tryParse(profileMap['total_trips']?.toString() ?? '0') ?? 0,
       totalReviews:
@@ -598,7 +617,6 @@ class DriverProfileModel {
       };
 }
 
-
 class DriverDashboardModel {
   final int totalTrips;
   final double totalEarnings;
@@ -621,14 +639,16 @@ class DriverDashboardModel {
       totalTrips: int.tryParse(json['total_trips']?.toString() ?? '0') ??
           int.tryParse(json['completed_trips']?.toString() ?? '0') ??
           0,
-      totalEarnings: double.tryParse(json['total_earnings']?.toString() ?? '0.0') ??
-          double.tryParse(json['earnings']?.toString() ?? '0.0') ??
-          0.0,
+      totalEarnings:
+          double.tryParse(json['total_earnings']?.toString() ?? '0.0') ??
+              double.tryParse(json['earnings']?.toString() ?? '0.0') ??
+              0.0,
       rating: double.tryParse(json['rating']?.toString() ?? '5.0') ?? 5.0,
       isOnline: json['is_online'] == true || json['is_online'] == 1,
-      pendingRequests: int.tryParse(json['pending_requests']?.toString() ?? '0') ??
-          int.tryParse(json['pending_count']?.toString() ?? '0') ??
-          0,
+      pendingRequests:
+          int.tryParse(json['pending_requests']?.toString() ?? '0') ??
+              int.tryParse(json['pending_count']?.toString() ?? '0') ??
+              0,
       raw: json,
     );
   }
@@ -640,6 +660,8 @@ class DriverDocumentsResponse {
   final String drivingLicence;
   final String drivingLicenceDocument;
   final String idProof;
+  final String rcDocument;
+  final String rcBookNumber;
   final List<Map<String, dynamic>> vehiclesDocuments;
 
   const DriverDocumentsResponse({
@@ -648,6 +670,8 @@ class DriverDocumentsResponse {
     this.drivingLicence = '',
     this.drivingLicenceDocument = '',
     this.idProof = '',
+    this.rcDocument = '',
+    this.rcBookNumber = '',
     this.vehiclesDocuments = const [],
   });
 
@@ -669,13 +693,30 @@ class DriverDocumentsResponse {
         .toString()
         .trim();
 
+    final rawRcDoc = (json['rc_document'] ??
+            json['rc_book_document'] ??
+            json['rc_document_url'] ??
+            json['rc_image'] ??
+            (json['vehicle'] is Map ? json['vehicle']['rc_document'] : null) ??
+            '')
+        .toString()
+        .trim();
+    final rawRcNumber = (json['rc_book_number'] ??
+            (json['vehicle'] is Map
+                ? json['vehicle']['rc_book_number']
+                : null) ??
+            '')
+        .toString()
+        .trim();
+
     return DriverDocumentsResponse(
       driverId: json['driver_id'] ?? json['blackbuck_id'],
       verificationStatus: json['verification_status']?.toString() ?? 'pending',
       drivingLicence: json['driving_licence']?.toString().trim() ?? '',
-      drivingLicenceDocument:
-          rawDlDoc.toLowerCase() == 'null' ? '' : rawDlDoc,
+      drivingLicenceDocument: rawDlDoc.toLowerCase() == 'null' ? '' : rawDlDoc,
       idProof: json['id_proof']?.toString().trim() ?? '',
+      rcDocument: rawRcDoc.toLowerCase() == 'null' ? '' : rawRcDoc,
+      rcBookNumber: rawRcNumber.toLowerCase() == 'null' ? '' : rawRcNumber,
       vehiclesDocuments: vehicleDocs,
     );
   }
@@ -742,29 +783,76 @@ class DriverRatingsResponse {
   });
 
   factory DriverRatingsResponse.fromJson(Map<String, dynamic> json) {
+    final rawData = json['data'] ?? json['result'];
+    final payload = rawData is Map
+        ? <String, dynamic>{...json, ...Map<String, dynamic>.from(rawData)}
+        : (rawData is List
+            ? <String, dynamic>{...json, 'reviews': rawData}
+            : json);
     final counts = <int, int>{5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
-    final rawBreakdown = json['rating_breakdown'];
+    final rawBreakdown = payload['rating_breakdown'] ??
+        payload['rating_distribution'] ??
+        payload['breakdown'];
     if (rawBreakdown is Map) {
       for (final star in const [5, 4, 3, 2, 1]) {
-        final rawCount = rawBreakdown['$star'] ?? rawBreakdown[star];
+        final rawCount = rawBreakdown['$star'] ??
+            rawBreakdown[star] ??
+            rawBreakdown['${star}_star'] ??
+            rawBreakdown['${star}_stars'];
         counts[star] = int.tryParse(rawCount?.toString() ?? '0') ?? 0;
       }
     }
 
-    final rawReviews = json['reviews'];
+    final rawReviews = payload['reviews'] ??
+        payload['customer_reviews'] ??
+        payload['ratings'] ??
+        payload['results'];
     final parsedReviews = rawReviews is List
         ? rawReviews
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList()
         : const <Map<String, dynamic>>[];
+    double? parseDouble(dynamic value) =>
+        double.tryParse(value?.toString() ?? '');
+    int? parseInt(dynamic value) => int.tryParse(value?.toString() ?? '');
+
+    final reviewRatings = parsedReviews
+        .map((review) =>
+            parseDouble(review['rating'] ?? review['score'] ?? review['stars']))
+        .whereType<double>()
+        .where((rating) => rating >= 1 && rating <= 5)
+        .toList();
+    final hasSuppliedBreakdown = counts.values.any((count) => count > 0);
+    if (!hasSuppliedBreakdown && reviewRatings.isNotEmpty) {
+      for (final rating in reviewRatings) {
+        final star = rating.round().clamp(1, 5).toInt();
+        counts[star] = (counts[star] ?? 0) + 1;
+      }
+    }
+
+    final suppliedTotal = parseInt(payload['total_reviews'] ??
+        payload['total_ratings'] ??
+        payload['review_count'] ??
+        payload['count']);
+    final totalReviews =
+        suppliedTotal == null || suppliedTotal < parsedReviews.length
+            ? parsedReviews.length
+            : suppliedTotal;
+    final suppliedRating = parseDouble(payload['overall_rating'] ??
+        payload['average_rating'] ??
+        payload['avg_rating']);
+    final overallRating = (suppliedRating == null ||
+            (suppliedRating <= 0 && reviewRatings.isNotEmpty))
+        ? (reviewRatings.isEmpty
+            ? 0.0
+            : reviewRatings.reduce((a, b) => a + b) / reviewRatings.length)
+        : suppliedRating;
 
     return DriverRatingsResponse(
-      driverId: json['driver_id'],
-      overallRating:
-          double.tryParse(json['overall_rating']?.toString() ?? '0') ?? 0.0,
-      totalReviews:
-          int.tryParse(json['total_reviews']?.toString() ?? '0') ?? 0,
+      driverId: payload['driver_id'] ?? payload['partner_id'],
+      overallRating: overallRating,
+      totalReviews: totalReviews,
       ratingBreakdown: counts,
       reviews: parsedReviews,
     );
@@ -920,7 +1008,8 @@ class CreateDriverSupportTicketResponse {
     this.ticket = const {},
   });
 
-  factory CreateDriverSupportTicketResponse.fromJson(Map<String, dynamic> json) {
+  factory CreateDriverSupportTicketResponse.fromJson(
+      Map<String, dynamic> json) {
     final ticketMap = json['ticket'] is Map
         ? Map<String, dynamic>.from(json['ticket'] as Map)
         : <String, dynamic>{};

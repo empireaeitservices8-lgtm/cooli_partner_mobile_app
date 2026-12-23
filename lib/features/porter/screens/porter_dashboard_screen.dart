@@ -2,6 +2,7 @@ import 'package:cooli_partner/core/widgets/illustrations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/phone_dialer.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/info_rows.dart';
+import '../../../core/widgets/reconnecting_banner.dart';
 import '../../../core/widgets/timeline_widget.dart';
 import '../../../core/widgets/partner_map.dart';
 import '../../../models/models.dart';
@@ -119,6 +121,19 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(connectivityProvider, (wasReconnecting, isReconnecting) {
+      if (wasReconnecting == true && !isReconnecting) {
+        Future(() async {
+          await ref.read(jobsNotifierProvider.notifier).loadJobs();
+          if (widget.isFleetMode) {
+            await ref
+                .read(porterNotifierProvider.notifier)
+                .loadFleetCargoDetails();
+          }
+        });
+      }
+    });
+
     final porterState = ref.watch(porterNotifierProvider);
     final locationState = ref.watch(locationNotifierProvider);
     final isBlackbuck =
@@ -256,6 +271,7 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const ReconnectingBanner(),
             // Cargo Highlight Card
             CooliCard(
               padding: const EdgeInsets.all(18),

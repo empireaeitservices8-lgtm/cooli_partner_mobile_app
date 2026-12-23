@@ -9,6 +9,7 @@ import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../core/widgets/vehicle_document_upload_card.dart';
+import '../../../models/api/api_models.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 
@@ -30,6 +31,9 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
 
   VehicleType _selectedType = VehicleType.miniTruck;
   String _fuelType = 'Diesel';
+  List<RideVehicleType> _transportVehicleTypes = const [];
+  String? _selectedTransportCategory;
+  bool _isLoadingTransportTypes = false;
 
   String? _rcDocFileName;
   List<int>? _rcDocBytes;
@@ -70,7 +74,67 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
             _selectedType = VehicleType.heavyTruck;
           });
         }
+        if (partner.role == PartnerRole.fleetOwner &&
+            !partner.isRentalPartner) {
+          _loadTransportVehicleTypes();
+        }
       });
+    }
+    if (existing != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final partner = ref.read(partnerNotifierProvider).partner;
+        if (partner.role == PartnerRole.fleetOwner &&
+            !partner.isRentalPartner) {
+          _loadTransportVehicleTypes();
+        }
+      });
+    }
+  }
+
+  VehicleType _mapTransportCategoryToVehicleType(String categoryName) {
+    final lower = categoryName.trim().toLowerCase();
+    if (lower.contains('container')) return VehicleType.container;
+    if (lower.contains('mini') || lower.contains('small')) {
+      return VehicleType.miniTruck;
+    }
+    if (lower.contains('pickup') || lower.contains('medium')) {
+      return VehicleType.pickupTruck;
+    }
+    return VehicleType.heavyTruck;
+  }
+
+  Future<void> _loadTransportVehicleTypes() async {
+    if (_isLoadingTransportTypes) return;
+    setState(() => _isLoadingTransportTypes = true);
+    try {
+      final types = await ref
+          .read(driverApiRepositoryProvider)
+          .getTransportVehicleTypes();
+      if (!mounted) return;
+      final activeTypes = types
+          .where((type) =>
+              type.isActive &&
+              (type.serviceName.trim().isEmpty ||
+                  type.serviceName.trim().toLowerCase() == 'transport'))
+          .toList(growable: false);
+      setState(() {
+        _transportVehicleTypes = activeTypes;
+        _isLoadingTransportTypes = false;
+        if (activeTypes.isNotEmpty) {
+          final currentMatch = activeTypes
+              .where((t) =>
+                  _mapTransportCategoryToVehicleType(t.name) == _selectedType)
+              .firstOrNull;
+          _selectedTransportCategory ??=
+              currentMatch?.name ?? activeTypes.first.name;
+          _selectedType =
+              _mapTransportCategoryToVehicleType(_selectedTransportCategory!);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingTransportTypes = false);
+      }
     }
   }
 
@@ -102,15 +166,28 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
         makeModel: model.isNotEmpty ? model : base.makeModel,
         registrationNumber:
             reg.isNotEmpty ? reg.toUpperCase() : base.registrationNumber,
-        capacity: cap.isNotEmpty ? cap : base.capacity,
-        fuelType: _fuelType,
-        rcNumber: rcNum.isNotEmpty ? rcNum.toUpperCase() : base.rcNumber,
+        capacity: partner.role == PartnerRole.fleetOwner
+            ? base.capacity
+            : (cap.isNotEmpty ? cap : base.capacity),
+        fuelType:
+            partner.role == PartnerRole.fleetOwner ? base.fuelType : _fuelType,
+        rcNumber: partner.role == PartnerRole.fleetOwner
+            ? base.rcNumber
+            : (rcNum.isNotEmpty ? rcNum.toUpperCase() : base.rcNumber),
         rcDocument: _rcDocFileName,
         rcDocumentBytes: _rcDocBytes,
-        pollutionCertificate: _pollutionDocFileName,
-        pollutionCertificateBytes: _pollutionDocBytes,
-        insuranceDocument: _insuranceDocFileName,
-        insuranceDocumentBytes: _insuranceDocBytes,
+        pollutionCertificate: partner.role == PartnerRole.fleetOwner
+            ? null
+            : _pollutionDocFileName,
+        pollutionCertificateBytes: partner.role == PartnerRole.fleetOwner
+            ? null
+            : _pollutionDocBytes,
+        insuranceDocument: partner.role == PartnerRole.fleetOwner
+            ? null
+            : _insuranceDocFileName,
+        insuranceDocumentBytes: partner.role == PartnerRole.fleetOwner
+            ? null
+            : _insuranceDocBytes,
       );
 
       final success = await ref
@@ -137,7 +214,31 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
       return;
     }
 
-    if (partner.role == PartnerRole.fleetOwner) {
+    if (partner.role == PartnerRole.fleetOwner && !partner.isRentalPartner) {
+      if (model.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter truck make & model name.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+      if (reg.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter truck registration number.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+      final defaultCapacity = switch (_selectedType) {
+        VehicleType.miniTruck => '1.5 Ton',
+        VehicleType.pickupTruck => '5.0 Ton',
+        VehicleType.container => '20.0 Ton',
+        _ => '16.0 Ton',
+      };
       final newVeh = Vehicle(
         id: 'veh-${DateTime.now().millisecondsSinceEpoch % 10000}',
         partnerId: partner.id,
@@ -145,21 +246,18 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
         type: _selectedType,
         makeModel: model,
         registrationNumber: reg.toUpperCase(),
-        capacity: cap,
-        fuelType: _fuelType,
+        capacity: defaultCapacity,
+        fuelType: 'diesel',
         verificationState: VehicleVerificationState.pending,
-        rcNumber: rcNum.toUpperCase(),
+        rcNumber: reg.toUpperCase(),
         rcDocument: _rcDocFileName,
         rcDocumentBytes: _rcDocBytes,
-        pollutionCertificate: _pollutionDocFileName,
-        pollutionCertificateBytes: _pollutionDocBytes,
-        insuranceDocument: _insuranceDocFileName,
-        insuranceDocumentBytes: _insuranceDocBytes,
       );
 
       final success =
           await ref.read(vehicleNotifierProvider.notifier).addVehicle(newVeh);
-      if (success && mounted) {
+      if (!mounted) return;
+      if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -168,6 +266,14 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
           ),
         );
         context.pop();
+      } else {
+        final errorMsg = ref.read(vehicleNotifierProvider).error;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg ?? 'Failed to register fleet truck.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
       return;
     }
@@ -305,9 +411,18 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
     final availableTypes = isTruckOnly
         ? [VehicleType.heavyTruck, VehicleType.container]
         : (partner.role == PartnerRole.porter
-            ? [VehicleType.miniTruck, VehicleType.pickupTruck]
+            ? [
+                VehicleType.tataAce,
+                VehicleType.miniTruck,
+                VehicleType.pickupTruck,
+              ]
             : (partner.role == PartnerRole.rider
-                ? [VehicleType.auto, VehicleType.bike]
+                ? [
+                    VehicleType.auto,
+                    VehicleType.bike,
+                    VehicleType.car,
+                    VehicleType.premiumCar,
+                  ]
                 : VehicleType.values));
 
     final effectiveSelectedType = availableTypes.contains(_selectedType)
@@ -360,6 +475,39 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                     ],
                   ),
                 )
+              else if (isFleetOwner && _transportVehicleTypes.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _transportVehicleTypes.any(
+                              (t) => t.name == _selectedTransportCategory)
+                          ? _selectedTransportCategory
+                          : _transportVehicleTypes.first.name,
+                      items: _transportVehicleTypes.map((t) {
+                        return DropdownMenuItem<String>(
+                          value: t.name,
+                          child: Text(t.name, style: AppTextStyles.body),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedTransportCategory = val;
+                            _selectedType =
+                                _mapTransportCategoryToVehicleType(val);
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                )
               else
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -375,6 +523,9 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                       items: availableTypes.map((v) {
                         String label;
                         switch (v) {
+                          case VehicleType.tataAce:
+                            label = 'Tata Ace';
+                            break;
                           case VehicleType.miniTruck:
                             label = 'Mini Truck (Tata Ace, Dost)';
                             break;
@@ -390,6 +541,12 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                             break;
                           case VehicleType.bike:
                             label = '2-Wheeler Delivery Bike';
+                            break;
+                          case VehicleType.car:
+                            label = 'Car';
+                            break;
+                          case VehicleType.premiumCar:
+                            label = 'Premium Car';
                             break;
                           case VehicleType.container:
                             label = 'Closed Container Carrier (19T - 35T)';
@@ -435,73 +592,79 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
               ),
               const SizedBox(height: 16),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: CooliTextField(
-                      controller: _capacityController,
-                      label: isTruckOnly
-                          ? 'Payload (Tonnage)'
-                          : 'Payload Capacity',
-                      hintText: isRental
-                          ? 'e.g. 7'
-                          : (isTruckOnly
-                              ? 'e.g. 28.0 Ton, 35.0 Ton'
-                              : 'e.g. 1.5 Ton, 750 kg'),
-                      prefixIcon: const Icon(Icons.scale_rounded),
+              if (!isFleetOwner) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: CooliTextField(
+                        controller: _capacityController,
+                        label: isTruckOnly
+                            ? 'Payload (Tonnage)'
+                            : 'Payload Capacity',
+                        hintText: isRental
+                            ? 'e.g. 7'
+                            : (isTruckOnly
+                                ? 'e.g. 28.0 Ton, 35.0 Ton'
+                                : 'e.g. 1.5 Ton, 750 kg'),
+                        prefixIcon: const Icon(Icons.scale_rounded),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Fuel Type',
-                          style: AppTextStyles.bodyMedium.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          height: 54,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: AppColors.cardBorder, width: 1.2),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Fuel Type',
+                            style: AppTextStyles.bodyMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary),
                           ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              isExpanded: true,
-                              value: _fuelType,
-                              items: ['Diesel', 'EV', 'CNG', 'Petrol'].map((f) {
-                                return DropdownMenuItem(
-                                    value: f,
-                                    child: Text(f, style: AppTextStyles.body));
-                              }).toList(),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() => _fuelType = val);
-                                }
-                              },
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 54,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                  color: AppColors.cardBorder, width: 1.2),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                isExpanded: true,
+                                value: _fuelType,
+                                items:
+                                    ['Diesel', 'EV', 'CNG', 'Petrol'].map((f) {
+                                  return DropdownMenuItem(
+                                      value: f,
+                                      child:
+                                          Text(f, style: AppTextStyles.body));
+                                }).toList(),
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setState(() => _fuelType = val);
+                                  }
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              CooliTextField(
-                controller: _rcController,
-                label: 'RC Book Number',
-                hintText: isRental ? 'e.g. KL012345' : 'e.g. KL07AB12349012',
-                prefixIcon: const Icon(Icons.badge_outlined),
-              ),
-              const SizedBox(height: 24),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                CooliTextField(
+                  controller: _rcController,
+                  label: 'RC Book Number',
+                  hintText:
+                      isRental ? 'e.g. KL012345' : 'e.g. KL07AB12349012',
+                  prefixIcon: const Icon(Icons.badge_outlined),
+                ),
+                const SizedBox(height: 24),
+              ] else
+                const SizedBox(height: 8),
 
               if (!isRental) ...[
                 Row(
@@ -546,49 +709,51 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                   },
                 ),
 
-                // 2. Pollution Certificate
-                VehicleDocumentUploadCard(
-                  title: 'Pollution Certificate (PUC)',
-                  subtitle: 'Valid Emission Test / Pollution Under Control',
-                  icon: Icons.eco_outlined,
-                  fileName: _pollutionDocFileName,
-                  documentBytes: _pollutionDocBytes,
-                  isUploaded: _pollutionDocFileName != null,
-                  onDocumentPicked: (name, bytes) {
-                    setState(() {
-                      _pollutionDocFileName = name;
-                      _pollutionDocBytes = bytes;
-                    });
-                  },
-                  onRemove: () {
-                    setState(() {
-                      _pollutionDocFileName = null;
-                      _pollutionDocBytes = null;
-                    });
-                  },
-                ),
+                if (!isFleetOwner) ...[
+                  // 2. Pollution Certificate
+                  VehicleDocumentUploadCard(
+                    title: 'Pollution Certificate (PUC)',
+                    subtitle: 'Valid Emission Test / Pollution Under Control',
+                    icon: Icons.eco_outlined,
+                    fileName: _pollutionDocFileName,
+                    documentBytes: _pollutionDocBytes,
+                    isUploaded: _pollutionDocFileName != null,
+                    onDocumentPicked: (name, bytes) {
+                      setState(() {
+                        _pollutionDocFileName = name;
+                        _pollutionDocBytes = bytes;
+                      });
+                    },
+                    onRemove: () {
+                      setState(() {
+                        _pollutionDocFileName = null;
+                        _pollutionDocBytes = null;
+                      });
+                    },
+                  ),
 
-                // 3. Insurance Document
-                VehicleDocumentUploadCard(
-                  title: 'Vehicle Insurance Policy',
-                  subtitle: 'Commercial Comprehensive / Third-party Policy',
-                  icon: Icons.shield_outlined,
-                  fileName: _insuranceDocFileName,
-                  documentBytes: _insuranceDocBytes,
-                  isUploaded: _insuranceDocFileName != null,
-                  onDocumentPicked: (name, bytes) {
-                    setState(() {
-                      _insuranceDocFileName = name;
-                      _insuranceDocBytes = bytes;
-                    });
-                  },
-                  onRemove: () {
-                    setState(() {
-                      _insuranceDocFileName = null;
-                      _insuranceDocBytes = null;
-                    });
-                  },
-                ),
+                  // 3. Insurance Document
+                  VehicleDocumentUploadCard(
+                    title: 'Vehicle Insurance Policy',
+                    subtitle: 'Commercial Comprehensive / Third-party Policy',
+                    icon: Icons.shield_outlined,
+                    fileName: _insuranceDocFileName,
+                    documentBytes: _insuranceDocBytes,
+                    isUploaded: _insuranceDocFileName != null,
+                    onDocumentPicked: (name, bytes) {
+                      setState(() {
+                        _insuranceDocFileName = name;
+                        _insuranceDocBytes = bytes;
+                      });
+                    },
+                    onRemove: () {
+                      setState(() {
+                        _insuranceDocFileName = null;
+                        _insuranceDocBytes = null;
+                      });
+                    },
+                  ),
+                ],
 
                 const SizedBox(height: 16),
 

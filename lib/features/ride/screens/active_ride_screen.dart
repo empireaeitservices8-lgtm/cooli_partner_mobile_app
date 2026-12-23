@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/phone_dialer.dart';
@@ -11,6 +13,7 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/partner_map.dart';
 import '../../../core/widgets/cooli_text_fields.dart';
+import '../../../core/widgets/reconnecting_banner.dart';
 import '../../../models/models.dart';
 import '../../../models/api/api_models.dart';
 import '../../../providers/providers.dart';
@@ -407,6 +410,10 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
               controller: _otpController,
               hintText: '4-digit trip PIN',
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(4),
+              ],
             ),
           ],
         ),
@@ -583,6 +590,16 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
       }
     });
 
+    ref.listen<bool>(connectivityProvider, (wasReconnecting, isReconnecting) {
+      if (wasReconnecting == true && !isReconnecting) {
+        Future(() async {
+          await ref.read(jobsNotifierProvider.notifier).loadJobs();
+          await ref.read(rideNotifierProvider.notifier).checkRemoteCancellation();
+          await ref.read(locationNotifierProvider.notifier).refreshLocation();
+        });
+      }
+    });
+
     final rideState = ref.watch(rideNotifierProvider);
     final locationState = ref.watch(locationNotifierProvider);
     final ride = rideState.ride;
@@ -714,7 +731,10 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                 right: 16,
                 child: SafeArea(
                   top: true,
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
@@ -760,8 +780,12 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                       const SizedBox(width: 48),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  const ReconnectingBanner(),
+                ],
               ),
+            ),
+          ),
               Positioned(
                 bottom: 0,
                 left: 0,
@@ -922,7 +946,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                                           _buildRouteInfo(
                                             title: 'Trip earnings',
                                             value:
-                                                '₹${ride.netEarnings.toStringAsFixed(0)}',
+                                                '₹${(ride.totalFare > 0 ? ride.totalFare : ride.netEarnings).toStringAsFixed(0)}',
                                             isAmount: true,
                                           ),
                                         ],
@@ -948,7 +972,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                                           _buildRouteInfo(
                                             title: 'Trip earnings',
                                             value:
-                                                '₹${ride.netEarnings.toStringAsFixed(0)}',
+                                                '₹${(ride.totalFare > 0 ? ride.totalFare : ride.netEarnings).toStringAsFixed(0)}',
                                             isAmount: true,
                                           ),
                                         ],

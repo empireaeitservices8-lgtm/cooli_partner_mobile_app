@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -80,31 +81,52 @@ class DocumentsDashboardScreen extends ConsumerWidget {
                 width: double.infinity,
                 constraints: const BoxConstraints(maxHeight: 260),
                 color: AppColors.surfaceMuted,
-                child: Image.network(
-                  resolvedImageUrl,
-                  fit: BoxFit.contain,
-                  loadingBuilder: (ctx, child, progress) {
-                    if (progress == null) return child;
-                    return const SizedBox(
-                      height: 180,
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  },
-                  errorBuilder: (ctx, _, __) => const SizedBox(
-                    height: 140,
-                    child: Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: AppColors.textTertiary,
-                        size: 36,
-                      ),
-                    ),
-                  ),
-                ),
+                child: _buildDocumentImage(resolvedImageUrl),
               ),
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildDocumentImage(String source) {
+    if (source.startsWith('data:image/') && source.contains('base64,')) {
+      try {
+        final base64Part = source.split('base64,').last;
+        final bytes = base64Decode(base64Part);
+        return Image.memory(
+          bytes,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => _brokenImagePlaceholder(),
+        );
+      } catch (_) {
+        return _brokenImagePlaceholder();
+      }
+    }
+    return Image.network(
+      source,
+      fit: BoxFit.contain,
+      loadingBuilder: (ctx, child, progress) {
+        if (progress == null) return child;
+        return const SizedBox(
+          height: 180,
+          child: Center(child: CircularProgressIndicator()),
+        );
+      },
+      errorBuilder: (ctx, _, __) => _brokenImagePlaceholder(),
+    );
+  }
+
+  Widget _brokenImagePlaceholder() {
+    return const SizedBox(
+      height: 140,
+      child: Center(
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: AppColors.textTertiary,
+          size: 36,
+        ),
       ),
     );
   }

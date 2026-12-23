@@ -441,7 +441,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String city,
     required PartnerRole role,
     String? avatarUrl,
-    List<int>? avatarBytes,
+    String? profilePhoto,
     String? drivingLicence,
     String? idProof,
     String? bankAccountNumber,
@@ -458,6 +458,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? fuelType,
     String? rcBookNumber,
     String? rcDocument,
+    String? insuranceDocument,
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
@@ -479,8 +480,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
                   email: email,
                   mobile: cleanDigits,
                   partnerType: partnerTypeStr,
+                  profilePhoto: profilePhoto,
                   drivingLicence: drivingLicence ?? '',
-                  idProof: idProof ?? '',
+                  idProof: idProof,
                   bankAccountNumber: bankAccountNumber ?? '',
                   bankName: bankName ?? '',
                   ifscCode: ifscCode ?? '',
@@ -495,6 +497,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
                   fuelType: fuelType ?? '',
                   rcBookNumber: rcBookNumber ?? '',
                   rcDocument: rcDocument ?? '',
+                  insuranceDocument: insuranceDocument,
                 ),
               );
       final resolvedAccessToken = (registeredProfile.accessToken != null &&
@@ -635,6 +638,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await UserPreferencesService.clearAuthDetails();
     state = const AuthState(isAuthenticated: false);
     return logoutMessage;
+  }
+
+  Future<void> deleteAccount() async {
+    final partner = ref.read(partnerNotifierProvider).partner;
+    await ref
+        .read(driverApiRepositoryProvider)
+        .deleteAccount(driverId: partner.id);
+    await ref.read(driverApiRepositoryProvider).logout();
+    await UserPreferencesService.clearAuthDetails();
+    ref.read(partnerNotifierProvider.notifier).clearPartner();
+    state = const AuthState(isAuthenticated: false);
   }
 }
 

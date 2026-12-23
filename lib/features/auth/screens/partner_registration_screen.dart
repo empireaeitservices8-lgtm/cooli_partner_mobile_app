@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -26,8 +31,13 @@ class PartnerRegistrationScreen extends ConsumerStatefulWidget {
 }
 
 class _PartnerRegistrationScreenState
-    extends ConsumerState<PartnerRegistrationScreen> {
-  int _currentStep = 0; // 0 to 6 (7 steps total)
+    extends ConsumerState<PartnerRegistrationScreen>
+    with WidgetsBindingObserver {
+  static const String _draftStorageKey = 'partner_registration_draft_v1';
+  Timer? _draftSaveDebounce;
+  bool _isRestoringDraft = false;
+
+  int _currentStep = 0; // 0 to 5 (6 steps total)
   bool _isSubmitting = false;
   bool _showStepValidationErrors = false;
   final _formKey = GlobalKey<FormState>();
@@ -65,10 +75,16 @@ class _PartnerRegistrationScreenState
   String? _rcDocFileName;
   List<int>? _rcDocBytes;
 
-  // Step 5: Driving License Details
+  // Step 5: Driving License Details / Fleet Owner Document Submission
   final _dlNumberController = TextEditingController();
   String? _dlDocFileName;
   List<int>? _dlDocBytes;
+  final _panNumberController = TextEditingController();
+  String? _panDocFileName;
+  List<int>? _panDocBytes;
+  final _aadhaarNumberController = TextEditingController();
+  String? _aadhaarDocFileName;
+  List<int>? _aadhaarDocBytes;
 
   // Step 6: Bank
   final _bankNameController = TextEditingController();
@@ -78,6 +94,7 @@ class _PartnerRegistrationScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final pending = ref.read(authNotifierProvider).pendingPhone;
     final phoneClean = (pending != null && pending.isNotEmpty)
         ? pending
@@ -98,6 +115,195 @@ class _PartnerRegistrationScreenState
     _bankNameController.text = '';
     _accountNumberController.text = '';
     _ifscController.text = '';
+
+    for (final controller in [
+      _nameController,
+      _emailController,
+      _cityController,
+      _vehicleRegController,
+      _vehicleModelController,
+      _dlNumberController,
+      _panNumberController,
+      _aadhaarNumberController,
+      _bankNameController,
+      _accountNumberController,
+      _ifscController,
+    ]) {
+      controller.addListener(_scheduleDraftSave);
+    }
+
+    _restoreRegistrationDraft(phoneClean).then((_) {
+      _recoverLostImage();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _saveRegistrationDraft();
+    }
+  }
+
+  void _scheduleDraftSave() {
+    if (_isRestoringDraft) return;
+    _draftSaveDebounce?.cancel();
+    _draftSaveDebounce = Timer(const Duration(milliseconds: 250), () {
+      _saveRegistrationDraft();
+    });
+  }
+
+  String? _encodeBytes(List<int>? bytes) {
+    if (bytes == null || bytes.isEmpty) return null;
+    return base64Encode(bytes);
+  }
+
+  List<int>? _decodeBytes(dynamic raw) {
+    if (raw is! String || raw.isEmpty) return null;
+    try {
+      return base64Decode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveRegistrationDraft() async {
+    if (_isRestoringDraft) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final pending = ref.read(authNotifierProvider).pendingPhone ?? '';
+      final draft = <String, dynamic>{
+        'pending_phone': pending,
+        'current_step': _currentStep,
+        'role': _selectedRole.name,
+        'gender': _selectedGender,
+        'vehicle_type': _vehicleType,
+        'name': _nameController.text,
+        'phone': _phoneController.text,
+        'email': _emailController.text,
+        'city': _cityController.text,
+        'vehicle_reg': _vehicleRegController.text,
+        'vehicle_model': _vehicleModelController.text,
+        'dl_number': _dlNumberController.text,
+        'pan_number': _panNumberController.text,
+        'aadhaar_number': _aadhaarNumberController.text,
+        'bank_name': _bankNameController.text,
+        'account_number': _accountNumberController.text,
+        'ifsc': _ifscController.text,
+        'selfie_name': _selfieFileName,
+        'selfie_bytes': _encodeBytes(_selfieBytes),
+        'rc_name': _rcDocFileName,
+        'rc_bytes': _encodeBytes(_rcDocBytes),
+        'dl_name': _dlDocFileName,
+        'dl_bytes': _encodeBytes(_dlDocBytes),
+        'pan_name': _panDocFileName,
+        'pan_bytes': _encodeBytes(_panDocBytes),
+        'aadhaar_name': _aadhaarDocFileName,
+        'aadhaar_bytes': _encodeBytes(_aadhaarDocBytes),
+      };
+      await prefs.setString(_draftStorageKey, jsonEncode(draft));
+    } catch (_) {}
+  }
+
+  Future<void> _restoreRegistrationDraft(String currentPhoneClean) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_draftStorageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final draft = Map<String, dynamic>.from(decoded);
+
+      final draftPhone = (draft['phone'] ?? '')
+          .toString()
+          .replaceAll(RegExp(r'\D'), '')
+          .trim();
+      if (currentPhoneClean.isNotEmpty &&
+          draftPhone.isNotEmpty &&
+          draftPhone != currentPhoneClean) {
+        await prefs.remove(_draftStorageKey);
+        return;
+      }
+
+      if (!mounted) return;
+      _isRestoringDraft = true;
+      setState(() {
+        final roleName = draft['role']?.toString();
+        _selectedRole = PartnerRole.values.firstWhere(
+          (r) => r.name == roleName,
+          orElse: () => _selectedRole,
+        );
+        final maxStep = _selectedRole == PartnerRole.fleetOwner ? 4 : 5;
+        final savedStep = draft['current_step'] is int
+            ? draft['current_step'] as int
+            : int.tryParse(draft['current_step']?.toString() ?? '0') ?? 0;
+        _currentStep = savedStep.clamp(0, maxStep);
+        _selectedGender = draft['gender']?.toString() ?? _selectedGender;
+        _vehicleType = draft['vehicle_type']?.toString() ?? _vehicleType;
+
+        _nameController.text = draft['name']?.toString() ?? '';
+        if ((draft['phone']?.toString() ?? '').isNotEmpty) {
+          _phoneController.text = draft['phone'].toString();
+        }
+        _emailController.text = draft['email']?.toString() ?? '';
+        _cityController.text = draft['city']?.toString() ?? '';
+        _vehicleRegController.text = draft['vehicle_reg']?.toString() ?? '';
+        _vehicleModelController.text =
+            draft['vehicle_model']?.toString() ?? '';
+        _dlNumberController.text = draft['dl_number']?.toString() ?? '';
+        _panNumberController.text = draft['pan_number']?.toString() ?? '';
+        _aadhaarNumberController.text =
+            draft['aadhaar_number']?.toString() ?? '';
+        _bankNameController.text = draft['bank_name']?.toString() ?? '';
+        _accountNumberController.text =
+            draft['account_number']?.toString() ?? '';
+        _ifscController.text = draft['ifsc']?.toString() ?? '';
+
+        _selfieFileName = draft['selfie_name']?.toString();
+        _selfieBytes = _decodeBytes(draft['selfie_bytes']);
+        _rcDocFileName = draft['rc_name']?.toString();
+        _rcDocBytes = _decodeBytes(draft['rc_bytes']);
+        _dlDocFileName = draft['dl_name']?.toString();
+        _dlDocBytes = _decodeBytes(draft['dl_bytes']);
+        _panDocFileName = draft['pan_name']?.toString();
+        _panDocBytes = _decodeBytes(draft['pan_bytes']);
+        _aadhaarDocFileName = draft['aadhaar_name']?.toString();
+        _aadhaarDocBytes = _decodeBytes(draft['aadhaar_bytes']);
+      });
+      _isRestoringDraft = false;
+
+      if (_currentStep >= 3 && _selectedRole != PartnerRole.fleetOwner) {
+        _loadRideVehicleTypes();
+      }
+    } catch (_) {
+      _isRestoringDraft = false;
+    }
+  }
+
+  Future<void> _clearRegistrationDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_draftStorageKey);
+    } catch (_) {}
+  }
+
+  Future<void> _recoverLostImage() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      if (response.isEmpty || response.file == null || !mounted) return;
+      final file = response.file!;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (_currentStep == 0) {
+        setState(() {
+          _selfieBytes = bytes;
+          _selfieFileName =
+              file.name.isNotEmpty ? file.name : 'selfie_captured.jpg';
+        });
+        _saveRegistrationDraft();
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadRideVehicleTypes({bool force = false}) async {
@@ -118,8 +324,17 @@ class _PartnerRegistrationScreenState
           await repo.getTransportVehicleTypes(),
       };
       if (mounted && _selectedRole == targetRole) {
-        final activeTypes =
-            types.where((type) => type.isActive).toList(growable: false);
+        final expectedService = switch (targetRole) {
+          PartnerRole.rider => 'ride',
+          PartnerRole.porter => 'goods',
+          PartnerRole.truckDriver || PartnerRole.fleetOwner => 'transport',
+        };
+        final activeTypes = types
+            .where((type) =>
+                type.isActive &&
+                (type.serviceName.trim().isEmpty ||
+                    type.serviceName.trim().toLowerCase() == expectedService))
+            .toList(growable: false);
         setState(() {
           _rideVehicleTypes = activeTypes;
           _loadedVehicleTypesRole = targetRole;
@@ -165,7 +380,14 @@ class _PartnerRegistrationScreenState
 
   @override
   Widget build(BuildContext context) {
-    return AppScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _onBack();
+        }
+      },
+      child: AppScaffold(
       header: BackHeader(
         title: 'Partner Registration',
         onBack: _onBack,
@@ -183,12 +405,12 @@ class _PartnerRegistrationScreenState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Step ${_currentStep + 1} of ${_selectedRole == PartnerRole.fleetOwner ? 5 : 7}: ${_getStepTitle(_currentStep)}',
+                      'Step ${_currentStep + 1} of ${_selectedRole == PartnerRole.fleetOwner ? 5 : 6}: ${_getStepTitle(_currentStep)}',
                       style: AppTextStyles.captionBold
                           .copyWith(color: AppColors.primaryBlue),
                     ),
                     Text(
-                      '${((_currentStep + 1) / (_selectedRole == PartnerRole.fleetOwner ? 5 : 7) * 100).toInt()}%',
+                      '${((_currentStep + 1) / (_selectedRole == PartnerRole.fleetOwner ? 5 : 6) * 100).toInt()}%',
                       style: AppTextStyles.captionBold
                           .copyWith(color: AppColors.textSecondary),
                     ),
@@ -199,7 +421,7 @@ class _PartnerRegistrationScreenState
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: (_currentStep + 1) /
-                        (_selectedRole == PartnerRole.fleetOwner ? 5 : 7),
+                        (_selectedRole == PartnerRole.fleetOwner ? 5 : 6),
                     minHeight: 6,
                     backgroundColor: AppColors.cardBorder,
                     valueColor: const AlwaysStoppedAnimation<Color>(
@@ -220,7 +442,10 @@ class _PartnerRegistrationScreenState
                 autovalidateMode: _showStepValidationErrors
                     ? AutovalidateMode.onUserInteraction
                     : AutovalidateMode.disabled,
-                child: _buildStepContent(),
+                child: KeyedSubtree(
+                  key: ValueKey('step_${_selectedRole.name}_$_currentStep'),
+                  child: _buildStepContent(),
+                ),
               ),
             ),
           ),
@@ -242,7 +467,7 @@ class _PartnerRegistrationScreenState
               children: [
                 if (_currentStep > 0 &&
                     (_selectedRole == PartnerRole.fleetOwner
-                        ? _currentStep < 4
+                        ? _currentStep <= 4
                         : _currentStep < 6)) ...[
                   Expanded(
                     flex: 1,
@@ -257,18 +482,16 @@ class _PartnerRegistrationScreenState
                 Expanded(
                   flex: 2,
                   child: CooliPrimaryButton(
-                    label: (_selectedRole == PartnerRole.fleetOwner
-                            ? _currentStep == 4
-                            : _currentStep == 6)
+                    label: (_selectedRole != PartnerRole.fleetOwner &&
+                            _currentStep == 6)
                         ? 'VIEW VERIFICATION STATUS'
                         : (_selectedRole == PartnerRole.fleetOwner
-                                ? _currentStep == 3
+                                ? _currentStep == 4
                                 : _currentStep == 5)
                             ? 'SUBMIT REGISTRATION'
                             : 'NEXT STEP',
-                    icon: (_selectedRole == PartnerRole.fleetOwner
-                            ? _currentStep == 4
-                            : _currentStep == 6)
+                    icon: (_selectedRole != PartnerRole.fleetOwner &&
+                            _currentStep == 6)
                         ? Icons.pending_actions_rounded
                         : Icons.arrow_forward_rounded,
                     height: 50,
@@ -281,11 +504,14 @@ class _PartnerRegistrationScreenState
           ),
         ],
       ),
+    ),
     );
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _draftSaveDebounce?.cancel();
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -295,6 +521,8 @@ class _PartnerRegistrationScreenState
     _vehicleRegController.dispose();
     _vehicleModelController.dispose();
     _dlNumberController.dispose();
+    _panNumberController.dispose();
+    _aadhaarNumberController.dispose();
     _bankNameController.dispose();
     _accountNumberController.dispose();
     _ifscController.dispose();
@@ -1304,8 +1532,17 @@ class _PartnerRegistrationScreenState
     if (lower.contains('bike') || lower.contains('scooter')) {
       return VehicleType.bike;
     }
+    if (lower.contains('premium') && lower.contains('car')) {
+      return VehicleType.premiumCar;
+    }
+    if (lower.contains('car') && !lower.contains('rental')) {
+      return VehicleType.car;
+    }
     if (lower.contains('auto') || lower.contains('rickshaw')) {
       return VehicleType.auto;
+    }
+    if (lower.contains('tata') || lower.contains('ace')) {
+      return VehicleType.tataAce;
     }
     if (lower.contains('small') || lower.contains('mini')) {
       return VehicleType.miniTruck;
@@ -1982,7 +2219,7 @@ class _PartnerRegistrationScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Bank Settlement Account',
+        Text('Bank Details',
             style: AppTextStyles.titleMedium
                 .copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
@@ -2149,6 +2386,97 @@ class _PartnerRegistrationScreenState
     );
   }
 
+  Widget _buildFleetOwnerDocumentsStep() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Document Submission',
+          style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Enter your PAN and Aadhaar details and upload supporting documents.',
+          style: AppTextStyles.bodySmall,
+        ),
+        const SizedBox(height: 20),
+        CooliTextField(
+          controller: _panNumberController,
+          label: 'PAN Number',
+          isRequired: true,
+          hintText: 'e.g. ABCDE1234F',
+          prefixIcon: const Icon(Icons.credit_card_outlined),
+          validator: _validatePanField,
+        ),
+        const SizedBox(height: 16),
+        VehicleDocumentUploadCard(
+          title: 'PAN Card',
+          subtitle: 'PAN Card Copy',
+          icon: Icons.credit_card_outlined,
+          fileName: _panDocFileName,
+          documentBytes: _panDocBytes,
+          isUploaded: _panDocFileName != null,
+          isRequired: true,
+          showRequirementBadge: false,
+          onDocumentPicked: (name, bytes) {
+            setState(() {
+              _panDocFileName = name;
+              _panDocBytes = bytes;
+            });
+          },
+          onRemove: () {
+            setState(() {
+              _panDocFileName = null;
+              _panDocBytes = null;
+            });
+          },
+        ),
+        if (_showStepValidationErrors &&
+            (_panDocFileName == null || _panDocFileName!.trim().isEmpty))
+          _buildInlineFieldError(
+              'Please upload your PAN Card document to continue.'),
+        const SizedBox(height: 20),
+        CooliTextField(
+          controller: _aadhaarNumberController,
+          label: 'Aadhaar Number',
+          isRequired: true,
+          hintText: 'e.g. 1234 5678 9012',
+          keyboardType: TextInputType.number,
+          prefixIcon: const Icon(Icons.badge_outlined),
+          validator: _validateAadhaarField,
+        ),
+        const SizedBox(height: 16),
+        VehicleDocumentUploadCard(
+          title: 'Aadhaar Card',
+          subtitle: 'Aadhaar Card Copy (Front & Back)',
+          icon: Icons.badge_outlined,
+          fileName: _aadhaarDocFileName,
+          documentBytes: _aadhaarDocBytes,
+          isUploaded: _aadhaarDocFileName != null,
+          isRequired: true,
+          showRequirementBadge: false,
+          onDocumentPicked: (name, bytes) {
+            setState(() {
+              _aadhaarDocFileName = name;
+              _aadhaarDocBytes = bytes;
+            });
+          },
+          onRemove: () {
+            setState(() {
+              _aadhaarDocFileName = null;
+              _aadhaarDocBytes = null;
+            });
+          },
+        ),
+        if (_showStepValidationErrors &&
+            (_aadhaarDocFileName == null ||
+                _aadhaarDocFileName!.trim().isEmpty))
+          _buildInlineFieldError(
+              'Please upload your Aadhaar Card document to continue.'),
+      ],
+    );
+  }
+
   Widget _buildStepContent() {
     switch (_currentStep) {
       case 0:
@@ -2163,7 +2491,7 @@ class _PartnerRegistrationScreenState
             : _buildStep4Vehicle();
       case 4:
         return _selectedRole == PartnerRole.fleetOwner
-            ? _buildStep7Verification()
+            ? _buildFleetOwnerDocumentsStep()
             : _buildStep5Documents();
       case 5:
         return _buildStep6Bank();
@@ -2188,7 +2516,7 @@ class _PartnerRegistrationScreenState
             : 'Vehicle Details';
       case 4:
         return _selectedRole == PartnerRole.fleetOwner
-            ? 'Verification Pending'
+            ? 'Document Submission'
             : 'Driving License Details';
       case 5:
         return 'Bank Details';
@@ -2200,8 +2528,7 @@ class _PartnerRegistrationScreenState
   }
 
   void _onBack() {
-    if (_currentStep == 6 ||
-        (_selectedRole == PartnerRole.fleetOwner && _currentStep == 4)) {
+    if (_currentStep == 6) {
       context.go('/login');
       return;
     }
@@ -2210,26 +2537,28 @@ class _PartnerRegistrationScreenState
         _showStepValidationErrors = false;
         _currentStep--;
       });
+      _saveRegistrationDraft();
     } else {
-      context.pop();
+      unawaited(_clearRegistrationDraft());
+      context.go('/login');
     }
   }
 
   Future<void> _onNext() async {
-    if (_currentStep == 6 ||
-        (_selectedRole == PartnerRole.fleetOwner && _currentStep == 4)) {
+    if (_currentStep == 6) {
       context.go('/home');
       return;
     }
 
     if (!_validateCurrentStep()) return;
 
-    if ((_selectedRole == PartnerRole.fleetOwner && _currentStep < 3) ||
+    if ((_selectedRole == PartnerRole.fleetOwner && _currentStep < 4) ||
         (_selectedRole != PartnerRole.fleetOwner && _currentStep < 5)) {
       setState(() {
         _showStepValidationErrors = false;
         _currentStep++;
       });
+      _saveRegistrationDraft();
       if (_currentStep == 3 &&
           _selectedRole != PartnerRole.fleetOwner &&
           (!_hasLoadedVehicleTypes ||
@@ -2246,22 +2575,42 @@ class _PartnerRegistrationScreenState
         : (ref.read(authNotifierProvider).pendingPhone ?? '');
 
     final vehType = _resolveVehicleType();
-    final isRentalSelected =
-        _vehicleType.trim().toLowerCase().contains('rental');
-    final vehTypeSlug = isRentalSelected
-        ? 'rental'
-        : switch (vehType) {
-            VehicleType.bike => 'bike',
-            VehicleType.auto => 'auto',
-            VehicleType.miniTruck => 'minitruck',
-            VehicleType.pickupTruck => 'pickuptruck',
-            VehicleType.heavyTruck => 'large_truck',
-            VehicleType.container => 'container',
-          };
     final selectedTypeObj = _rideVehicleTypes
         .where((t) =>
             t.name.trim().toLowerCase() == _vehicleType.trim().toLowerCase())
         .firstOrNull;
+    final selectedCategoryName =
+        (selectedTypeObj?.name ?? _vehicleType).trim();
+    final lowerCategory = selectedCategoryName.toLowerCase();
+    final isRentalSelected = lowerCategory.contains('rental');
+    final normalizedSlug = lowerCategory
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final vehTypeSlug = isRentalSelected
+        ? 'rental'
+        : switch (normalizedSlug) {
+            'bike' || 'scooter' => 'bike',
+            'auto' || 'rickshaw' => 'auto',
+            'car' => 'car',
+            'premium_car' => 'premium_car',
+            'tata_ace' => 'tata_ace',
+            'mini_truck' || 'minitruck' => 'minitruck',
+            'pickup_truck' || 'pickuptruck' => 'pickuptruck',
+            'large_truck' || 'heavy_truck' => 'large_truck',
+            'container' => 'container',
+            _ when normalizedSlug.isNotEmpty => normalizedSlug,
+            _ => switch (vehType) {
+                VehicleType.bike => 'bike',
+                VehicleType.auto => 'auto',
+                VehicleType.car => 'car',
+                VehicleType.premiumCar => 'premium_car',
+                VehicleType.tataAce => 'tata_ace',
+                VehicleType.miniTruck => 'minitruck',
+                VehicleType.pickupTruck => 'pickuptruck',
+                VehicleType.heavyTruck => 'large_truck',
+                VehicleType.container => 'container',
+              },
+          };
     final vehCapacity = switch (_selectedRole) {
       PartnerRole.rider => '4 Seater',
       PartnerRole.porter => '1.5 Ton',
@@ -2271,10 +2620,12 @@ class _PartnerRegistrationScreenState
     final rawRegNumber = _vehicleRegController.text.trim().toUpperCase();
     final rawMakeModel = _vehicleModelController.text.trim();
     final effectiveRcNumber = rawRegNumber;
-    final effectiveFuelType =
-        (vehType == VehicleType.bike || vehType == VehicleType.auto)
-            ? 'petrol'
-            : 'diesel';
+    final effectiveFuelType = (vehType == VehicleType.bike ||
+            vehType == VehicleType.auto ||
+            vehType == VehicleType.car ||
+            vehType == VehicleType.premiumCar)
+        ? 'petrol'
+        : 'diesel';
 
     final success = await ref.read(authNotifierProvider.notifier).register(
           name: _nameController.text.trim(),
@@ -2283,9 +2634,12 @@ class _PartnerRegistrationScreenState
           city: _cityController.text.trim(),
           role: _selectedRole,
           avatarUrl: _selfieUrl,
-          avatarBytes: _selfieBytes,
-          drivingLicence: _dlNumberController.text.trim(),
-          idProof: _dlDocFileName?.trim() ?? '',
+          profilePhoto: _imageDataUri(_selfieFileName, _selfieBytes),
+          drivingLicence: _imageDataUri(_dlDocFileName, _dlDocBytes) ?? '',
+          idProof: _selectedRole == PartnerRole.fleetOwner
+              ? (_imageDataUri(_aadhaarDocFileName, _aadhaarDocBytes) ??
+                  _imageDataUri(_panDocFileName, _panDocBytes))
+              : null,
           bankAccountNumber: _accountNumberController.text.trim(),
           bankName: _bankNameController.text.trim(),
           ifscCode: _ifscController.text.trim(),
@@ -2296,6 +2650,7 @@ class _PartnerRegistrationScreenState
           capacity: vehCapacity,
           fuelType: effectiveFuelType,
           rcBookNumber: effectiveRcNumber,
+          rcDocument: _imageDataUri(_rcDocFileName, _rcDocBytes),
         );
     print(success);
     if (!mounted) return;
@@ -2368,6 +2723,7 @@ class _PartnerRegistrationScreenState
       }
     }
 
+    await _clearRegistrationDraft();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
@@ -2376,11 +2732,20 @@ class _PartnerRegistrationScreenState
         duration: Duration(seconds: 2),
       ),
     );
-    if (_selectedRole == PartnerRole.fleetOwner) {
-      setState(() => _currentStep = 4);
-      return;
-    }
     context.go('/home');
+  }
+
+  String? _imageDataUri(String? fileName, List<int>? bytes) {
+    if (bytes == null || bytes.isEmpty) return null;
+
+    final extension = fileName?.split('.').last.toLowerCase();
+    final mimeType = switch (extension) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      _ => 'image/jpeg',
+    };
+    return 'data:$mimeType;base64,${base64Encode(bytes)}';
   }
 
   Widget _buildInlineFieldError(String message) {
@@ -2435,8 +2800,15 @@ class _PartnerRegistrationScreenState
         }
         break;
       case 4:
-        if (!isFleetOwner &&
-            (_dlDocFileName == null || _dlDocFileName!.trim().isEmpty)) {
+        if (isFleetOwner) {
+          if (_panDocFileName == null || _panDocFileName!.trim().isEmpty) {
+            isNonFieldValid = false;
+          }
+          if (_aadhaarDocFileName == null ||
+              _aadhaarDocFileName!.trim().isEmpty) {
+            isNonFieldValid = false;
+          }
+        } else if (_dlDocFileName == null || _dlDocFileName!.trim().isEmpty) {
           isNonFieldValid = false;
         }
         break;
@@ -2465,7 +2837,7 @@ class _PartnerRegistrationScreenState
       return 'Please enter your email address.';
     }
     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email)) {
-      return 'Please enter a valid email address (e.g. rahul@gmail.com).';
+      return 'Please enter a valid email address';
     }
     return null;
   }
@@ -2513,6 +2885,28 @@ class _PartnerRegistrationScreenState
     if (_selectedRole != PartnerRole.fleetOwner &&
         (value ?? '').trim().isEmpty) {
       return 'Please enter your Driving License (DL) number.';
+    }
+    return null;
+  }
+
+  String? _validatePanField(String? value) {
+    final pan = (value ?? '').trim().toUpperCase();
+    if (pan.isEmpty) {
+      return 'Please enter your PAN number.';
+    }
+    if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(pan)) {
+      return 'Please enter a valid PAN number (e.g. ABCDE1234F).';
+    }
+    return null;
+  }
+
+  String? _validateAadhaarField(String? value) {
+    final digits = (value ?? '').replaceAll(RegExp(r'\s+'), '').trim();
+    if (digits.isEmpty) {
+      return 'Please enter your Aadhaar number.';
+    }
+    if (!RegExp(r'^\d{12}$').hasMatch(digits)) {
+      return 'Please enter a valid 12-digit Aadhaar number.';
     }
     return null;
   }

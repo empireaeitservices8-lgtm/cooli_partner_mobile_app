@@ -1051,11 +1051,13 @@ class CooliDocumentCard extends StatelessWidget {
                   document.title,
                   style: AppTextStyles.titleMedium.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  'No: ${document.documentNumber}',
-                  style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
-                ),
+                if (document.documentNumber.trim().isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'No: ${document.documentNumber}',
+                    style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                  ),
+                ],
                 if (document.expiryDate != null) ...[
                   const SizedBox(height: 2),
                   Text(

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'api_endpoints.dart';
 
 /// Representation of a single logged API call event
 class ApiLogEntry {
@@ -63,46 +64,40 @@ class ApiConsoleLogger extends Interceptor {
 
   static bool isFleetMode = false;
   static bool isBlackbuckMode = false;
+  static bool isRiderMode = false;
 
   ApiConsoleLogger({this.enableConsoleLog = true});
 
-  static const List<String> _blackbuckExclusivePrefixes = [
-    '/api/blackbuck/',
+  static const List<String> _porterPrefixes = [
+    '/api/porter/',
+    '/api/parcel-bookings/',
   ];
-
-  static const List<String> _fleetExclusivePrefixes = [
+  static const List<String> _fleetPrefixes = [
     '/api/fleet/',
-    '/api/fleet-management/',
+    '/driver/',
     '/vehicles/',
-    '/driver/profile/',
-    '/driver/documents/',
-    '/driver/bank-account/',
-    '/logout/',
   ];
 
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
-    for (final prefix in _blackbuckExclusivePrefixes) {
+    if (path.endsWith(ApiEndpoints.registerDriver.toLowerCase())) {
+      return 'REGISTRATION';
+    }
+    for (final prefix in _porterPrefixes) {
       if (path.startsWith(prefix)) {
-        return 'BLACKBUCK';
+        return 'PORTER';
       }
     }
-    if (isBlackbuckMode && !isFleetMode) {
-      return 'BLACKBUCK';
-    }
-    for (final prefix in _fleetExclusivePrefixes) {
+    for (final prefix in _fleetPrefixes) {
       if (path.startsWith(prefix)) {
         return 'FLEET';
       }
     }
-    if (path.startsWith('/api/rental/') || path == '/api/vehicles/add/') {
-      return 'RENTAL';
-    }
     if (isFleetMode) {
       return 'FLEET';
     }
-    return 'COOLI';
+    return null;
   }
 
   static const String _lineSeparator =
@@ -136,9 +131,29 @@ class ApiConsoleLogger extends Interceptor {
     }
   }
 
+  dynamic _loggedBody(RequestOptions options, dynamic body) {
+    return body;
+  }
+
+  void _debugPrintBody(String label, dynamic body) {
+    debugPrint('│ $label:');
+    final formatted = _formatJson(body);
+    for (final line in formatted.split('\n')) {
+      if (line.length <= 800) {
+        debugPrint('│   $line');
+      } else {
+        for (var i = 0; i < line.length; i += 800) {
+          final end = (i + 800 < line.length) ? i + 800 : line.length;
+          debugPrint('│   ${line.substring(i, end)}');
+        }
+      }
+    }
+  }
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     options.extra['request_start_time'] = DateTime.now().millisecondsSinceEpoch;
+    final loggedBody = _loggedBody(options, options.data);
 
     final url = options.uri.toString();
     final method = options.method.toUpperCase();
@@ -152,7 +167,7 @@ class ApiConsoleLogger extends Interceptor {
         method: method,
         url: url,
         headers: options.headers,
-        body: options.data,
+        body: loggedBody,
       ),
     );
 
@@ -162,11 +177,9 @@ class ApiConsoleLogger extends Interceptor {
       debugPrint('\n┌$_lineSeparator');
       debugPrint('│ 🚀 [$apiLabel API] ── $method $url');
       debugPrint('│ 🔑 Authorization: ${authHeader ?? '<NONE>'}');
-      if (options.data != null) {
+      if (loggedBody != null) {
         debugPrint('├$_lineSeparator');
-        debugPrint('│ 📤 Request Body:');
-        debugPrint(
-            '│   ${_formatJson(options.data).replaceAll('\n', '\n│   ')}');
+        _debugPrintBody('📤 Request Body', loggedBody);
       }
       debugPrint('└$_lineSeparator\n');
     }
@@ -185,6 +198,7 @@ class ApiConsoleLogger extends Interceptor {
     final method = response.requestOptions.method.toUpperCase();
     final url = response.requestOptions.uri.toString();
     final statusCode = response.statusCode ?? 200;
+    final loggedBody = _loggedBody(response.requestOptions, response.data);
 
     // Store in live buffer
     ApiLogBuffer.addLog(
@@ -196,7 +210,7 @@ class ApiConsoleLogger extends Interceptor {
         url: url,
         statusCode: statusCode,
         durationMs: durationMs,
-        body: response.data,
+        body: loggedBody,
       ),
     );
 
@@ -210,10 +224,8 @@ class ApiConsoleLogger extends Interceptor {
       );
       debugPrint('├$_lineSeparator');
 
-      if (response.data != null) {
-        debugPrint('│ 📥 Response Body:');
-        debugPrint(
-            '│   ${_formatJson(response.data).replaceAll('\n', '\n│   ')}');
+      if (loggedBody != null) {
+        _debugPrintBody('📥 Response Body', loggedBody);
       } else {
         debugPrint('│ 📥 Response Body: <EMPTY>');
       }
@@ -234,6 +246,7 @@ class ApiConsoleLogger extends Interceptor {
     final method = err.requestOptions.method.toUpperCase();
     final url = err.requestOptions.uri.toString();
     final statusCode = err.response?.statusCode;
+    final loggedBody = _loggedBody(err.requestOptions, err.response?.data);
 
     // Store in live buffer
     ApiLogBuffer.addLog(
@@ -245,7 +258,7 @@ class ApiConsoleLogger extends Interceptor {
         url: url,
         statusCode: statusCode,
         durationMs: durationMs,
-        body: err.response?.data,
+        body: loggedBody,
         errorMessage: err.message,
       ),
     );

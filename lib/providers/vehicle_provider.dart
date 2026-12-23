@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/api_exceptions.dart';
 import '../models/models.dart';
 import '../models/api/vehicle_api_models.dart';
 import 'app_providers.dart';
@@ -123,7 +124,9 @@ class VehicleNotifier extends StateNotifier<VehicleState> {
       await loadVehicles(partner);
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Failed to add vehicle.');
+      final msg =
+          e is ApiException ? e.message : 'Failed to add vehicle.';
+      state = state.copyWith(isLoading: false, error: msg);
       return false;
     }
   }

@@ -611,45 +611,44 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
                   return;
                 }
                 if (isAvailableTab) {
+                  final success = await ref
+                      .read(jobsNotifierProvider.notifier)
+                      .acceptJob(job.id, fallbackJob: job);
+                  final jobsState = ref.read(jobsNotifierProvider);
+                  final acceptRes = jobsState.lastAcceptResponse;
+                  if (!mounted) return;
+                  if (!success) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          jobsState.error ?? 'Booking is no longer available.',
+                        ),
+                        backgroundColor: AppColors.error,
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                    return;
+                  }
                   final acceptedJob = job.copyWith(
                     status: JobStatus.accepted,
                     acceptedAt: DateTime.now(),
                   );
-                  if (job.type == JobType.ride) {
-                    ref.read(rideNotifierProvider.notifier).setRideFromJob(
-                          acceptedJob,
-                          overrideState: RideState.accepted,
-                        );
-                  } else if (job.type == JobType.porter) {
-                    ref.read(porterNotifierProvider.notifier).setPorterFromJob(
-                          acceptedJob,
-                          overrideState: PorterState.accepted,
-                        );
-                  }
-
-                  final success = await ref
-                      .read(jobsNotifierProvider.notifier)
-                      .acceptJob(job.id, fallbackJob: job);
-                  final acceptRes =
-                      ref.read(jobsNotifierProvider).lastAcceptResponse;
-                  if (mounted && success) {
-                    final msg = acceptRes != null &&
-                            acceptRes.message.isNotEmpty
-                        ? acceptRes.message
-                        : '✓ Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!';
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(msg),
-                        backgroundColor: AppColors.success,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                    final resolvedJob = acceptRes?.booking
-                            ?.toJob(overrideStatus: JobStatus.accepted)
-                            .copyWith(acceptedAt: DateTime.now()) ??
-                        acceptedJob;
-                    _openJobInsidePage(resolvedJob, isAccepted: true);
-                  }
+                  final msg = acceptRes != null &&
+                          acceptRes.message.isNotEmpty
+                      ? acceptRes.message
+                      : '✓ Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!';
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(msg),
+                      backgroundColor: AppColors.success,
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                  final resolvedJob = acceptRes?.booking
+                          ?.toJob(overrideStatus: JobStatus.accepted)
+                          .copyWith(acceptedAt: DateTime.now()) ??
+                      acceptedJob;
+                  _openJobInsidePage(resolvedJob, isAccepted: true);
                 } else {
                   _openJobInsidePage(
                     job,

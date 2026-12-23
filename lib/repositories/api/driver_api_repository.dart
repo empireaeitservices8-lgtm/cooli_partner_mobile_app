@@ -8,6 +8,7 @@ import '../../core/network/api_endpoints.dart';
 import '../../core/network/api_exceptions.dart';
 import '../../core/network/dio_client.dart';
 import '../../models/api/api_models.dart';
+import '../../services/user_preferences_service.dart';
 
 abstract class DriverApiRepository {
   // Auth
@@ -16,6 +17,7 @@ abstract class DriverApiRepository {
   Future<AuthTokenResponse> verifyOtp(
       {required String mobile, required String otp, String otpType = 'login'});
   Future<DriverProfileModel> registerDriver(DriverRegisterRequest request);
+  Future<void> deleteAccount({required dynamic driverId});
   Future<CheckApprovalStatusResponse> checkApprovalStatus();
   Future<dynamic> approveDriver(dynamic driverId);
   Future<dynamic> rejectDriver(dynamic driverId, {String? reason});
@@ -27,7 +29,7 @@ abstract class DriverApiRepository {
   // Driver Management
   Future<DriverProfileModel> getDriverProfile();
   Future<DriverProfileModel> getDriverProfileDetails({dynamic driverId});
-  Future<DriverProfileModel> getFleetProfileDetails();
+  Future<DriverProfileModel> getFleetProfileDetails({dynamic driverId});
   Future<DriverProfileModel> getRiderProfileDetails({dynamic driverId});
   Future<DriverProfileModel> getBlackbuckProfileDetails({dynamic blackbuckId});
   Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId});
@@ -350,9 +352,6 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       ApiEndpoints.registerDriver,
       data: request.toJson(fcmToken: fcmToken),
     );
-    print("REgistwer");
-    print(request.toString());
-    print(response);
     final data = response.data;
     if (data is Map<String, dynamic>) {
       if (data['success'] == false ||
@@ -379,7 +378,37 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       }
       return profile;
     }
-    return DriverProfileModel.fromJson(<String, dynamic>{});
+    throw ApiException(
+      message: 'Unexpected registration response format.',
+      statusCode: response.statusCode,
+      data: data,
+      endpoint: ApiEndpoints.registerDriver,
+    );
+  }
+
+  @override
+  Future<void> deleteAccount({required dynamic driverId}) async {
+    final id = driverId?.toString().trim() ?? '';
+    if (id.isEmpty) {
+      throw ArgumentError.value(driverId, 'driverId', 'Must not be empty.');
+    }
+
+    final response =
+        await _client.delete(ApiEndpoints.deleteDriverProfile(id));
+    final data = response.data;
+    if (data is Map &&
+        (data['success'] == false ||
+            data['status'] == false ||
+            data['error'] != null)) {
+      throw ApiException(
+        message: (data['error'] ?? data['message'] ?? data['detail'] ??
+                'Account deletion failed.')
+            .toString(),
+        statusCode: response.statusCode,
+        data: data,
+        endpoint: ApiEndpoints.deleteDriverProfile(id),
+      );
+    }
   }
 
   @override
@@ -471,36 +500,67 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   // ──────────────────────── Driver Management ────────────────────────────
   @override
   Future<DriverProfileModel> getDriverProfile() async {
+    String? savedDriverId;
+    try {
+      final savedAuth = await UserPreferencesService.getSavedAuthDetails();
+      final rawId = savedAuth['partner_id']?.toString().trim();
+      if (rawId != null && rawId.isNotEmpty) {
+        savedDriverId = rawId;
+      }
+    } catch (_) {}
+
     bool hasProfileIdentity(DriverProfileModel model) =>
         model.id != null ||
         model.userId != null ||
         model.username.trim().isNotEmpty ||
         model.mobile.trim().isNotEmpty;
 
+    DriverProfileModel? pickFromList(List<dynamic> list) {
+      DriverProfileModel? fallback;
+      for (final item in list) {
+        if (item is Map) {
+          final model =
+              DriverProfileModel.fromJson(Map<String, dynamic>.from(item));
+          if (!hasProfileIdentity(model)) continue;
+          fallback ??= model;
+          if (savedDriverId != null &&
+              model.id?.toString().trim() == savedDriverId) {
+            return model;
+          }
+        }
+      }
+      return fallback;
+    }
+
     DriverProfileModel? parseProfilePayload(dynamic data) {
       if (data is List && data.isNotEmpty) {
-        final first = data.first;
-        if (first is Map) {
-          final model =
-              DriverProfileModel.fromJson(Map<String, dynamic>.from(first));
-          return hasProfileIdentity(model) ? model : null;
-        }
+        return pickFromList(data);
       } else if (data is Map) {
         final map = Map<String, dynamic>.from(data);
         final listCandidate = map['results'] ?? map['data'];
         if (listCandidate is List) {
-          if (listCandidate.isNotEmpty && listCandidate.first is Map) {
-            final model = DriverProfileModel.fromJson(
-              Map<String, dynamic>.from(listCandidate.first as Map),
-            );
-            return hasProfileIdentity(model) ? model : null;
-          }
-          return null;
+          return pickFromList(listCandidate);
         }
         final model = DriverProfileModel.fromJson(map);
         return hasProfileIdentity(model) ? model : null;
       }
       return null;
+    }
+
+    if (savedDriverId != null && _client.isAuthenticated) {
+      try {
+        final res = await _client.get(ApiEndpoints.driverById(savedDriverId));
+        final parsed = parseProfilePayload(res.data);
+        if (parsed != null) {
+          if (parsed.accessToken != null && parsed.accessToken!.isNotEmpty) {
+            await _client.setTokens(
+              accessToken: parsed.accessToken!,
+              refreshToken: parsed.refreshToken,
+            );
+          }
+          return parsed;
+        }
+      } catch (_) {}
     }
 
     try {
@@ -539,6 +599,26 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     throw Exception('Empty driver profile response');
   }
 
+  Map<String, dynamic>? _extractProfileMap(dynamic data) {
+    if (data is Map) {
+      final map = Map<String, dynamic>.from(data);
+      final listCandidate = map['results'] ?? map['data'];
+      if (listCandidate is List &&
+          listCandidate.isNotEmpty &&
+          listCandidate.first is Map) {
+        return Map<String, dynamic>.from(listCandidate.first as Map);
+      }
+      if (listCandidate is Map) {
+        return Map<String, dynamic>.from(listCandidate);
+      }
+      return map;
+    }
+    if (data is List && data.isNotEmpty && data.first is Map) {
+      return Map<String, dynamic>.from(data.first as Map);
+    }
+    return null;
+  }
+
   Future<Map<String, dynamic>> _resolveAndFetchDriverMap(
     String Function({dynamic driverId}) endpointBuilder, {
     dynamic driverId,
@@ -552,15 +632,43 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
         resolvedDriverId = fallback.id;
       } catch (_) {}
     }
-    final response = await _client.get(
-      endpointBuilder(driverId: resolvedDriverId),
-    );
-    final data = response.data;
-    if (data is Map<String, dynamic>) {
-      return data;
-    }
-    if (data is Map) {
-      return Map<String, dynamic>.from(data);
+    try {
+      final response = await _client.get(
+        endpointBuilder(driverId: resolvedDriverId),
+      );
+      final extracted = _extractProfileMap(response.data);
+      if (extracted != null) {
+        return extracted;
+      }
+    } catch (_) {
+      final fallback = await getDriverProfile();
+      if (fallback.id != null ||
+          fallback.username.isNotEmpty ||
+          fallback.mobile.isNotEmpty) {
+        return {
+          'id': fallback.id,
+          'user': {
+            'id': fallback.userId,
+            'username': fallback.username,
+            'email': fallback.email,
+            'mobile': fallback.mobile,
+            'profile_photo': fallback.profilePhoto,
+            'address': fallback.address,
+            'is_verified': fallback.isVerified,
+          },
+          'full_name': fallback.fullName,
+          'partner_type': fallback.partnerType,
+          'partner_label': fallback.partnerLabel,
+          'verification_status': fallback.verificationStatus,
+          'approval_status': fallback.approvalStatus,
+          'is_approved': fallback.isApproved,
+          'total_trips': fallback.totalTrips,
+          'rating': fallback.rating.toString(),
+          'vehicle_type': fallback.vehicleType,
+          'is_online': fallback.isOnline,
+        };
+      }
+      rethrow;
     }
     throw Exception(errorMessage);
   }
@@ -576,16 +684,18 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<DriverProfileModel> getFleetProfileDetails() async {
-    final response = await _client.get(ApiEndpoints.fleetProfile);
-    final data = response.data;
-    if (data is Map<String, dynamic>) {
-      return DriverProfileModel.fromJson(data);
-    }
-    if (data is Map) {
-      return DriverProfileModel.fromJson(Map<String, dynamic>.from(data));
-    }
-    throw Exception('Empty fleet profile details response');
+  Future<DriverProfileModel> getFleetProfileDetails({dynamic driverId}) async {
+    try {
+      final response = await _client.get(ApiEndpoints.fleetProfile);
+      final extracted = _extractProfileMap(response.data);
+      if (extracted != null) {
+        return DriverProfileModel.fromJson(extracted);
+      }
+    } catch (_) {}
+    try {
+      return await getDriverProfileDetails(driverId: driverId);
+    } catch (_) {}
+    return getDriverProfile();
   }
 
   @override
@@ -702,7 +812,7 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     required String ifscCode,
   }) async {
     final parsedDriverId = int.tryParse(driverId?.toString() ?? '') ?? driverId;
-    final response = await _client.post(
+    final response = await _client.patch(
       ApiEndpoints.driverBankAccount(),
       data: {
         'driver_id': parsedDriverId,
@@ -729,7 +839,7 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     required String bankAccountNumber,
     required String ifscCode,
   }) async {
-    final response = await _client.post(
+    final response = await _client.patch(
       ApiEndpoints.fleetBankAccount,
       data: {
         'bank_account_number': bankAccountNumber,
@@ -756,7 +866,7 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     required String bankAccountNumber,
     required String ifscCode,
   }) async {
-    final response = await _client.post(
+    final response = await _client.patch(
       ApiEndpoints.blackbuckBankAccount(blackbuckId: blackbuckId),
       data: {
         'bank_name': bankName,
@@ -793,7 +903,7 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
     }
     final parsedDriverId =
         int.tryParse(resolvedDriverId?.toString() ?? '') ?? resolvedDriverId;
-    final response = await _client.post(
+    final response = await _client.patch(
       ApiEndpoints.updateRiderBankAccount,
       data: {
         'driver_id': parsedDriverId,
@@ -1218,21 +1328,36 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   Future<VehicleApiModel> addFleetVehicle(VehicleApiModel vehicle) async {
     final category = switch (vehicle.vehicleType.toLowerCase().trim()) {
       'heavytruck' || 'heavy_truck' => 'heavy_truck',
+      'pickuptruck' || 'pickup_truck' || 'medium_truck' => 'medium_truck',
+      'minitruck' || 'mini_truck' || 'small_truck' => 'small_truck',
       'container' => 'container',
       _ => vehicle.vehicleType,
     };
     final makeModel = [vehicle.brand, vehicle.model]
         .where((part) => part.trim().isNotEmpty)
         .join(' ');
+    final rcDocDataUri =
+        (vehicle.rcDocumentBytes != null && vehicle.rcDocumentBytes!.isNotEmpty)
+            ? 'data:image/jpeg;base64,${base64Encode(vehicle.rcDocumentBytes!)}'
+            : null;
+    final effectiveCapacity =
+        vehicle.capacity.trim().isNotEmpty ? vehicle.capacity.trim() : '16.0 Ton';
+    final effectiveFuel =
+        vehicle.fuelType.trim().isNotEmpty ? vehicle.fuelType.trim().toLowerCase() : 'diesel';
+    final effectiveRcNumber = (vehicle.rcBookNumber ?? '').trim().isNotEmpty
+        ? vehicle.rcBookNumber!.trim()
+        : vehicle.vehicleNumber.trim();
     final response = await _client.post(
       ApiEndpoints.addFleetVehicle,
       data: {
+        if (vehicle.driver != null) 'driver': vehicle.driver,
         'vehicle_category': category,
         'make_model_name': makeModel,
         'registration_number': vehicle.vehicleNumber,
-        'payload_capacity': vehicle.capacity,
-        'fuel_type': vehicle.fuelType.toLowerCase(),
-        'rc_book_number': vehicle.rcBookNumber ?? '',
+        'payload_capacity': effectiveCapacity,
+        'fuel_type': effectiveFuel,
+        'rc_book_number': effectiveRcNumber,
+        if (rcDocDataUri != null) 'rc_document': rcDocDataUri,
       },
     );
     final data = response.data;
@@ -1363,9 +1488,20 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   @override
   Future<AcceptBookingResponse> acceptDriverRequest(dynamic bookingId) async {
     final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
+    dynamic driverId;
+    try {
+      final savedAuth = await UserPreferencesService.getSavedAuthDetails();
+      final rawDriverId = savedAuth['partner_id']?.toString().trim();
+      if (rawDriverId != null && rawDriverId.isNotEmpty) {
+        driverId = int.tryParse(rawDriverId) ?? rawDriverId;
+      }
+    } catch (_) {}
     final response = await _client.post(
       ApiEndpoints.driverAcceptRequest,
-      data: {'booking_id': parsedId},
+      data: {
+        'booking_id': parsedId,
+        if (driverId != null) 'driver_id': driverId,
+      },
     );
     return _parseAcceptBookingResponse(response.data, parsedId);
   }

@@ -27,6 +27,7 @@ class _IncomingJobRequestScreenState
   int _secondsLeft = AppConstants.jobRequestCountdownSeconds;
   Timer? _timer;
   bool _isExpired = false;
+  bool _isAccepting = false;
 
   @override
   void initState() {
@@ -302,65 +303,70 @@ class _IncomingJobRequestScreenState
                         child: CooliSecondaryButton(
                           label: 'DECLINE',
                           textColor: AppColors.textSecondary,
-                          onPressed: () {
-                            ref
-                                .read(jobsNotifierProvider.notifier)
-                                .declineJob(job.id);
-                            context.pop();
-                          },
+                          onPressed: _isAccepting
+                              ? null
+                              : () {
+                                  unawaited(
+                                    ref
+                                        .read(jobsNotifierProvider.notifier)
+                                        .declineJob(job.id),
+                                  );
+                                  context.pop();
+                                },
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 3,
                         child: CooliGradientButton(
-                          label: 'ACCEPT NOW',
+                          label: _isAccepting ? 'ACCEPTING...' : 'ACCEPT NOW',
                           icon: Icons.check_circle_rounded,
-                          onPressed: () async {
+                          onPressed: _isAccepting
+                              ? null
+                              : () async {
+                                  setState(() => _isAccepting = true);
+                                  final success = await ref
+                                      .read(jobsNotifierProvider.notifier)
+                                      .acceptJob(job.id, fallbackJob: job);
+                                  final jobsState =
+                                      ref.read(jobsNotifierProvider);
+                                  final acceptRes =
+                                      jobsState.lastAcceptResponse;
+                                  if (!context.mounted) return;
+                                  setState(() => _isAccepting = false);
+                            if (!success) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    jobsState.error ??
+                                        'Booking is no longer available.',
+                                  ),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                              context.pop();
+                              return;
+                            }
                             final acceptedJob = job.copyWith(
                               status: JobStatus.accepted,
                               acceptedAt: DateTime.now(),
                             );
-                            if (job.type == JobType.ride) {
-                              ref
-                                  .read(rideNotifierProvider.notifier)
-                                  .setRideFromJob(
-                                    acceptedJob,
-                                    overrideState: RideState.accepted,
-                                  );
-                            } else if (job.type == JobType.porter) {
-                              ref
-                                  .read(porterNotifierProvider.notifier)
-                                  .setPorterFromJob(
-                                    acceptedJob,
-                                    overrideState: PorterState.accepted,
-                                  );
-                            }
-
-                            await ref
-                                .read(jobsNotifierProvider.notifier)
-                                .acceptJob(job.id, fallbackJob: job);
-                            final acceptRes = ref
-                                .read(jobsNotifierProvider)
-                                .lastAcceptResponse;
                             final resolvedJob = acceptRes?.booking
                                     ?.toJob(overrideStatus: JobStatus.accepted)
                                     .copyWith(acceptedAt: DateTime.now()) ??
                                 acceptedJob;
-                            if (context.mounted) {
-                              context.pop();
-                              if (resolvedJob.type == JobType.ride) {
-                                context.push('/ride/active', extra: resolvedJob);
-                              } else if (resolvedJob.type == JobType.porter) {
-                                context.push('/porter', extra: resolvedJob);
-                              } else {
-                                context.push(
-                                  '/truck/details',
-                                  extra: resolvedJob.toTruckLoad(
-                                    overrideStatus: TruckLoadStatus.booked,
-                                  ),
-                                );
-                              }
+                            context.pop();
+                            if (resolvedJob.type == JobType.ride) {
+                              context.push('/ride/active', extra: resolvedJob);
+                            } else if (resolvedJob.type == JobType.porter) {
+                              context.push('/porter', extra: resolvedJob);
+                            } else {
+                              context.push(
+                                '/truck/details',
+                                extra: resolvedJob.toTruckLoad(
+                                  overrideStatus: TruckLoadStatus.booked,
+                                ),
+                              );
                             }
                           },
                         ),

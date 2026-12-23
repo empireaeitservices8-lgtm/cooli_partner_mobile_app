@@ -70,7 +70,7 @@ class Job {
 
   /// Unified price displayed on job cards and inside active/details pages.
   double get displayPrice =>
-      type == JobType.truck
+      (type == JobType.truck || type == JobType.ride)
           ? (grossFare > 0 ? grossFare : netEarnings)
           : (netEarnings > 0 ? netEarnings : grossFare);
 

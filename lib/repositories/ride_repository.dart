@@ -77,8 +77,9 @@ class ApiRideRepository implements RideRepository {
   }) {
     final raw = booking.raw ?? {};
     final total = BookingApiModel.firstPositiveDouble(raw, const [
-          'actual_fare',
           'final_fare',
+          'actual_fare',
+          'total_amount',
           'total_fare',
           'fare_amount',
           'fare',
@@ -105,7 +106,7 @@ class ApiRideRepository implements RideRepository {
     final netEarnings = rawNet ??
         (rawCommission != null
             ? (total - rawCommission).clamp(0.0, double.infinity)
-            : (total > 0 ? (total * 0.85) : ride.netEarnings));
+            : (total > 0 ? total : ride.netEarnings));
     final commission = rawCommission ??
         (total >= netEarnings ? (total - netEarnings) : ride.commission);
 

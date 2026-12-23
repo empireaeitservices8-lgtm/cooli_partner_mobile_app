@@ -4,6 +4,7 @@ import 'package:cooli_partner/core/widgets/cooli_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_scaffold.dart';
@@ -12,6 +13,7 @@ import '../../../core/widgets/online_status_toggle.dart';
 import '../../../core/widgets/cooli_card.dart';
 import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/partner_map.dart';
+import '../../../core/widgets/reconnecting_banner.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
@@ -28,21 +30,30 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
   ConsumerState<DriverHomeScreen> createState() => _DriverHomeScreenState();
 }
 
-class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
+class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
+    with WidgetsBindingObserver {
   final Set<String> _dismissedRequestIds = {};
   bool _isRequestSheetOpen = false;
+  bool _isRestoringTrip = false;
   BuildContext? _sheetContext;
   Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await ref.read(partnerNotifierProvider.notifier).loadProfile();
+      if (!mounted) return;
+      await ref.read(jobsNotifierProvider.notifier).loadJobs();
       if (!mounted) return;
       final partner = ref.read(partnerNotifierProvider).partner;
       _syncPolling(
         partner.isOnline && partner.role != PartnerRole.fleetOwner,
       );
+      await _restoreOngoingTripIfAny();
+      if (!mounted) return;
       _maybeShowPendingRequestSheet();
     });
   }
@@ -52,13 +63,23 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.isActive && widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _maybeShowPendingRequestSheet();
+        if (!mounted) return;
+        ref.read(partnerNotifierProvider.notifier).loadProfile();
+        _maybeShowPendingRequestSheet();
       });
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.read(partnerNotifierProvider.notifier).loadProfile();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollingTimer?.cancel();
     super.dispose();
   }
@@ -121,12 +142,82 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     }
   }
 
+  Future<void> _restoreOngoingTripIfAny() async {
+    if (!mounted || !widget.isActive || _isRestoringTrip) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+
+    final partner = ref.read(partnerNotifierProvider).partner;
+    if (partner.role == PartnerRole.fleetOwner ||
+        partner.status != PartnerStatus.active) {
+      return;
+    }
+
+    final acceptedJobs = ref.read(jobsNotifierProvider).acceptedJobs;
+    if (partner.role == PartnerRole.rider) {
+      final ongoingRide = acceptedJobs
+          .where((j) =>
+              j.type == JobType.ride &&
+              (j.status == JobStatus.accepted || j.status == JobStatus.active))
+          .firstOrNull;
+      if (ongoingRide == null) return;
+      _isRestoringTrip = true;
+      try {
+        final existingRide = ref.read(rideNotifierProvider).ride;
+        final preservedState =
+            (existingRide != null && existingRide.id == ongoingRide.id)
+                ? existingRide.state
+                : (ongoingRide.status == JobStatus.active
+                    ? RideState.tripStarted
+                    : RideState.accepted);
+        ref.read(rideNotifierProvider.notifier).setRideFromJob(
+              ongoingRide,
+              overrideState: preservedState,
+            );
+        _closeRequestSheetIfOpen();
+        if (mounted) {
+          await context.push('/ride/active', extra: ongoingRide);
+        }
+      } finally {
+        _isRestoringTrip = false;
+      }
+      return;
+    }
+
+    if (partner.role == PartnerRole.porter) {
+      final ongoingPorter = acceptedJobs
+          .where((j) =>
+              j.type == JobType.porter &&
+              (j.status == JobStatus.accepted || j.status == JobStatus.active))
+          .firstOrNull;
+      if (ongoingPorter == null) return;
+      _isRestoringTrip = true;
+      try {
+        final existingPorter = ref.read(porterNotifierProvider).job;
+        final preservedState =
+            (existingPorter != null && existingPorter.id == ongoingPorter.id)
+                ? existingPorter.state
+                : null;
+        ref.read(porterNotifierProvider.notifier).setPorterFromJob(
+              ongoingPorter,
+              overrideState: preservedState,
+            );
+        _closeRequestSheetIfOpen();
+        if (mounted) {
+          await context.push('/porter', extra: ongoingPorter);
+        }
+      } finally {
+        _isRestoringTrip = false;
+      }
+    }
+  }
+
   void _maybeShowPendingRequestSheet() {
     if (!mounted || !widget.isActive || _isRequestSheetOpen) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
 
     final partner = ref.read(partnerNotifierProvider).partner;
-    if (partner.role == PartnerRole.fleetOwner ||
+    if ((partner.role != PartnerRole.rider &&
+            partner.role != PartnerRole.porter) ||
         !partner.isOnline ||
         partner.status != PartnerStatus.active) {
       return;
@@ -337,18 +428,19 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                             isLoading: isSubmitting,
                             onPressed: isSubmitting
                                 ? null
-                                : () async {
+                                : () {
                                     autoCloseTimer?.cancel();
                                     handledAction = true;
                                     declinedAction = true;
                                     _dismissedRequestIds.add(job.id);
-                                    setSheetState(() => isSubmitting = true);
-                                    await ref
-                                        .read(jobsNotifierProvider.notifier)
-                                        .declineJob(job.id);
                                     if (ctx.mounted) {
                                       Navigator.of(ctx).pop();
                                     }
+                                    unawaited(
+                                      ref
+                                          .read(jobsNotifierProvider.notifier)
+                                          .declineJob(job.id),
+                                    );
                                     if (mounted) {
                                       ScaffoldMessenger.of(context)
                                           .showSnackBar(
@@ -377,59 +469,56 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                                     handledAction = true;
                                     _dismissedRequestIds.add(job.id);
                                     setSheetState(() => isSubmitting = true);
+                                    final success = await ref
+                                        .read(jobsNotifierProvider.notifier)
+                                        .acceptJob(job.id, fallbackJob: job);
+                                    final jobsState =
+                                        ref.read(jobsNotifierProvider);
+                                    final acceptRes =
+                                        jobsState.lastAcceptResponse;
+                                    if (ctx.mounted) {
+                                      Navigator.of(ctx).pop();
+                                    }
+                                    if (!mounted) return;
+                                    if (!success) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            jobsState.error ??
+                                                'Booking is no longer available.',
+                                          ),
+                                          backgroundColor: AppColors.error,
+                                        ),
+                                      );
+                                      return;
+                                    }
                                     final acceptedJob = job.copyWith(
                                       status: JobStatus.accepted,
                                       acceptedAt: DateTime.now(),
                                     );
-                                    if (job.type == JobType.ride) {
-                                      ref
-                                          .read(rideNotifierProvider.notifier)
-                                          .setRideFromJob(
-                                            acceptedJob,
-                                            overrideState: RideState.accepted,
-                                          );
-                                    } else if (job.type == JobType.porter) {
-                                      ref
-                                          .read(porterNotifierProvider.notifier)
-                                          .setPorterFromJob(
-                                            acceptedJob,
-                                            overrideState: PorterState.accepted,
-                                          );
-                                    }
-                                    await ref
-                                        .read(jobsNotifierProvider.notifier)
-                                        .acceptJob(job.id, fallbackJob: job);
-                                    final acceptRes = ref
-                                        .read(jobsNotifierProvider)
-                                        .lastAcceptResponse;
-                                    if (ctx.mounted) {
-                                      Navigator.of(ctx).pop();
-                                    }
-                                    if (mounted) {
-                                      final msg = acceptRes != null &&
-                                              acceptRes.message.isNotEmpty
-                                          ? acceptRes.message
-                                          : 'Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!';
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                          content: Text(msg),
-                                          backgroundColor: AppColors.success,
-                                        ),
-                                      );
-                                      final resolvedJob = acceptRes?.booking
-                                              ?.toJob(
-                                                  overrideStatus:
-                                                      JobStatus.accepted)
-                                              .copyWith(
-                                                  acceptedAt: DateTime.now()) ??
-                                          acceptedJob;
-                                      _openJobInsidePage(
-                                        context,
-                                        resolvedJob,
-                                        isAccepted: true,
-                                      );
-                                    }
+                                    final msg = acceptRes != null &&
+                                            acceptRes.message.isNotEmpty
+                                        ? acceptRes.message
+                                        : 'Accepted ${job.typeLabel} (₹${job.displayPrice.toStringAsFixed(0)})!';
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(msg),
+                                        backgroundColor: AppColors.success,
+                                      ),
+                                    );
+                                    final resolvedJob = acceptRes?.booking
+                                            ?.toJob(
+                                                overrideStatus:
+                                                    JobStatus.accepted)
+                                            .copyWith(
+                                                acceptedAt: DateTime.now()) ??
+                                        acceptedJob;
+                                    _openJobInsidePage(
+                                      context,
+                                      resolvedJob,
+                                      isAccepted: true,
+                                    );
                                   },
                           ),
                         ),
@@ -485,6 +574,18 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       });
     });
 
+    ref.listen<bool>(connectivityProvider, (wasReconnecting, isReconnecting) {
+      if (wasReconnecting == true && !isReconnecting) {
+        Future(() async {
+          await ref.read(partnerNotifierProvider.notifier).loadProfile();
+          await ref.read(jobsNotifierProvider.notifier).loadJobs();
+          if (mounted) {
+            await _restoreOngoingTripIfAny();
+          }
+        });
+      }
+    });
+
     final partnerState = ref.watch(partnerNotifierProvider);
     final partner = partnerState.partner;
     final isOnline = partner.isOnline;
@@ -507,6 +608,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
           return RefreshIndicator(
             onRefresh: () async {
               _dismissedRequestIds.clear();
+              await ref.read(partnerNotifierProvider.notifier).loadProfile();
               await ref.read(jobsNotifierProvider.notifier).loadJobs();
               await ref.read(earningsNotifierProvider.notifier).loadEarnings();
               await ref
@@ -521,6 +623,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+              const ReconnectingBanner(),
               // Pending Verification Warning Alert Banner (if applicable)
               if (partner.status == PartnerStatus.pendingVerification)
                 Padding(
@@ -590,7 +693,17 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     isOnline:
                         isOnline && partner.status == PartnerStatus.active,
                     onToggle: (val) async {
-                      if (partner.status != PartnerStatus.active) {
+                      var currentPartner =
+                          ref.read(partnerNotifierProvider).partner;
+                      if (currentPartner.status != PartnerStatus.active) {
+                        await ref
+                            .read(partnerNotifierProvider.notifier)
+                            .loadProfile();
+                        if (!context.mounted) return;
+                        currentPartner =
+                            ref.read(partnerNotifierProvider).partner;
+                      }
+                      if (currentPartner.status != PartnerStatus.active) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: const Text(
@@ -601,7 +714,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                               textColor: Colors.white,
                               onPressed: () => context.push(
                                   '/verification-status',
-                                  extra: partner.phone),
+                                  extra: currentPartner.phone),
                             ),
                           ),
                         );
@@ -610,7 +723,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                       final updated = await ref
                           .read(partnerNotifierProvider.notifier)
                           .toggleOnlineStatus(isOnline: val);
-                      if (!updated && context.mounted) {
+                      if (updated && val && context.mounted) {
+                        await ref.read(jobsNotifierProvider.notifier).loadJobs();
+                        if (context.mounted) {
+                          await _restoreOngoingTripIfAny();
+                        }
+                      } else if (!updated && context.mounted) {
                         final errMsg =
                             ref.read(partnerNotifierProvider).error ??
                                 'Could not update availability status. Please try again.';

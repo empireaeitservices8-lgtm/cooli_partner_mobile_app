@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_endpoints.dart';
 import 'api_exceptions.dart';
 import 'api_logger.dart';
+import 'connectivity_provider.dart';
 
 /// Centralized Dio Network Client with Interceptors, Token Refresh, and Console Logging
 class DioClient {
@@ -90,6 +91,7 @@ class DioClient {
 
     // 2. High-visibility Console Logger Interceptor
     dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
+    dio.interceptors.add(ConnectivityInterceptor());
 
     // Load persisted tokens on startup
     _loadTokensFromStorage();

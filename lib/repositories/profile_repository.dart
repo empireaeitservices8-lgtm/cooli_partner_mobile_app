@@ -2,6 +2,7 @@ import '../core/network/api_endpoints.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
 import 'api/driver_api_repository.dart';
+import 'auth_repository.dart';
 
 abstract class ProfileRepository {
   Future<Partner> getProfile();
@@ -49,11 +50,7 @@ class ApiProfileRepository implements ProfileRepository {
       'fleet_owner' || 'fleet' => PartnerRole.fleetOwner,
       _ => PartnerRole.rider,
     };
-    final status = switch (profile.verificationStatus?.toLowerCase()) {
-      'pending' => PartnerStatus.pendingVerification,
-      'suspended' || 'rejected' => PartnerStatus.suspended,
-      _ => PartnerStatus.active,
-    };
+    final status = ApiAuthRepository.mapPartnerStatus(profile);
     final rawMobile = profile.mobile;
     final formattedPhone = rawMobile.isEmpty
         ? ''
@@ -232,31 +229,69 @@ class ApiProfileRepository implements ProfileRepository {
   @override
   List<PartnerReview> mapPartnerReviews(DriverRatingsResponse response) {
     return response.reviews.map((r) {
-      final rating = r['rating'] ?? r['score'] ?? 0;
+      final rating = r['rating'] ?? r['score'] ?? r['stars'] ?? 0;
       final ratingVal = double.tryParse(rating.toString()) ?? 0.0;
 
-      final customerData = r['customer'];
+      String firstNonEmpty(Iterable<dynamic> values, {String fallback = ''}) {
+        for (final value in values) {
+          final text = value?.toString().trim() ?? '';
+          if (text.isNotEmpty && text.toLowerCase() != 'null') return text;
+        }
+        return fallback;
+      }
+
+      final customerData = r['customer'] ?? r['user'] ?? r['customer_details'];
       final customer = customerData is Map
-          ? (customerData['username'] ?? customerData['name'] ?? '').toString()
-          : (r['customer_name'] ?? r['reviewer_name'] ?? '').toString();
-      final serviceStr =
-          (r['service_type'] ?? r['job_type'] ?? '').toString().toLowerCase();
+          ? firstNonEmpty([
+              customerData['full_name'],
+              customerData['name'],
+              customerData['username'],
+              [
+                customerData['first_name'],
+                customerData['last_name'],
+              ].where((part) => part != null && part.toString().trim().isNotEmpty).join(' '),
+            ], fallback: 'Customer')
+          : firstNonEmpty([
+              customerData,
+              r['customer_name'],
+              r['reviewer_name'],
+              r['customer_username'],
+            ], fallback: 'Customer');
+      final booking = r['booking'] is Map
+          ? Map<String, dynamic>.from(r['booking'] as Map)
+          : const <String, dynamic>{};
+      final serviceStr = firstNonEmpty([
+        r['service_type'],
+        r['job_type'],
+        booking['service_type'],
+        booking['job_type'],
+      ]).toLowerCase();
       final jobType = switch (serviceStr) {
         'porter' || 'parcel_transportation' || 'goods' => JobType.porter,
         'truck' || 'truck_driver' || 'transport' => JobType.truck,
         _ => JobType.ride,
       };
       final date = DateTime.tryParse(
-            (r['created_at'] ?? r['date'])?.toString() ?? '',
+            firstNonEmpty([
+              r['created_at'],
+              r['date'],
+              r['reviewed_at'],
+              booking['completed_at'],
+              booking['created_at'],
+            ]),
           ) ??
           DateTime.now();
 
       return PartnerReview(
-        id: r['id']?.toString() ?? '',
+        id: firstNonEmpty([r['id'], r['review_id']]),
         customerName: customer,
         rating: ratingVal,
-        comment:
-            (r['comment'] ?? r['review'] ?? r['feedback'] ?? '').toString(),
+        comment: firstNonEmpty([
+          r['comment'],
+          r['review'],
+          r['feedback'],
+          r['customer_comment'],
+        ]),
         jobType: jobType,
         date: date,
       );

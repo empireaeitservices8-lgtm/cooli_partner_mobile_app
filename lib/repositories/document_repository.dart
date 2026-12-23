@@ -22,6 +22,16 @@ class ApiDocumentRepository implements DocumentRepository {
 
   ApiDocumentRepository(this._api);
 
+  bool _looksLikeImageSource(String value) {
+    final trimmed = value.trim().toLowerCase();
+    if (trimmed.isEmpty || trimmed == 'null') return false;
+    return trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('data:image/') ||
+        trimmed.startsWith('/media/') ||
+        trimmed.startsWith('media/');
+  }
+
   DocumentStatus _mapStatus(String? status) {
     return switch (status?.toLowerCase()) {
       'approved' || 'verified' || 'active' => DocumentStatus.verified,
@@ -54,16 +64,19 @@ class ApiDocumentRepository implements DocumentRepository {
 
       if (response.drivingLicence.isNotEmpty ||
           response.drivingLicenceDocument.isNotEmpty) {
+        final dlIsImage = _looksLikeImageSource(response.drivingLicence);
+        final resolvedDlImage = response.drivingLicenceDocument.isNotEmpty
+            ? response.drivingLicenceDocument
+            : (dlIsImage ? response.drivingLicence : null);
+        final resolvedDlNumber = dlIsImage ? '' : response.drivingLicence;
         docs.add(PartnerDocument(
           id: 'dl-$partnerId',
           partnerId: partnerId,
           type: DocumentType.drivingLicense,
           title: 'Driving License',
-          documentNumber: response.drivingLicence,
+          documentNumber: resolvedDlNumber,
           status: docStatus,
-          frontImageUrl: response.drivingLicenceDocument.isNotEmpty
-              ? response.drivingLicenceDocument
-              : null,
+          frontImageUrl: resolvedDlImage,
           updatedAt: DateTime.now(),
         ));
       }
@@ -112,7 +125,11 @@ class ApiDocumentRepository implements DocumentRepository {
         }
 
         addVehicleDoc(
-          v['rc_document']?.toString(),
+          (v['rc_document'] ??
+                  v['rc_book_document'] ??
+                  v['rc_document_url'] ??
+                  v['rc_image'])
+              ?.toString(),
           'rc',
           DocumentType.rcBook,
           'Vehicle RC Book',
@@ -130,6 +147,20 @@ class ApiDocumentRepository implements DocumentRepository {
           DocumentType.pollutionCertificate,
           'Pollution Certificate',
         );
+      }
+
+      final hasRcDoc = docs.any((d) => d.type == DocumentType.rcBook);
+      if (!hasRcDoc && response.rcDocument.isNotEmpty) {
+        docs.add(PartnerDocument(
+          id: 'rc-$partnerId',
+          partnerId: partnerId,
+          type: DocumentType.rcBook,
+          title: 'Vehicle RC Book',
+          documentNumber: response.rcBookNumber,
+          status: docStatus,
+          frontImageUrl: response.rcDocument,
+          updatedAt: DateTime.now(),
+        ));
       }
     } catch (_) {}
 

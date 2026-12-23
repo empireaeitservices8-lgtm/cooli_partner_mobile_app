@@ -172,6 +172,9 @@ class VehicleApiModel {
     final vTypeStr = switch (v.type) {
       VehicleType.bike => 'bike',
       VehicleType.auto => 'auto',
+      VehicleType.car => 'car',
+      VehicleType.premiumCar => 'premium_car',
+      VehicleType.tataAce => 'tata_ace',
       VehicleType.miniTruck => 'minitruck',
       VehicleType.pickupTruck => 'pickuptruck',
       VehicleType.heavyTruck => 'heavytruck',
@@ -208,13 +211,21 @@ class VehicleApiModel {
       'bike' || 'motorcycle' || 'scooter' || 'bike_delivery' || 'bike delivery' =>
         VehicleType.bike,
       'auto' || 'rickshaw' || '3wheeler' => VehicleType.auto,
+      'premium_car' ||
+      'premium car' ||
+      'car_premium' ||
+      'luxury_car' ||
+      'luxury car' ||
+      'suv' =>
+        VehicleType.premiumCar,
+      'car' || 'car_sedan' || 'sedan' || 'hatchback' || 'cab' =>
+        VehicleType.car,
+      'tata_ace' || 'tata ace' || 'ace' => VehicleType.tataAce,
       'minitruck' ||
       'mini_truck' ||
       'mini truck' ||
       'small_truck' ||
-      'small truck' ||
-      'tata_ace' ||
-      'ace' =>
+      'small truck' =>
         VehicleType.miniTruck,
       'pickuptruck' ||
       'pickup_truck' ||

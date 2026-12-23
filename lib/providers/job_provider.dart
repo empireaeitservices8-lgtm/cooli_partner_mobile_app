@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/api_exceptions.dart';
 import '../models/models.dart';
 import '../models/api/api_models.dart';
 import 'app_providers.dart';
@@ -77,13 +79,18 @@ class JobsNotifier extends StateNotifier<JobsState> {
       final effectiveFilter = partner.role.associatedJobType;
 
       // Do not allow or fetch incoming ride/job requests while driver is offline
-      final available = isOfflineRestricted
-          ? <Job>[]
-          : await jobRepo.getAvailableJobs(filterType: effectiveFilter);
-      final accepted = await jobRepo.getAcceptedJobs(
-        isFleetOwner: partner.role == PartnerRole.fleetOwner,
-      );
-      final history = await jobRepo.getJobHistory(filterType: effectiveFilter);
+      final results = await Future.wait<List<Job>>([
+        isOfflineRestricted
+            ? Future.value(<Job>[])
+            : jobRepo.getAvailableJobs(filterType: effectiveFilter),
+        jobRepo.getAcceptedJobs(
+          isFleetOwner: partner.role == PartnerRole.fleetOwner,
+        ),
+        jobRepo.getJobHistory(filterType: effectiveFilter),
+      ]);
+      final available = results[0];
+      final accepted = results[1];
+      final history = results[2];
 
       final filteredAvailable =
           available.where((j) => !_locallyAccepted.containsKey(j.id)).toList();
@@ -136,7 +143,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
 
   Future<bool> acceptJob(String jobId, {Job? fallbackJob}) async {
     final partner = ref.read(partnerNotifierProvider).partner;
-    state = state.copyWith(clearLastAcceptResponse: true);
+    state = state.copyWith(clearLastAcceptResponse: true, error: null);
     final targetJob = state.availableJobs
             .where((j) => j.id == jobId)
             .firstOrNull ??
@@ -149,59 +156,102 @@ class JobsNotifier extends StateNotifier<JobsState> {
       return false;
     }
 
-    if (targetJob != null) {
-      final accepted = targetJob.copyWith(
-        status: JobStatus.accepted,
-        acceptedAt: DateTime.now(),
-      );
-      _locallyAccepted[jobId] = accepted;
+    try {
+      final acceptRes = await ref
+          .read(jobRepositoryProvider)
+          .acceptJobWithResponse(jobId, jobType: targetJob?.type);
+      final success = acceptRes != null &&
+          (acceptRes.isAccepted || acceptRes.bookingId != null);
 
-      if (accepted.type == JobType.ride) {
-        ref
-            .read(rideNotifierProvider.notifier)
-            .setRideFromJob(accepted, overrideState: RideState.accepted);
-      } else if (accepted.type == JobType.porter) {
-        ref
-            .read(porterNotifierProvider.notifier)
-            .setPorterFromJob(accepted, overrideState: PorterState.accepted);
+      if (!success) {
+        _locallyAccepted.remove(jobId);
+        const errMsg = 'Booking is no longer available.';
+        state = state.copyWith(
+          availableJobs:
+              state.availableJobs.where((j) => j.id != jobId).toList(),
+          clearIncoming: state.incomingRequest?.id == jobId,
+          clearLastAcceptResponse: true,
+          error: errMsg,
+        );
+        unawaited(loadJobs().then((_) {
+          state = state.copyWith(error: errMsg);
+        }));
+        return false;
       }
-    }
 
-    final acceptRes = await ref
-        .read(jobRepositoryProvider)
-        .acceptJobWithResponse(jobId, jobType: targetJob?.type);
-    final success = acceptRes != null &&
-        (acceptRes.isAccepted || acceptRes.bookingId != null);
-    if (acceptRes != null) {
       final resolvedBookingJob = acceptRes.booking?.toJob(
         overrideStatus: JobStatus.accepted,
       );
-      if (resolvedBookingJob != null) {
-        final enrichedJob = resolvedBookingJob.copyWith(
-          acceptedAt: DateTime.now(),
-        );
-        _locallyAccepted[jobId] = enrichedJob;
-        if (enrichedJob.type == JobType.porter) {
+      final acceptedJob = (resolvedBookingJob ??
+              targetJob?.copyWith(status: JobStatus.accepted))
+          ?.copyWith(acceptedAt: DateTime.now());
+      final updatedAccepted = <Job>[...state.acceptedJobs];
+      if (acceptedJob != null) {
+        _locallyAccepted[jobId] = acceptedJob;
+        if (!updatedAccepted.any((j) => j.id == acceptedJob.id)) {
+          updatedAccepted.insert(0, acceptedJob);
+        }
+        if (acceptedJob.type == JobType.porter) {
           ref
               .read(porterNotifierProvider.notifier)
-              .setPorterFromJob(enrichedJob, overrideState: PorterState.accepted);
-        } else if (enrichedJob.type == JobType.ride) {
+              .setPorterFromJob(acceptedJob, overrideState: PorterState.accepted);
+        } else if (acceptedJob.type == JobType.ride) {
           ref
               .read(rideNotifierProvider.notifier)
-              .setRideFromJob(enrichedJob, overrideState: RideState.accepted);
+              .setRideFromJob(acceptedJob, overrideState: RideState.accepted);
         }
       }
-      state = state.copyWith(lastAcceptResponse: acceptRes);
+
+      state = state.copyWith(
+        availableJobs:
+            state.availableJobs.where((j) => j.id != jobId).toList(),
+        acceptedJobs: updatedAccepted,
+        lastAcceptResponse: acceptRes,
+        clearIncoming: true,
+        error: null,
+      );
+      unawaited(loadJobs());
+      return true;
+    } on ApiException catch (e) {
+      _locallyAccepted.remove(jobId);
+      final errMsg = e.message.trim().isNotEmpty
+          ? e.message.trim()
+          : 'Booking is no longer available.';
+      state = state.copyWith(
+        availableJobs:
+            state.availableJobs.where((j) => j.id != jobId).toList(),
+        clearIncoming: state.incomingRequest?.id == jobId,
+        clearLastAcceptResponse: true,
+        error: errMsg,
+      );
+      unawaited(loadJobs().then((_) {
+        state = state.copyWith(error: errMsg);
+      }));
+      return false;
+    } catch (_) {
+      _locallyAccepted.remove(jobId);
+      const errMsg = 'Could not accept booking. Please try again.';
+      state = state.copyWith(
+        availableJobs:
+            state.availableJobs.where((j) => j.id != jobId).toList(),
+        clearIncoming: state.incomingRequest?.id == jobId,
+        clearLastAcceptResponse: true,
+        error: errMsg,
+      );
+      unawaited(loadJobs().then((_) {
+        state = state.copyWith(error: errMsg);
+      }));
+      return false;
     }
-    dismissIncomingJob();
-    await loadJobs();
-    return success || targetJob != null;
   }
 
   Future<bool> declineJob(String jobId) async {
+    state = state.copyWith(
+      availableJobs: state.availableJobs.where((j) => j.id != jobId).toList(),
+      clearIncoming: state.incomingRequest?.id == jobId,
+    );
     final success = await ref.read(jobRepositoryProvider).declineJob(jobId);
-    dismissIncomingJob();
-    await loadJobs();
+    unawaited(loadJobs());
     return success;
   }
 }

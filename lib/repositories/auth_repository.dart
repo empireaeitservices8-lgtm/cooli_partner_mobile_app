@@ -32,6 +32,33 @@ class ApiAuthRepository implements AuthRepository {
     return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
   }
 
+  static PartnerStatus mapPartnerStatus(DriverProfileModel profile) {
+    if (profile.isApproved) {
+      return PartnerStatus.active;
+    }
+    final normalized =
+        (profile.approvalStatus ?? profile.verificationStatus ?? '')
+            .trim()
+            .toLowerCase();
+    return switch (normalized) {
+      'approved' || 'active' || 'verified' => PartnerStatus.active,
+      'pending' ||
+      'pending_approval' ||
+      'under_review' =>
+        PartnerStatus.pendingVerification,
+      'suspended' || 'rejected' => PartnerStatus.suspended,
+      _ => switch (profile.verificationStatus?.trim().toLowerCase()) {
+          'approved' || 'active' || 'verified' => PartnerStatus.active,
+          'pending' ||
+          'pending_approval' ||
+          'under_review' =>
+            PartnerStatus.pendingVerification,
+          'suspended' || 'rejected' => PartnerStatus.suspended,
+          _ => PartnerStatus.active,
+        },
+    };
+  }
+
   static Partner mapProfileToPartner(DriverProfileModel profile) {
     final role = switch (profile.partnerType?.toLowerCase()) {
       'parcel_transportation' || 'porter' => PartnerRole.porter,
@@ -39,11 +66,7 @@ class ApiAuthRepository implements AuthRepository {
       'fleet_owner' || 'fleet' => PartnerRole.fleetOwner,
       _ => PartnerRole.rider,
     };
-    final status = switch (profile.verificationStatus?.toLowerCase()) {
-      'pending' => PartnerStatus.pendingVerification,
-      'suspended' || 'rejected' => PartnerStatus.suspended,
-      _ => PartnerStatus.active,
-    };
+    final status = mapPartnerStatus(profile);
     final rawMobile = profile.mobile;
     final formattedPhone = rawMobile.isEmpty
         ? ''

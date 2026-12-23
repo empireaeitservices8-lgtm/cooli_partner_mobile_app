@@ -18,6 +18,7 @@ class VehicleIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     switch (type) {
+      case VehicleType.tataAce:
       case VehicleType.miniTruck:
         return TruckIllustration(size: size, isMini: true);
       case VehicleType.pickupTruck:
@@ -29,6 +30,13 @@ class VehicleIllustration extends StatelessWidget {
         return AutoIllustration(size: size);
       case VehicleType.bike:
         return BikeIllustration(size: size);
+      case VehicleType.car:
+      case VehicleType.premiumCar:
+        return Icon(
+          Icons.directions_car_rounded,
+          size: size,
+          color: color,
+        );
     }
   }
 }

@@ -58,8 +58,18 @@ class RatingsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Row(
-                        children: List.generate(5, (_) {
-                          return const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 18);
+                        children: List.generate(5, (index) {
+                          final rating = summary.overallRating;
+                          final icon = rating >= index + 1
+                              ? Icons.star_rounded
+                              : rating > index + 0.5
+                                  ? Icons.star_half_rounded
+                                  : Icons.star_outline_rounded;
+                          return Icon(
+                            icon,
+                            color: const Color(0xFFF59E0B),
+                            size: 18,
+                          );
                         }),
                       ),
                       const SizedBox(height: 6),
@@ -122,65 +132,82 @@ class RatingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
 
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: reviews.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final rev = reviews[index];
-                return CooliCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: AppColors.infoLight,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    rev.customerName.isEmpty
-                                        ? '?'
-                                        : rev.customerName[0],
-                                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primaryBlue),
+            if (reviews.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text('No customer reviews yet.'),
+              )
+            else
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: reviews.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final rev = reviews[index];
+                  return CooliCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.infoLight,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      rev.customerName.isEmpty
+                                          ? '?'
+                                          : rev.customerName[0],
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.primaryBlue),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(rev.customerName, style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w700)),
-                                  Text(
-                                    DateFormat('dd MMM yyyy').format(rev.date),
-                                    style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary, fontSize: 11),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                const SizedBox(width: 10),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(rev.customerName,
+                                        style: AppTextStyles.body.copyWith(
+                                            fontWeight: FontWeight.w700)),
+                                    Text(
+                                      DateFormat('dd MMM yyyy')
+                                          .format(rev.date),
+                                      style: AppTextStyles.caption.copyWith(
+                                          color: AppColors.textTertiary,
+                                          fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            RatingWidget(rating: rev.rating),
+                          ],
+                        ),
+                        if (rev.comment.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            '"${rev.comment}"',
+                            style: AppTextStyles.bodyMedium.copyWith(
+                                color: AppColors.textPrimary,
+                                fontStyle: FontStyle.italic),
                           ),
-                          RatingWidget(rating: rev.rating),
                         ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '"${rev.comment}"',
-                        style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textPrimary, fontStyle: FontStyle.italic),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                      ],
+                    ),
+                  );
+                },
+              ),
           ],
         ),
       ),

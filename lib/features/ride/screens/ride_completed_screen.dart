@@ -17,7 +17,6 @@ class RideCompletedScreen extends ConsumerStatefulWidget {
 
 class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
   static const Color _emerald = Color(0xFF128A43);
-  int _selectedRating = 0;
   bool _isNavigatingHome = false;
 
   String _formatFare(double amount) {
@@ -133,13 +132,6 @@ class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
   Future<void> _onBackToHome() async {
     if (_isNavigatingHome) return;
     setState(() => _isNavigatingHome = true);
-    try {
-      if (_selectedRating > 0) {
-        await ref
-            .read(rideNotifierProvider.notifier)
-            .ratePassenger(_selectedRating.toDouble(), null);
-      }
-    } catch (_) {}
     if (!mounted) return;
     ref.read(rideNotifierProvider.notifier).clearActiveRide();
     ref.read(jobsNotifierProvider.notifier).loadJobs();
@@ -530,68 +522,6 @@ class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // Rate Your Passenger Card
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFDDF0E4), Color(0xFFEFF8F2)],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Rate Your Passenger',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(5, (index) {
-                        final starValue = index + 1;
-                        final isSelected = starValue <= _selectedRating;
-                        return InkWell(
-                          onTap: () {
-                            setState(() => _selectedRating = starValue);
-                          },
-                          borderRadius: BorderRadius.circular(20),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                            child: Icon(
-                              isSelected
-                                  ? Icons.star_rounded
-                                  : Icons.star_border_rounded,
-                              size: 32,
-                              color: isSelected
-                                  ? const Color(0xFFF5B400)
-                                  : const Color(0xFF9CA3AF),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Your rating helps us improve the service',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF4B5563),
                       ),
                     ),
                   ],

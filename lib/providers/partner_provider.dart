@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_logger.dart';
+import '../core/network/connectivity_provider.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
+import '../repositories/auth_repository.dart';
 import '../services/user_preferences_service.dart';
 import 'app_providers.dart';
 import 'vehicle_provider.dart';
 import 'job_provider.dart';
 import 'location_provider.dart';
+import 'porter_provider.dart';
+import 'ride_provider.dart';
 
 Partner _emptyPartner() => Partner(
       id: '',
@@ -53,19 +57,43 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
   final Ref ref;
   bool _hasUserToggledOnline = false;
   bool _isTogglingOnline = false;
+  bool _isLoadingProfile = false;
 
   PartnerNotifier(this.ref)
       : super(PartnerState(partner: _emptyPartner(), isLoading: true)) {
     loadProfile();
   }
 
+  bool get _hasActiveTripSession {
+    final activeRide = ref.read(rideNotifierProvider).ride;
+    if (activeRide != null &&
+        activeRide.state != RideState.completed &&
+        activeRide.state != RideState.cancelled) {
+      return true;
+    }
+    final activePorter = ref.read(porterNotifierProvider).job;
+    if (activePorter != null && activePorter.state != PorterState.completed) {
+      return true;
+    }
+    final acceptedJobs = ref.read(jobsNotifierProvider).acceptedJobs;
+    return acceptedJobs.any(
+      (j) =>
+          (j.type == JobType.ride || j.type == JobType.porter) &&
+          (j.status == JobStatus.accepted || j.status == JobStatus.active),
+    );
+  }
+
   Partner _resolveEffectivePartner(Partner source) {
     if (source.role == PartnerRole.fleetOwner) {
       return source.copyWith(isOnline: true);
     }
-    return _hasUserToggledOnline
-        ? source.copyWith(isOnline: state.partner.isOnline)
-        : source.copyWith(isOnline: false);
+    if (_hasUserToggledOnline) {
+      return source.copyWith(isOnline: state.partner.isOnline);
+    }
+    if (source.isOnline || _hasActiveTripSession) {
+      return source.copyWith(isOnline: true);
+    }
+    return source.copyWith(isOnline: false);
   }
 
   Future<void> _syncBackendOnlineState(Partner source) async {
@@ -77,7 +105,7 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
       }
       return;
     }
-    if (!_hasUserToggledOnline && source.isOnline) {
+    if (!_hasUserToggledOnline && source.isOnline && !_hasActiveTripSession) {
       try {
         await ref.read(profileRepositoryProvider).setOnlineStatus(false);
       } catch (_) {}
@@ -85,8 +113,40 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
   }
 
   Future<void> loadProfile() async {
+    if (_isLoadingProfile) return;
+    _isLoadingProfile = true;
+    state = state.copyWith(isLoading: true, error: null);
     try {
-      var profile = await ref.read(profileRepositoryProvider).getProfile();
+      Partner? profile;
+      Object? profileError;
+      try {
+        profile = await ref.read(profileRepositoryProvider).getProfile();
+      } catch (e) {
+        profileError = e;
+      }
+
+      try {
+        final approvalRes =
+            await ref.read(driverApiRepositoryProvider).checkApprovalStatus();
+        final approvalStatus = approvalRes.isApproved
+            ? PartnerStatus.active
+            : (approvalRes.isRejected
+                ? PartnerStatus.suspended
+                : (approvalRes.isPending
+                    ? PartnerStatus.pendingVerification
+                    : null));
+        if (profile == null && approvalRes.driver != null) {
+          profile = ApiAuthRepository.mapProfileToPartner(approvalRes.driver!);
+        }
+        if (profile != null && approvalStatus != null) {
+          profile = profile.copyWith(status: approvalStatus);
+        }
+      } catch (_) {}
+
+      if (profile == null) {
+        throw profileError ?? Exception('Could not load partner profile');
+      }
+
       if (profile.vehicleType == null || profile.vehicleType!.trim().isEmpty) {
         final existingType = state.partner.vehicleType?.trim();
         if (existingType != null && existingType.isNotEmpty) {
@@ -105,6 +165,14 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
           effectiveProfile.role == PartnerRole.fleetOwner;
       ApiConsoleLogger.isBlackbuckMode =
           effectiveProfile.role == PartnerRole.truckDriver;
+      ApiConsoleLogger.isRiderMode =
+          effectiveProfile.role == PartnerRole.rider;
+      final approvalLabel = switch (effectiveProfile.status) {
+        PartnerStatus.active || PartnerStatus.offline => 'approved',
+        PartnerStatus.pendingVerification => 'pending',
+        PartnerStatus.suspended => 'rejected',
+      };
+      await UserPreferencesService.setApprovalStatus(approvalLabel);
       state = state.copyWith(
           partner: effectiveProfile, isLoading: false, error: null);
       await _syncBackendOnlineState(profile);
@@ -113,6 +181,8 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
         isLoading: false,
         error: 'Could not load partner profile: $error',
       );
+    } finally {
+      _isLoadingProfile = false;
     }
   }
 
@@ -160,11 +230,17 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
       ref.read(jobsNotifierProvider.notifier).loadJobs();
       return true;
     } catch (_) {
+      final keepOnline =
+          ConnectivityMonitor.instance.isReconnecting && _hasActiveTripSession;
       state = state.copyWith(
-        partner: state.partner.copyWith(isOnline: previousStatus),
-        error: 'Could not update availability status. Please try again.',
+        partner: state.partner.copyWith(
+          isOnline: keepOnline ? true : previousStatus,
+        ),
+        error: keepOnline
+            ? null
+            : 'Could not update availability status. Please try again.',
       );
-      return false;
+      return keepOnline;
     } finally {
       _isTogglingOnline = false;
     }
@@ -178,12 +254,18 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     );
   }
 
+  void clearPartner() {
+    _hasUserToggledOnline = false;
+    state = PartnerState(partner: _emptyPartner());
+  }
+
   Future<void> switchPartner(Partner partner) async {
     final effectivePartner = _resolveEffectivePartner(partner);
     ApiConsoleLogger.isFleetMode =
         effectivePartner.role == PartnerRole.fleetOwner;
     ApiConsoleLogger.isBlackbuckMode =
         effectivePartner.role == PartnerRole.truckDriver;
+    ApiConsoleLogger.isRiderMode = effectivePartner.role == PartnerRole.rider;
     state = state.copyWith(partner: effectivePartner);
     await _syncBackendOnlineState(partner);
     await ref

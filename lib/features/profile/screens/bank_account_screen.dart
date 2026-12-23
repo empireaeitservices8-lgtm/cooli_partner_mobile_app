@@ -39,7 +39,7 @@ class BankAccountScreen extends ConsumerWidget {
     try {
       await CooliBottomSheet.show<void>(
         context,
-        title: 'Edit Bank Settlement Account',
+        title: 'Edit Bank Details',
         child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             return Column(
@@ -48,7 +48,7 @@ class BankAccountScreen extends ConsumerWidget {
               children: [
                 CooliTextField(
                   controller: bankNameController,
-                  label: 'Bank Entity',
+                  label: 'Bank Name',
                   hintText: 'e.g. HDFC Bank',
                   prefixIcon: const Icon(Icons.account_balance_outlined),
                 ),
@@ -63,7 +63,7 @@ class BankAccountScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 CooliTextField(
                   controller: ifscController,
-                  label: 'NEFT / RTGS IFSC',
+                  label: 'Bank IFSC Code',
                   hintText: 'e.g. HDFC0001234',
                   prefixIcon: const Icon(Icons.code_rounded),
                 ),
@@ -133,7 +133,7 @@ class BankAccountScreen extends ConsumerWidget {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                    'Bank settlement account updated successfully.',
+                                    'Bank details updated successfully.',
                                   ),
                                   backgroundColor: AppColors.success,
                                 ),
@@ -172,7 +172,7 @@ class BankAccountScreen extends ConsumerWidget {
 
     return AppScaffold(
       header: BackHeader(
-        title: 'Settlement Account',
+        title: 'Bank Details',
         onBack: () => context.pop(),
       ),
       body: bankAccountAsync.when(
@@ -180,7 +180,7 @@ class BankAccountScreen extends ConsumerWidget {
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('Could not load settlement account: $error'),
+            child: Text('Could not load bank details: $error'),
           ),
         ),
         data: (bankAccount) => SingleChildScrollView(
@@ -254,7 +254,7 @@ class BankAccountScreen extends ConsumerWidget {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              const Text('IFSC CODE',
+                              const Text('BANK IFSC CODE',
                                   style: TextStyle(
                                       color: Colors.white54,
                                       fontSize: 10,
@@ -295,7 +295,7 @@ class BankAccountScreen extends ConsumerWidget {
                       ),
                       const Divider(height: 24),
                     ],
-                    InfoRow(label: 'Bank Entity', value: bankAccount.bankName),
+                    InfoRow(label: 'Bank Name', value: bankAccount.bankName),
                     InfoRow(
                         label: 'Account Holder',
                         value: bankAccount.accountHolderName),
@@ -303,7 +303,7 @@ class BankAccountScreen extends ConsumerWidget {
                         label: 'Account Number',
                         value: bankAccount.accountNumber),
                     InfoRow(
-                        label: 'NEFT / RTGS IFSC', value: bankAccount.ifscCode),
+                        label: 'Bank IFSC Code', value: bankAccount.ifscCode),
                     if (!isCompactSettlementView) ...[
                       InfoRow(
                           label: 'Auto Payout Cycle',

@@ -4,7 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:cooli_partner/core/network/api_logger.dart';
 import 'package:cooli_partner/core/network/api_endpoints.dart';
+import 'package:cooli_partner/core/network/connectivity_provider.dart';
+import 'package:cooli_partner/core/network/dio_client.dart';
 import 'package:cooli_partner/models/api/api_models.dart';
+import 'package:cooli_partner/models/partner.dart';
+import 'package:cooli_partner/models/vehicle.dart';
+import 'package:cooli_partner/repositories/api/driver_api_repository.dart';
+import 'package:cooli_partner/repositories/auth_repository.dart';
 
 void main() {
   test('ApiConsoleLogger logs request, response, and error properly', () {
@@ -73,6 +79,285 @@ void main() {
     );
     expect(loginRequest.toJson()['mobile'], '9876543210');
     expect(registrationRequest.toJson().containsKey('fcm_token'), isFalse);
+  });
+
+  test('Driver registration serializes uploaded images and parses API response',
+      () {
+    const imageData = 'data:image/png;base64,c2FtcGxl';
+    final request = DriverRegisterRequest(
+      username: 'driver',
+      email: 'driver@example.com',
+      mobile: '9876543210',
+      profilePhoto: imageData,
+      drivingLicence: imageData,
+      bankAccountNumber: '12345678',
+      bankName: 'HDFC',
+      ifscCode: 'HDFC0001234',
+      vehicleType: 'large_truck',
+      vehicleNumber: 'KL90FLL3405',
+      makeModel: 'Honda, Activa',
+      capacity: '120',
+      fuelType: 'petrol',
+      rcBookNumber: 'RC123456',
+      rcDocument: imageData,
+    );
+    final requestJson = request.toJson();
+
+    expect(requestJson['profile_photo'], imageData);
+    expect(requestJson['driving_licence'], imageData);
+    expect(requestJson['rc_document'], imageData);
+    expect(requestJson['vehicle_type'], 'large_truck');
+    expect(requestJson.containsKey('id_proof'), isFalse);
+    expect(requestJson.containsKey('insurance_document'), isFalse);
+
+    final profile = DriverProfileModel.fromJson({
+      'id': 196,
+      'user': {
+        'id': 221,
+        'username': 'driver',
+        'email': 'driver@example.com',
+        'mobile': '9876543210',
+        'user_type': 'driver',
+        'profile_photo': 'https://example.com/profile.png',
+      },
+      'partner_type': 'rider',
+      'verification_status': 'approved',
+      'profile_photo': 'https://example.com/profile.png',
+      'vehicle_type': 'large_truck',
+      'vehicles': [
+        {'id': 53, 'vehicle_type': 'large_truck'}
+      ],
+      'access': 'access-token',
+      'refresh': 'refresh-token',
+      'approval_status': 'approved',
+      'redirect_to': 'home',
+    });
+
+    expect(profile.id, 196);
+    expect(profile.userId, 221);
+    expect(profile.accessToken, 'access-token');
+    expect(profile.refreshToken, 'refresh-token');
+    expect(profile.verificationStatus, 'approved');
+    expect(profile.primaryVehicleId, '53');
+
+    final fullRequest = DriverRegisterRequest(
+      username: 'ahi',
+      email: 'adhi@gmail.com',
+      mobile: '69384632223',
+      profilePhoto: imageData,
+      drivingLicence: imageData,
+      idProof: imageData,
+      bankAccountNumber: '1388888',
+      bankName: 'hdfc',
+      ifscCode: 'ui35767877',
+      vehicleType: 'large_truck',
+      vehicleNumber: 'KL90FLL3405',
+      makeModel: 'Honda, Activa',
+      capacity: '120',
+      fuelType: 'petrol',
+      rcBookNumber: 'RC123456',
+      rcDocument: imageData,
+      insuranceDocument: imageData,
+    ).toJson();
+    expect(fullRequest['id_proof'], imageData);
+    expect(fullRequest['insurance_document'], imageData);
+
+    final carVehicle = VehicleApiModel(
+      vehicleNumber: 'KL00YB1234',
+      vehicleType: 'car_sedan',
+      brand: 'Honda',
+      model: 'City',
+      capacity: '4',
+      fuelType: 'petrol',
+    ).toVehicle();
+    expect(carVehicle.type, VehicleType.car);
+    expect(carVehicle.typeDisplayName, 'Car');
+    expect(VehicleApiModel.fromVehicle(carVehicle).vehicleType, 'car');
+
+    final premiumCarVehicle = VehicleApiModel(
+      vehicleNumber: 'KL00YB9999',
+      vehicleType: 'premium_car',
+      brand: 'Toyota',
+      model: 'Camry',
+      capacity: '4',
+      fuelType: 'petrol',
+    ).toVehicle();
+    expect(premiumCarVehicle.type, VehicleType.premiumCar);
+    expect(premiumCarVehicle.typeDisplayName, 'Premium Car');
+    expect(
+      VehicleApiModel.fromVehicle(premiumCarVehicle).vehicleType,
+      'premium_car',
+    );
+
+    final tataAceVehicle = VehicleApiModel(
+      vehicleNumber: 'KL07CD5678',
+      vehicleType: 'tata_ace',
+      brand: 'Tata',
+      model: 'Ace Gold',
+      capacity: '750 kg',
+      fuelType: 'diesel',
+    ).toVehicle();
+    expect(tataAceVehicle.type, VehicleType.tataAce);
+    expect(tataAceVehicle.typeDisplayName, 'Tata Ace');
+    expect(
+      VehicleApiModel.fromVehicle(tataAceVehicle).vehicleType,
+      'tata_ace',
+    );
+
+    expect(
+      ApiAuthRepository.mapPartnerStatus(
+        DriverProfileModel.fromJson({
+          'id': 1,
+          'username': 'driver',
+          'verification_status': 'pending',
+          'approval_status': 'pending',
+          'is_approved': false,
+        }),
+      ),
+      PartnerStatus.pendingVerification,
+    );
+    expect(
+      ApiAuthRepository.mapPartnerStatus(
+        DriverProfileModel.fromJson({
+          'id': 1,
+          'username': 'driver',
+          'verification_status': 'pending',
+          'approval_status': 'approved',
+          'is_approved': true,
+        }),
+      ),
+      PartnerStatus.active,
+    );
+    expect(
+      ApiAuthRepository.mapPartnerStatus(
+        DriverProfileModel.fromJson({
+          'id': 1,
+          'username': 'driver',
+          'verification_status': 'approved',
+        }),
+      ),
+      PartnerStatus.active,
+    );
+    expect(
+      ApiAuthRepository.mapPartnerStatus(
+        DriverProfileModel.fromJson({
+          'id': 1,
+          'username': 'driver',
+          'verification_status': 'rejected',
+        }),
+      ),
+      PartnerStatus.suspended,
+    );
+
+    final docsRes = DriverDocumentsResponse.fromJson({
+      'driver_id': 230,
+      'verification_status': 'approved',
+      'driving_licence': '/media/documents/driving_licence/dl_3ee107f1ab.png',
+      'rc_document':
+          'https://cooliedriver.pythonanywhere.com/media/documents/vehicle_rc/rc_635b11efe5.png',
+      'rc_book_number': 'RC9876543210',
+    });
+    expect(
+      ApiEndpoints.resolveMediaUrl(docsRes.drivingLicence),
+      '${ApiEndpoints.baseUrl}/media/documents/driving_licence/dl_3ee107f1ab.png',
+    );
+    expect(
+      ApiEndpoints.resolveMediaUrl(docsRes.rcDocument),
+      'https://cooliedriver.pythonanywhere.com/media/documents/vehicle_rc/rc_635b11efe5.png',
+    );
+    expect(
+      ApiEndpoints.resolveMediaUrl('data:image/png;base64,c2FtcGxl'),
+      'data:image/png;base64,c2FtcGxl',
+    );
+  });
+
+  test('ConnectivityInterceptor toggles reconnecting state on error/recovery',
+      () {
+    final monitor = ConnectivityMonitor.instance;
+    monitor.reportConnected();
+    expect(monitor.isReconnecting, isFalse);
+
+    final interceptor = ConnectivityInterceptor(monitor: monitor);
+    final reqOptions = RequestOptions(path: ApiEndpoints.drivers);
+    final errHandler = ErrorInterceptorHandler();
+    errHandler.future.ignore();
+    interceptor.onError(
+      DioException(
+        requestOptions: reqOptions,
+        type: DioExceptionType.connectionTimeout,
+      ),
+      errHandler,
+    );
+    expect(monitor.isReconnecting, isTrue);
+
+    final resHandler = ResponseInterceptorHandler();
+    interceptor.onResponse(
+      Response(requestOptions: reqOptions, statusCode: 200),
+      resHandler,
+    );
+    expect(monitor.isReconnecting, isFalse);
+  });
+
+  test('Rider booking uses backend final amount consistently across all stages',
+      () {
+    final bookingJson = {
+      'id': 301,
+      'booking_type': 'ride',
+      'status': 'accepted',
+      'pickup_location': 'Kakkanad, Kochi',
+      'drop_location': 'Aluva, Kochi',
+      'estimated_fare': '180.00',
+      'actual_fare': '215.00',
+      'final_fare': '215.00',
+      'total_amount': 215.0,
+    };
+    final job = BookingApiModel.fromJson(bookingJson).toJob();
+    final ride = job.toRide();
+    final complete = CompleteBookingResponse.fromJson(bookingJson);
+
+    expect(job.displayPrice, 215.0);
+    expect(ride.totalFare, 215.0);
+    expect(ride.netEarnings, 215.0);
+    expect(complete.finalAmount, 215.0);
+  });
+
+  test('ApiConsoleLogger prints registration request and response to console',
+      () {
+    final printed = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) printed.add(message);
+    };
+    try {
+      ApiLogBuffer.clear();
+      final logger = ApiConsoleLogger(enableConsoleLog: true);
+      final reqOptions = RequestOptions(
+        path: ApiEndpoints.registerDriver,
+        baseUrl: ApiEndpoints.baseUrl,
+        method: 'POST',
+        data: {'username': 'ahi', 'profile_photo': 'data:image/png;base64,abc'},
+      );
+      logger.onRequest(reqOptions, RequestInterceptorHandler());
+      logger.onResponse(
+        Response(
+          requestOptions: reqOptions,
+          statusCode: 201,
+          data: {'id': 196, 'message': 'Driver registered successfully'},
+        ),
+        ResponseInterceptorHandler(),
+      );
+
+      final output = printed.join('\n');
+      expect(output, contains('[REGISTRATION API]'));
+      expect(output, contains('"username": "ahi"'));
+      expect(output, contains('[REGISTRATION RESPONSE: 201]'));
+      expect(output, contains('"message": "Driver registered successfully"'));
+      expect(ApiLogBuffer.logs.length, 2);
+      expect(ApiLogBuffer.logs.last.body['username'], 'ahi');
+      expect(ApiLogBuffer.logs.first.body['id'], 196);
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
   });
 
   test(
@@ -226,7 +511,7 @@ void main() {
     expect(parsed[4].description, 'VIP RIDE');
   });
 
-  test('ApiConsoleLogger prints BlackBuck API request and response in terminal',
+  test('ApiConsoleLogger prints only Porter API request and response',
       () async {
     final prevDebugPrint = debugPrint;
     final prevFleetMode = ApiConsoleLogger.isFleetMode;
@@ -241,68 +526,171 @@ void main() {
       dio.httpClientAdapter = _JsonStubAdapter();
       dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
 
-      // Default mode: all executed APIs print request & response to terminal
+      // Non-Porter/non-Fleet APIs stay silent when fleet mode is off.
       ApiConsoleLogger.isFleetMode = false;
-      ApiConsoleLogger.isBlackbuckMode = false;
+      ApiConsoleLogger.isBlackbuckMode = true;
+      ApiConsoleLogger.isRiderMode = true;
       await dio.get(ApiEndpoints.availableLoads);
-      expect(
-        printed.any((line) =>
-            line.contains('[COOLI API]') &&
-            line.contains(ApiEndpoints.availableLoads)),
-        isTrue,
-      );
-      expect(
-        printed.any((line) =>
-            line.contains('[COOLI RESPONSE: 200]') &&
-            line.contains(ApiEndpoints.availableLoads)),
-        isTrue,
-      );
+      await dio.get(ApiEndpoints.blackbuckEarnings);
+      await dio.get(ApiEndpoints.riderBookings);
+      expect(printed, isEmpty);
 
-      // Multipart FormData request logs its fields cleanly
+      // Fleet endpoints and fleet mode print requests and responses.
+      await dio.post(
+        ApiEndpoints.addFleetVehicle,
+        data: {'registration_number': 'KL01AB1234'},
+      );
+      expect(
+        printed.any((line) => line.contains('[FLEET API]')),
+        isTrue,
+      );
+      expect(
+        printed.any((line) => line.contains('[FLEET RESPONSE: 200]')),
+        isTrue,
+      );
       printed.clear();
+
+      // Registration endpoints print request and response payloads.
       await dio.post(
         ApiEndpoints.registerDriver,
-        data: FormData.fromMap({'username': 'jems', 'partner_type': 'rider'}),
+        data: {'username': 'jems'},
       );
       expect(
-        printed.any((line) => line.contains('"username": "jems"')),
+        printed.any((line) => line.contains('[REGISTRATION API]')),
+        isTrue,
+      );
+      expect(
+        printed.any((line) => line.contains('[REGISTRATION RESPONSE: 200]')),
+        isTrue,
+      );
+      printed.clear();
+
+      // Porter and parcel-booking endpoints print requests and responses.
+      await dio.get(ApiEndpoints.porterEarnings);
+      expect(
+        printed.any((line) => line.contains('[PORTER API]')),
+        isTrue,
+      );
+      expect(
+        printed.any((line) => line.contains('[PORTER RESPONSE: 200]')),
         isTrue,
       );
 
-      // Exclusive BlackBuck endpoint logs as BLACKBUCK
       printed.clear();
-      await dio.get(ApiEndpoints.blackbuckEarnings);
+      await dio.get(ApiEndpoints.parcelBookings);
       expect(
-        printed.any((line) => line.contains('[BLACKBUCK API]')),
+        printed.any((line) => line.contains('[PORTER API]')),
         isTrue,
       );
       expect(
-        printed.any((line) => line.contains('[BLACKBUCK RESPONSE: 200]')),
+        printed.any((line) => line.contains('[PORTER RESPONSE: 200]')),
         isTrue,
       );
 
-      // BlackBuck mode: prints all BlackBuck requests & responses
-      printed.clear();
       ApiConsoleLogger.isBlackbuckMode = true;
-      await dio.get(ApiEndpoints.availableLoads);
-      expect(
-        printed.any((line) =>
-            line.contains('[BLACKBUCK API]') &&
-            line.contains(ApiEndpoints.availableLoads)),
-        isTrue,
-      );
-      expect(
-        printed.any((line) =>
-            line.contains('[BLACKBUCK RESPONSE: 200]') &&
-            line.contains(ApiEndpoints.availableLoads)),
-        isTrue,
-      );
+      // Other shared endpoints remain silent.
+      printed.clear();
+      await dio.get(ApiEndpoints.bookings);
+      expect(printed, isEmpty);
     } finally {
       debugPrint = prevDebugPrint;
       ApiConsoleLogger.isFleetMode = prevFleetMode;
       ApiConsoleLogger.isBlackbuckMode = prevBlackbuckMode;
     }
   });
+
+  test('addFleetVehicle posts to /vehicles/add/ with expected body fields',
+      () async {
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    RequestOptions? capturedReq;
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReq = options;
+      return {
+        'id': 91,
+        'vehicle_category': 'medium_truck',
+        'make_model_name': 'Tata 407',
+        'registration_number': 'KL01AB1234',
+        'payload_capacity': '5 tons',
+        'fuel_type': 'diesel',
+        'rc_book_number': 'RC123456789',
+      };
+    });
+
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      final created = await repo.addFleetVehicle(
+        VehicleApiModel(
+          vehicleNumber: 'KL01AB1234',
+          vehicleType: 'pickuptruck',
+          brand: 'Tata',
+          model: '407',
+          capacity: '5 tons',
+          fuelType: 'Diesel',
+          rcBookNumber: 'RC123456789',
+        ),
+      );
+
+      expect(capturedReq?.path, ApiEndpoints.addFleetVehicle);
+      expect(capturedReq?.method, 'POST');
+      expect(capturedReq?.data, {
+        'vehicle_category': 'medium_truck',
+        'make_model_name': 'Tata 407',
+        'registration_number': 'KL01AB1234',
+        'payload_capacity': '5 tons',
+        'fuel_type': 'diesel',
+        'rc_book_number': 'RC123456789',
+      });
+      expect(created.id, 91);
+      expect(created.vehicleNumber, 'KL01AB1234');
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+  });
+
+  test('deleteAccount calls DELETE /api/driver/profile/delete/{id}/', () async {
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    RequestOptions? capturedReq;
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReq = options;
+      return {'message': 'Account deleted successfully'};
+    });
+
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      await repo.deleteAccount(driverId: 154);
+
+      expect(capturedReq?.path, ApiEndpoints.deleteDriverProfile(154));
+      expect(capturedReq?.path, '/api/driver/profile/delete/154/');
+      expect(capturedReq?.method, 'DELETE');
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+  });
+}
+
+class _CaptureAdapter implements HttpClientAdapter {
+  final Map<String, dynamic> Function(RequestOptions options) onRequest;
+  _CaptureAdapter(this.onRequest);
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(onRequest(options)),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
 }
 
 class _JsonStubAdapter implements HttpClientAdapter {

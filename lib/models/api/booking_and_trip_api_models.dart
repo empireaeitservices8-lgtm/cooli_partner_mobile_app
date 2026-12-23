@@ -159,8 +159,9 @@ class BookingApiModel {
         'Pickup Location';
 
     final fareVal = firstPositiveDouble(effectiveJson, const [
-          'actual_fare',
           'final_fare',
+          'actual_fare',
+          'total_amount',
           'total_fare',
           'fare_amount',
           'fare',
@@ -170,8 +171,9 @@ class BookingApiModel {
           'expected_fare_max',
         ]) ??
         firstPositiveDouble(json, const [
-          'actual_fare',
           'final_fare',
+          'actual_fare',
+          'total_amount',
           'total_fare',
           'fare_amount',
           'fare',
@@ -271,8 +273,9 @@ class BookingApiModel {
           };
 
     final parsedActualFare = firstPositiveDouble(rawData, const [
-          'actual_fare',
           'final_fare',
+          'actual_fare',
+          'total_amount',
           'total_fare',
           'fare_amount',
           'fare',
@@ -306,7 +309,7 @@ class BookingApiModel {
     final net = rawNet ??
         (rawCommission != null
             ? (effectiveFare - rawCommission).clamp(0.0, double.infinity)
-            : (effectiveFare * 0.85));
+            : (jobType == JobType.ride ? effectiveFare : effectiveFare * 0.85));
     final effectiveCommission = rawCommission ??
         (effectiveFare - net).clamp(0.0, double.infinity);
 
@@ -681,8 +684,8 @@ class TripApiModel {
       distanceKm: effectiveDist,
       estimatedMinutes: (effectiveDist * 3).toInt().clamp(10, 120),
       grossFare: fare,
-      netEarnings: fare * 0.85,
-      commission: fare * 0.15,
+      netEarnings: fare,
+      commission: 0.0,
       customerName: rawData['customer_name']?.toString() ?? 'Passenger',
       customerPhone: BookingApiModel.extractPhoneFromJson(rawData),
       customerRating: 4.8,
@@ -734,10 +737,13 @@ class AcceptBookingResponse {
     final bookingMap = BookingApiModel._asStringMap(json['booking']);
     BookingApiModel? parsedBooking;
     if (bookingMap != null) {
-      parsedBooking = BookingApiModel.fromJson({
-        ...json,
-        ...bookingMap,
+      final merged = <String, dynamic>{...json};
+      bookingMap.forEach((key, value) {
+        if (value != null) {
+          merged[key] = value;
+        }
       });
+      parsedBooking = BookingApiModel.fromJson(merged);
     } else if (json['pickup_location'] != null ||
         json['drop_location'] != null) {
       parsedBooking = BookingApiModel.fromJson(json);

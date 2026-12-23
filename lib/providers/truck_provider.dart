@@ -285,10 +285,13 @@ class TruckNotifier extends StateNotifier<TruckState> {
             ? switch (activeVehicle.type) {
                 VehicleType.container => 'container',
                 VehicleType.heavyTruck => 'heavy_truck',
+                VehicleType.tataAce => 'tata_ace',
                 VehicleType.miniTruck => 'mini_truck',
                 VehicleType.pickupTruck => 'pickup_truck',
                 VehicleType.auto => 'auto',
                 VehicleType.bike => 'bike',
+                VehicleType.car => 'car',
+                VehicleType.premiumCar => 'premium_car',
               }
             : (vehicleDetails?.vehicleType.trim().isNotEmpty == true
                 ? vehicleDetails!.vehicleType.trim()

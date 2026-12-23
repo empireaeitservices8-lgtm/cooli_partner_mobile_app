@@ -1,3 +1,4 @@
+import '../core/network/api_exceptions.dart';
 import '../models/models.dart';
 import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
@@ -248,6 +249,8 @@ class ApiJobRepository implements JobRepository {
           return await _api.acceptParcelBooking(numId);
         }
         return await _api.acceptDriverRequest(numId);
+      } on ApiException {
+        rethrow;
       } catch (_) {}
     }
     return null;
