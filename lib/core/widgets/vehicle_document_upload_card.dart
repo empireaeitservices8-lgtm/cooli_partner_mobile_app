@@ -17,6 +17,7 @@ class VehicleDocumentUploadCard extends StatelessWidget {
   final bool showRequirementBadge;
   final Function(String fileName, List<int> bytes) onDocumentPicked;
   final VoidCallback? onRemove;
+  final VoidCallback? onPickerOpening;
 
   const VehicleDocumentUploadCard({
     super.key,
@@ -30,6 +31,7 @@ class VehicleDocumentUploadCard extends StatelessWidget {
     this.showRequirementBadge = true,
     required this.onDocumentPicked,
     this.onRemove,
+    this.onPickerOpening,
   });
 
   void _showUploadPicker(BuildContext context) {
@@ -99,13 +101,14 @@ class VehicleDocumentUploadCard extends StatelessWidget {
                 subtitle: 'Scan original physical document in good light',
                 onTap: () async {
                   Navigator.pop(ctx);
+                  onPickerOpening?.call();
                   try {
                     final picker = ImagePicker();
                     final photo = await picker.pickImage(
                       source: ImageSource.camera,
-                      imageQuality: 85,
-                      maxWidth: 1600,
-                      maxHeight: 1600,
+                      imageQuality: 75,
+                      maxWidth: 1200,
+                      maxHeight: 1200,
                     );
                     if (photo != null) {
                       final bytes = await photo.readAsBytes();
@@ -133,13 +136,14 @@ class VehicleDocumentUploadCard extends StatelessWidget {
                 subtitle: 'Select from gallery or downloads folder',
                 onTap: () async {
                   Navigator.pop(ctx);
+                  onPickerOpening?.call();
                   try {
                     final picker = ImagePicker();
                     final image = await picker.pickImage(
                       source: ImageSource.gallery,
-                      imageQuality: 85,
-                      maxWidth: 1600,
-                      maxHeight: 1600,
+                      imageQuality: 75,
+                      maxWidth: 1200,
+                      maxHeight: 1200,
                     );
                     if (image != null) {
                       final bytes = await image.readAsBytes();

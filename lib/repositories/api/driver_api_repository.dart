@@ -18,7 +18,7 @@ abstract class DriverApiRepository {
       {required String mobile, required String otp, String otpType = 'login'});
   Future<DriverProfileModel> registerDriver(DriverRegisterRequest request);
   Future<void> deleteAccount({required dynamic driverId});
-  Future<CheckApprovalStatusResponse> checkApprovalStatus();
+  Future<CheckApprovalStatusResponse> checkApprovalStatus({String? statusToken});
   Future<dynamic> approveDriver(dynamic driverId);
   Future<dynamic> rejectDriver(dynamic driverId, {String? reason});
   Future<DriverLogoutResponse?> driverLogout({dynamic driverId});
@@ -33,7 +33,7 @@ abstract class DriverApiRepository {
   Future<DriverProfileModel> getRiderProfileDetails({dynamic driverId});
   Future<DriverProfileModel> getBlackbuckProfileDetails({dynamic blackbuckId});
   Future<DriverDocumentsResponse> getDriverDocuments({dynamic driverId});
-  Future<DriverDocumentsResponse> getFleetDocuments();
+  Future<DriverDocumentsResponse> getFleetDocuments({dynamic driverId});
   Future<DriverDocumentsResponse> getRiderDocuments({dynamic driverId});
   Future<DriverDocumentsResponse> getBlackbuckDocuments({dynamic blackbuckId});
   Future<DriverBankAccountResponse> getDriverBankAccount({dynamic driverId});
@@ -324,24 +324,39 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       fcmToken: fcmToken,
     ).toJson();
 
-    final response = await _client.post(
-      ApiEndpoints.verifyOtp,
-      data: requestData,
-    );
-
-    final resData = response.data;
-    final tokenRes = AuthTokenResponse.fromJson(
-      resData is Map<String, dynamic> ? resData : <String, dynamic>{},
-    );
-
-    // Save tokens if returned
-    if (tokenRes.access != null && tokenRes.access!.isNotEmpty) {
-      await _client.setTokens(
-        accessToken: tokenRes.access!,
-        refreshToken: tokenRes.refresh,
+    try {
+      final response = await _client.post(
+        ApiEndpoints.verifyOtp,
+        data: requestData,
       );
+
+      final resData = response.data;
+      final tokenRes = AuthTokenResponse.fromJson(
+        resData is Map<String, dynamic> ? resData : <String, dynamic>{},
+      );
+
+      // Save tokens if returned and approved
+      if (tokenRes.access != null && tokenRes.access!.isNotEmpty) {
+        await _client.setTokens(
+          accessToken: tokenRes.access!,
+          refreshToken: tokenRes.refresh,
+        );
+      }
+      return tokenRes;
+    } on ApiException catch (err) {
+      if (err.statusCode == 403 && err.data is Map) {
+        final payload = Map<String, dynamic>.from(err.data as Map);
+        final tokenRes = AuthTokenResponse.fromJson(payload);
+        if (tokenRes.isPending ||
+            tokenRes.isRejected ||
+            (tokenRes.statusToken != null &&
+                tokenRes.statusToken!.isNotEmpty)) {
+          await _client.clearTokens();
+          return tokenRes;
+        }
+      }
+      rethrow;
     }
-    return tokenRes;
   }
 
   @override
@@ -412,8 +427,23 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<CheckApprovalStatusResponse> checkApprovalStatus() async {
-    final response = await _client.get(ApiEndpoints.checkApprovalStatus);
+  Future<CheckApprovalStatusResponse> checkApprovalStatus({
+    String? statusToken,
+  }) async {
+    final cleanStatusToken = statusToken?.trim();
+    final useStatusToken =
+        cleanStatusToken != null && cleanStatusToken.isNotEmpty;
+    final response = await _client.get(
+      ApiEndpoints.checkApprovalStatus,
+      queryParameters:
+          useStatusToken ? {'status_token': cleanStatusToken} : null,
+      options: useStatusToken
+          ? Options(
+              headers: const {'no-auth': true},
+              extra: const {'requiresAuth': false},
+            )
+          : null,
+    );
     final data = response.data;
     return CheckApprovalStatusResponse.fromJson(
       data is Map<String, dynamic> ? data : <String, dynamic>{},
@@ -732,16 +762,13 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<DriverDocumentsResponse> getFleetDocuments() async {
-    final response = await _client.get(ApiEndpoints.fleetDocuments);
-    final data = response.data;
-    if (data is Map<String, dynamic>) {
-      return DriverDocumentsResponse.fromJson(data);
-    }
-    if (data is Map) {
-      return DriverDocumentsResponse.fromJson(Map<String, dynamic>.from(data));
-    }
-    throw Exception('Empty fleet documents response');
+  Future<DriverDocumentsResponse> getFleetDocuments({dynamic driverId}) async {
+    final map = await _resolveAndFetchDriverMap(
+      ({dynamic driverId}) => ApiEndpoints.fleetDocuments(driverId: driverId),
+      driverId: driverId,
+      errorMessage: 'Empty fleet documents response',
+    );
+    return DriverDocumentsResponse.fromJson(map);
   }
 
   @override

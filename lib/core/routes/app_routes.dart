@@ -7,7 +7,8 @@ import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/otp_screen.dart';
 import '../../features/auth/screens/partner_registration_screen.dart';
 import '../../features/auth/screens/role_selection_screen.dart';
-import '../../features/auth/screens/verification_status_screen.dart';
+import '../../features/auth/screens/pending_approval_screen.dart';
+import '../../features/auth/screens/rejected_screen.dart';
 
 // Home & Shell
 import '../../features/home/screens/main_shell_screen.dart';
@@ -75,17 +76,31 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const PartnerRegistrationScreen(),
     ),
     GoRoute(
+      path: '/pending-approval',
+      builder: (context, state) {
+        final phone = state.extra as String?;
+        return PendingApprovalScreen(phoneNumber: phone);
+      },
+    ),
+    GoRoute(
+      path: '/rejected',
+      builder: (context, state) {
+        final message = state.extra as String?;
+        return RejectedScreen(reasonMessage: message);
+      },
+    ),
+    GoRoute(
       path: '/verification-status',
       builder: (context, state) {
         final phone = state.extra as String?;
-        return VerificationStatusScreen(phoneNumber: phone);
+        return PendingApprovalScreen(phoneNumber: phone);
       },
     ),
     GoRoute(
       path: '/pending',
       builder: (context, state) {
         final phone = state.extra as String?;
-        return VerificationStatusScreen(phoneNumber: phone);
+        return PendingApprovalScreen(phoneNumber: phone);
       },
     ),
     GoRoute(

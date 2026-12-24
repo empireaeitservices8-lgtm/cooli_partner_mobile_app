@@ -178,7 +178,7 @@ class Job {
       goodsType: (packageDetails != null && packageDetails!.trim().isNotEmpty)
           ? packageDetails!.trim()
           : 'Parcel & Goods',
-      weightKg: weightKg ?? 25.0,
+      weightKg: weightKg ?? 0.0,
       packageCount: pkgCount,
       senderName: customerName.isNotEmpty ? customerName : 'Sender',
       senderPhone: customerPhone.trim(),

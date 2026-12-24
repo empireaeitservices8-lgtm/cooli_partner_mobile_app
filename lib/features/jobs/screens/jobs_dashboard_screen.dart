@@ -29,10 +29,8 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
   final List<String> _tabs = const ['Available', 'Accepted', 'Completed'];
   static const List<String> _truckTabs = [
     'Available',
-    'Accepted',
-    'Completed',
     'All Bids',
-    'Pending',
+    'Accepted',
   ];
 
   @override
@@ -41,7 +39,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
     final requestedTab =
         ref.read(bookingsRequestedSubTabProvider) ?? widget.initialTabIndex;
     if (requestedTab != null) {
-      _selectedTabIndex = requestedTab;
+      _selectedTabIndex = requestedTab == 3 ? 1 : requestedTab;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -119,12 +117,13 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
   Widget build(BuildContext context) {
     ref.listen<int?>(bookingsRequestedSubTabProvider, (prev, next) {
       if (next != null) {
+        final resolvedIndex = next == 3 ? 1 : next;
         setState(() {
-          _selectedTabIndex = next;
+          _selectedTabIndex = resolvedIndex;
         });
-        if (next == 3 || next == 4) {
+        if (resolvedIndex == 1) {
           ref.read(truckNotifierProvider.notifier).loadBids();
-        } else if (next == 0) {
+        } else if (resolvedIndex == 0) {
           ref.read(truckNotifierProvider.notifier).loadTruckData();
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -214,16 +213,16 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
             child: TabSelector(
               tabs: tabs,
               selectedIndex: activeTabIndex,
-              isScrollable: isTruckPartner,
+              isScrollable: false,
               onTabSelected: (index) {
                 setState(() {
                   _selectedTabIndex = index;
                 });
                 if (isTruckPartner && index == 0) {
                   ref.read(truckNotifierProvider.notifier).loadTruckData();
-                } else if (isTruckPartner && (index == 3 || index == 4)) {
+                } else if (isTruckPartner && index == 1) {
                   ref.read(truckNotifierProvider.notifier).loadBids();
-                } else if (isTruckPartner && (index == 1 || index == 2)) {
+                } else if (isTruckPartner && index == 2) {
                   ref.read(jobsNotifierProvider.notifier).loadJobs();
                 }
               },
@@ -234,15 +233,18 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           Expanded(
             child: isTruckPartner && activeTabIndex == 0
                 ? _buildTruckLoadsList(truckState)
-                : (isTruckPartner && (activeTabIndex == 3 || activeTabIndex == 4)
+                : (isTruckPartner && activeTabIndex == 1
                     ? _buildTruckBidsList(
                         truckState,
-                        pendingOnly: activeTabIndex == 4,
+                        pendingOnly: false,
                         isFleetOwner: isFleetOwner,
                       )
                     : _buildJobsList(
                         jobsState,
-                        activeTabIndex: activeTabIndex,
+                        activeTabIndex:
+                            isTruckPartner && activeTabIndex == 2
+                                ? 1
+                                : activeTabIndex,
                         isFleetOwner: isFleetOwner,
                         isTruckPartner: isTruckPartner,
                       )),
@@ -335,10 +337,9 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
           final load = loads[index];
           return CooliLoadCard(
             load: load,
-            showTruckType: false,
+            showTruckType: true,
             showNextArrow: false,
             isCompact: true,
-            onTap: () => context.push('/truck/details', extra: load),
             onCall: () => PhoneDialer.callPassenger(
               context,
               load.shipperPhone,

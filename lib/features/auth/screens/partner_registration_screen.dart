@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -132,16 +133,25 @@ class _PartnerRegistrationScreenState
       controller.addListener(_scheduleDraftSave);
     }
 
-    _restoreRegistrationDraft(phoneClean).then((_) {
+    _restoreRegistrationDraft(phoneClean).then((restored) {
+      if (!restored) {
+        _saveRegistrationDraft();
+      }
       _recoverLostImage();
     });
   }
 
+  String? _pendingPickerTarget;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       _saveRegistrationDraft();
+    } else if (state == AppLifecycleState.resumed) {
+      _recoverLostImage();
     }
   }
 
@@ -153,15 +163,34 @@ class _PartnerRegistrationScreenState
     });
   }
 
-  String? _encodeBytes(List<int>? bytes) {
+  Future<String?> _persistDraftImage(String key, List<int>? bytes) async {
     if (bytes == null || bytes.isEmpty) return null;
-    return base64Encode(bytes);
+    if (kIsWeb) return base64Encode(bytes);
+    try {
+      final file = File('${Directory.systemTemp.path}/cooli_reg_draft_$key.bin');
+      await file.writeAsBytes(bytes, flush: true);
+      return file.path;
+    } catch (_) {
+      return null;
+    }
   }
 
-  List<int>? _decodeBytes(dynamic raw) {
-    if (raw is! String || raw.isEmpty) return null;
+  Future<List<int>?> _loadDraftImage(dynamic rawPathOrBase64) async {
+    if (rawPathOrBase64 is! String || rawPathOrBase64.isEmpty) return null;
+    if (!kIsWeb &&
+        (rawPathOrBase64.startsWith('/') ||
+            rawPathOrBase64.contains(':\\') ||
+            rawPathOrBase64.contains('/cooli_reg_draft_'))) {
+      try {
+        final file = File(rawPathOrBase64);
+        if (await file.exists()) {
+          return await file.readAsBytes();
+        }
+      } catch (_) {}
+      return null;
+    }
     try {
-      return base64Decode(raw);
+      return base64Decode(rawPathOrBase64);
     } catch (_) {
       return null;
     }
@@ -172,8 +201,15 @@ class _PartnerRegistrationScreenState
     try {
       final prefs = await SharedPreferences.getInstance();
       final pending = ref.read(authNotifierProvider).pendingPhone ?? '';
+      final selfieRef = await _persistDraftImage('selfie', _selfieBytes);
+      final rcRef = await _persistDraftImage('rc', _rcDocBytes);
+      final dlRef = await _persistDraftImage('dl', _dlDocBytes);
+      final panRef = await _persistDraftImage('pan', _panDocBytes);
+      final aadhaarRef = await _persistDraftImage('aadhaar', _aadhaarDocBytes);
+
       final draft = <String, dynamic>{
         'pending_phone': pending,
+        'pending_picker_target': _pendingPickerTarget,
         'current_step': _currentStep,
         'role': _selectedRole.name,
         'gender': _selectedGender,
@@ -191,27 +227,27 @@ class _PartnerRegistrationScreenState
         'account_number': _accountNumberController.text,
         'ifsc': _ifscController.text,
         'selfie_name': _selfieFileName,
-        'selfie_bytes': _encodeBytes(_selfieBytes),
+        'selfie_bytes': selfieRef,
         'rc_name': _rcDocFileName,
-        'rc_bytes': _encodeBytes(_rcDocBytes),
+        'rc_bytes': rcRef,
         'dl_name': _dlDocFileName,
-        'dl_bytes': _encodeBytes(_dlDocBytes),
+        'dl_bytes': dlRef,
         'pan_name': _panDocFileName,
-        'pan_bytes': _encodeBytes(_panDocBytes),
+        'pan_bytes': panRef,
         'aadhaar_name': _aadhaarDocFileName,
-        'aadhaar_bytes': _encodeBytes(_aadhaarDocBytes),
+        'aadhaar_bytes': aadhaarRef,
       };
       await prefs.setString(_draftStorageKey, jsonEncode(draft));
     } catch (_) {}
   }
 
-  Future<void> _restoreRegistrationDraft(String currentPhoneClean) async {
+  Future<bool> _restoreRegistrationDraft(String currentPhoneClean) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_draftStorageKey);
-      if (raw == null || raw.isEmpty) return;
+      if (raw == null || raw.isEmpty) return false;
       final decoded = jsonDecode(raw);
-      if (decoded is! Map) return;
+      if (decoded is! Map) return false;
       final draft = Map<String, dynamic>.from(decoded);
 
       final draftPhone = (draft['phone'] ?? '')
@@ -222,12 +258,19 @@ class _PartnerRegistrationScreenState
           draftPhone.isNotEmpty &&
           draftPhone != currentPhoneClean) {
         await prefs.remove(_draftStorageKey);
-        return;
+        return false;
       }
 
-      if (!mounted) return;
+      final restoredSelfie = await _loadDraftImage(draft['selfie_bytes']);
+      final restoredRc = await _loadDraftImage(draft['rc_bytes']);
+      final restoredDl = await _loadDraftImage(draft['dl_bytes']);
+      final restoredPan = await _loadDraftImage(draft['pan_bytes']);
+      final restoredAadhaar = await _loadDraftImage(draft['aadhaar_bytes']);
+
+      if (!mounted) return false;
       _isRestoringDraft = true;
       setState(() {
+        _pendingPickerTarget = draft['pending_picker_target']?.toString();
         final roleName = draft['role']?.toString();
         _selectedRole = PartnerRole.values.firstWhere(
           (r) => r.name == roleName,
@@ -260,23 +303,25 @@ class _PartnerRegistrationScreenState
         _ifscController.text = draft['ifsc']?.toString() ?? '';
 
         _selfieFileName = draft['selfie_name']?.toString();
-        _selfieBytes = _decodeBytes(draft['selfie_bytes']);
+        _selfieBytes = restoredSelfie;
         _rcDocFileName = draft['rc_name']?.toString();
-        _rcDocBytes = _decodeBytes(draft['rc_bytes']);
+        _rcDocBytes = restoredRc;
         _dlDocFileName = draft['dl_name']?.toString();
-        _dlDocBytes = _decodeBytes(draft['dl_bytes']);
+        _dlDocBytes = restoredDl;
         _panDocFileName = draft['pan_name']?.toString();
-        _panDocBytes = _decodeBytes(draft['pan_bytes']);
+        _panDocBytes = restoredPan;
         _aadhaarDocFileName = draft['aadhaar_name']?.toString();
-        _aadhaarDocBytes = _decodeBytes(draft['aadhaar_bytes']);
+        _aadhaarDocBytes = restoredAadhaar;
       });
       _isRestoringDraft = false;
 
       if (_currentStep >= 3 && _selectedRole != PartnerRole.fleetOwner) {
         _loadRideVehicleTypes();
       }
+      return true;
     } catch (_) {
       _isRestoringDraft = false;
+      return false;
     }
   }
 
@@ -284,6 +329,15 @@ class _PartnerRegistrationScreenState
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_draftStorageKey);
+      if (!kIsWeb) {
+        for (final key in ['selfie', 'rc', 'dl', 'pan', 'aadhaar']) {
+          final file =
+              File('${Directory.systemTemp.path}/cooli_reg_draft_$key.bin');
+          if (await file.exists()) {
+            await file.delete();
+          }
+        }
+      }
     } catch (_) {}
   }
 
@@ -295,14 +349,45 @@ class _PartnerRegistrationScreenState
       final file = response.file!;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      if (_currentStep == 0) {
+      final safeName =
+          file.name.isNotEmpty ? file.name : 'recovered_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final target = _pendingPickerTarget ??
+          (_currentStep == 0
+              ? 'selfie'
+              : (_currentStep == 3
+                  ? 'rc'
+                  : (_currentStep == 4
+                      ? (_selectedRole == PartnerRole.fleetOwner ? 'pan' : 'dl')
+                      : null)));
+      _pendingPickerTarget = null;
+      if (target == 'selfie') {
         setState(() {
           _selfieBytes = bytes;
-          _selfieFileName =
-              file.name.isNotEmpty ? file.name : 'selfie_captured.jpg';
+          _selfieFileName = safeName;
+          _selfieUrl = file.path;
         });
-        _saveRegistrationDraft();
+      } else if (target == 'rc') {
+        setState(() {
+          _rcDocBytes = bytes;
+          _rcDocFileName = safeName;
+        });
+      } else if (target == 'dl') {
+        setState(() {
+          _dlDocBytes = bytes;
+          _dlDocFileName = safeName;
+        });
+      } else if (target == 'pan') {
+        setState(() {
+          _panDocBytes = bytes;
+          _panDocFileName = safeName;
+        });
+      } else if (target == 'aadhaar') {
+        setState(() {
+          _aadhaarDocBytes = bytes;
+          _aadhaarDocFileName = safeName;
+        });
       }
+      await _saveRegistrationDraft();
     } catch (_) {}
   }
 
@@ -531,14 +616,16 @@ class _PartnerRegistrationScreenState
 
   /// Opens the device's real hardware camera (front-facing) to capture a selfie
   Future<void> _takeRealCameraSelfie() async {
+    _pendingPickerTarget = 'selfie';
+    await _saveRegistrationDraft();
     try {
       final picker = ImagePicker();
       final XFile? photo = await picker.pickImage(
         source: ImageSource.camera,
         preferredCameraDevice: CameraDevice.front,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 88,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 75,
       );
 
       if (photo != null) {
@@ -547,10 +634,12 @@ class _PartnerRegistrationScreenState
             ? photo.name
             : 'selfie_${DateTime.now().millisecondsSinceEpoch}.jpg';
         setState(() {
+          _pendingPickerTarget = null;
           _selfieFileName = safeName;
           _selfieBytes = bytes;
           _selfieUrl = photo.path;
         });
+        await _saveRegistrationDraft();
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -577,13 +666,15 @@ class _PartnerRegistrationScreenState
 
   /// Picks a photo from device gallery
   Future<void> _pickSelfieFromGallery() async {
+    _pendingPickerTarget = 'selfie';
+    await _saveRegistrationDraft();
     try {
       final picker = ImagePicker();
       final XFile? image = await picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 88,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 75,
       );
 
       if (image != null) {
@@ -592,10 +683,12 @@ class _PartnerRegistrationScreenState
             ? image.name
             : 'gallery_selfie_${DateTime.now().millisecondsSinceEpoch}.jpg';
         setState(() {
+          _pendingPickerTarget = null;
           _selfieFileName = safeName;
           _selfieBytes = bytes;
           _selfieUrl = image.path;
         });
+        await _saveRegistrationDraft();
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -2135,11 +2228,17 @@ class _PartnerRegistrationScreenState
           isUploaded: _rcDocFileName != null,
           isRequired: true,
           showRequirementBadge: false,
+          onPickerOpening: () {
+            _pendingPickerTarget = 'rc';
+            _saveRegistrationDraft();
+          },
           onDocumentPicked: (name, bytes) {
             setState(() {
+              _pendingPickerTarget = null;
               _rcDocFileName = name;
               _rcDocBytes = bytes;
             });
+            _saveRegistrationDraft();
           },
           onRemove: () {
             setState(() {
@@ -2193,11 +2292,17 @@ class _PartnerRegistrationScreenState
             isUploaded: _dlDocFileName != null,
             isRequired: true,
             showRequirementBadge: false,
+            onPickerOpening: () {
+              _pendingPickerTarget = 'dl';
+              _saveRegistrationDraft();
+            },
             onDocumentPicked: (name, bytes) {
               setState(() {
+                _pendingPickerTarget = null;
                 _dlDocFileName = name;
                 _dlDocBytes = bytes;
               });
+              _saveRegistrationDraft();
             },
             onRemove: () {
               setState(() {
@@ -2418,11 +2523,17 @@ class _PartnerRegistrationScreenState
           isUploaded: _panDocFileName != null,
           isRequired: true,
           showRequirementBadge: false,
+          onPickerOpening: () {
+            _pendingPickerTarget = 'pan';
+            _saveRegistrationDraft();
+          },
           onDocumentPicked: (name, bytes) {
             setState(() {
+              _pendingPickerTarget = null;
               _panDocFileName = name;
               _panDocBytes = bytes;
             });
+            _saveRegistrationDraft();
           },
           onRemove: () {
             setState(() {
@@ -2455,11 +2566,17 @@ class _PartnerRegistrationScreenState
           isUploaded: _aadhaarDocFileName != null,
           isRequired: true,
           showRequirementBadge: false,
+          onPickerOpening: () {
+            _pendingPickerTarget = 'aadhaar';
+            _saveRegistrationDraft();
+          },
           onDocumentPicked: (name, bytes) {
             setState(() {
+              _pendingPickerTarget = null;
               _aadhaarDocFileName = name;
               _aadhaarDocBytes = bytes;
             });
+            _saveRegistrationDraft();
           },
           onRemove: () {
             setState(() {
@@ -2546,7 +2663,7 @@ class _PartnerRegistrationScreenState
 
   Future<void> _onNext() async {
     if (_currentStep == 6) {
-      context.go('/home');
+      context.go('/pending-approval');
       return;
     }
 
@@ -2651,6 +2768,21 @@ class _PartnerRegistrationScreenState
           fuelType: effectiveFuelType,
           rcBookNumber: effectiveRcNumber,
           rcDocument: _imageDataUri(_rcDocFileName, _rcDocBytes),
+          panNumber: _selectedRole == PartnerRole.fleetOwner
+              ? _panNumberController.text.trim()
+              : null,
+          panCard: _selectedRole == PartnerRole.fleetOwner
+              ? _imageDataUri(_panDocFileName, _panDocBytes)
+              : null,
+          aadhaarNumber: _selectedRole == PartnerRole.fleetOwner
+              ? _aadhaarNumberController.text.trim()
+              : null,
+          aadhaarCard: _selectedRole == PartnerRole.fleetOwner
+              ? _imageDataUri(_aadhaarDocFileName, _aadhaarDocBytes)
+              : null,
+          aadhaarBack: _selectedRole == PartnerRole.fleetOwner
+              ? _imageDataUri(_aadhaarDocFileName, _aadhaarDocBytes)
+              : null,
         );
     print(success);
     if (!mounted) return;
@@ -2724,6 +2856,20 @@ class _PartnerRegistrationScreenState
     }
 
     await _clearRegistrationDraft();
+    final authState = ref.read(authNotifierProvider);
+    final isApproved = authState.isAuthenticated &&
+        (authState.approvalStatus == 'approved' ||
+            authState.redirectTo == 'home');
+    if (!isApproved) {
+      if (authState.approvalStatus == 'rejected' ||
+          authState.redirectTo == 'rejected') {
+        context.go('/rejected', extra: authState.errorMessage);
+      } else {
+        context.go('/pending-approval', extra: activePartner.phone);
+      }
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(

@@ -18,15 +18,26 @@ import '../../../providers/providers.dart';
 class DocumentsDashboardScreen extends ConsumerWidget {
   const DocumentsDashboardScreen({super.key});
 
-  bool _isAllowedUploadedDocument(PartnerDocument doc) {
-    final isAllowedType = doc.type == DocumentType.drivingLicense ||
-        doc.type == DocumentType.rcBook;
+  bool _isAllowedUploadedDocument(
+    PartnerDocument doc, {
+    required bool isFleetOwner,
+  }) {
+    final isAllowedType = isFleetOwner
+        ? (doc.type == DocumentType.panCard ||
+            doc.type == DocumentType.aadhaarCard ||
+            doc.type == DocumentType.drivingLicense ||
+            doc.type == DocumentType.rcBook)
+        : (doc.type == DocumentType.drivingLicense ||
+            doc.type == DocumentType.rcBook);
     if (!isAllowedType) return false;
     final hasNumber = doc.documentNumber.trim().isNotEmpty;
     final hasImage = doc.frontImageUrl != null &&
         doc.frontImageUrl!.trim().isNotEmpty &&
         doc.frontImageUrl!.trim().toLowerCase() != 'null';
-    return hasNumber || hasImage;
+    final hasBackImage = doc.backImageUrl != null &&
+        doc.backImageUrl!.trim().isNotEmpty &&
+        doc.backImageUrl!.trim().toLowerCase() != 'null';
+    return hasNumber || hasImage || hasBackImage;
   }
 
   StatusBadge _buildStatusBadge(DocumentStatus status) {
@@ -133,9 +144,13 @@ class DocumentsDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isFleetOwner =
+        ref.watch(partnerNotifierProvider).partner.role == PartnerRole.fleetOwner;
     final docState = ref.watch(documentNotifierProvider);
-    final docs =
-        docState.documents.where(_isAllowedUploadedDocument).toList();
+    final docs = docState.documents
+        .where((doc) =>
+            _isAllowedUploadedDocument(doc, isFleetOwner: isFleetOwner))
+        .toList();
 
     return AppScaffold(
       header: BackHeader(
@@ -147,11 +162,12 @@ class DocumentsDashboardScreen extends ConsumerWidget {
         child: docState.isLoading
             ? const LoadingState(message: 'Loading documents...')
             : docs.isEmpty
-                ? const EmptyState(
+                ? EmptyState(
                     icon: Icons.description_outlined,
                     title: 'No Documents Found',
-                    message:
-                        'No uploaded Driving License or RC Book documents found.',
+                    message: isFleetOwner
+                        ? 'No uploaded PAN Card or Aadhaar Card documents found.'
+                        : 'No uploaded Driving License or RC Book documents found.',
                   )
                 : ListView.separated(
                     shrinkWrap: true,

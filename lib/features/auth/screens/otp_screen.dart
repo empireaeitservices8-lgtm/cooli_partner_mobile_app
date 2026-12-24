@@ -93,9 +93,17 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         return;
       }
 
-      // 2. Avoid approval_status checking -> directly proceed to home as active
+      // 2. Block Home navigation if rejected or not yet approved / missing tokens
+      if (authRes.isRejected) {
+        context.go('/rejected', extra: authRes.message);
+        return;
+      }
+      if (!authRes.isApproved || authRes.validToken.isEmpty) {
+        context.go('/pending-approval', extra: widget.phoneNumber);
+        return;
+      }
 
-      // 3. User is approved -> proceed directly to home
+      // 3. User is approved with valid JWT tokens -> proceed to home
       final partner = ref.read(authNotifierProvider).partner;
       if (partner != null) {
         final activePartner = partner.copyWith(status: PartnerStatus.active);

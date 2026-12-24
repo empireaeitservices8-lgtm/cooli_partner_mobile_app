@@ -321,15 +321,16 @@ void main() {
     expect(complete.finalAmount, 215.0);
   });
 
-  test('ApiConsoleLogger prints registration request and response to console',
-      () {
+  test('ApiConsoleLogger keeps non-Fleet registration calls silent', () {
     final printed = <String>[];
     final originalDebugPrint = debugPrint;
+    final prevFleetMode = ApiConsoleLogger.isFleetMode;
     debugPrint = (String? message, {int? wrapWidth}) {
       if (message != null) printed.add(message);
     };
     try {
       ApiLogBuffer.clear();
+      ApiConsoleLogger.isFleetMode = false;
       final logger = ApiConsoleLogger(enableConsoleLog: true);
       final reqOptions = RequestOptions(
         path: ApiEndpoints.registerDriver,
@@ -347,16 +348,13 @@ void main() {
         ResponseInterceptorHandler(),
       );
 
-      final output = printed.join('\n');
-      expect(output, contains('[REGISTRATION API]'));
-      expect(output, contains('"username": "ahi"'));
-      expect(output, contains('[REGISTRATION RESPONSE: 201]'));
-      expect(output, contains('"message": "Driver registered successfully"'));
+      expect(printed, isEmpty);
       expect(ApiLogBuffer.logs.length, 2);
       expect(ApiLogBuffer.logs.last.body['username'], 'ahi');
       expect(ApiLogBuffer.logs.first.body['id'], 196);
     } finally {
       debugPrint = originalDebugPrint;
+      ApiConsoleLogger.isFleetMode = prevFleetMode;
     }
   });
 
@@ -511,8 +509,7 @@ void main() {
     expect(parsed[4].description, 'VIP RIDE');
   });
 
-  test('ApiConsoleLogger prints only Porter API request and response',
-      () async {
+  test('ApiConsoleLogger prints only Fleet API request and response', () async {
     final prevDebugPrint = debugPrint;
     final prevFleetMode = ApiConsoleLogger.isFleetMode;
     final prevBlackbuckMode = ApiConsoleLogger.isBlackbuckMode;
@@ -526,13 +523,19 @@ void main() {
       dio.httpClientAdapter = _JsonStubAdapter();
       dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
 
-      // Non-Porter/non-Fleet APIs stay silent when fleet mode is off.
+      // Non-Fleet APIs stay silent in terminal when fleet mode is off.
       ApiConsoleLogger.isFleetMode = false;
       ApiConsoleLogger.isBlackbuckMode = true;
       ApiConsoleLogger.isRiderMode = true;
       await dio.get(ApiEndpoints.availableLoads);
       await dio.get(ApiEndpoints.blackbuckEarnings);
       await dio.get(ApiEndpoints.riderBookings);
+      await dio.get(ApiEndpoints.porterEarnings);
+      await dio.get(ApiEndpoints.parcelBookings);
+      await dio.post(
+        ApiEndpoints.registerDriver,
+        data: {'username': 'jems'},
+      );
       expect(printed, isEmpty);
 
       // Fleet endpoints and fleet mode print requests and responses.
@@ -548,50 +551,18 @@ void main() {
         printed.any((line) => line.contains('[FLEET RESPONSE: 200]')),
         isTrue,
       );
-      printed.clear();
-
-      // Registration endpoints print request and response payloads.
-      await dio.post(
-        ApiEndpoints.registerDriver,
-        data: {'username': 'jems'},
-      );
-      expect(
-        printed.any((line) => line.contains('[REGISTRATION API]')),
-        isTrue,
-      );
-      expect(
-        printed.any((line) => line.contains('[REGISTRATION RESPONSE: 200]')),
-        isTrue,
-      );
-      printed.clear();
-
-      // Porter and parcel-booking endpoints print requests and responses.
-      await dio.get(ApiEndpoints.porterEarnings);
-      expect(
-        printed.any((line) => line.contains('[PORTER API]')),
-        isTrue,
-      );
-      expect(
-        printed.any((line) => line.contains('[PORTER RESPONSE: 200]')),
-        isTrue,
-      );
 
       printed.clear();
-      await dio.get(ApiEndpoints.parcelBookings);
+      ApiConsoleLogger.isFleetMode = true;
+      await dio.get(ApiEndpoints.availableLoads);
       expect(
-        printed.any((line) => line.contains('[PORTER API]')),
+        printed.any((line) => line.contains('[FLEET API]')),
         isTrue,
       );
       expect(
-        printed.any((line) => line.contains('[PORTER RESPONSE: 200]')),
+        printed.any((line) => line.contains('[FLEET RESPONSE: 200]')),
         isTrue,
       );
-
-      ApiConsoleLogger.isBlackbuckMode = true;
-      // Other shared endpoints remain silent.
-      printed.clear();
-      await dio.get(ApiEndpoints.bookings);
-      expect(printed, isEmpty);
     } finally {
       debugPrint = prevDebugPrint;
       ApiConsoleLogger.isFleetMode = prevFleetMode;
@@ -664,6 +635,190 @@ void main() {
       expect(capturedReq?.path, ApiEndpoints.deleteDriverProfile(154));
       expect(capturedReq?.path, '/api/driver/profile/delete/154/');
       expect(capturedReq?.method, 'DELETE');
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+  });
+
+  test('AuthTokenResponse and CheckApprovalStatusResponse parse approval guard fields', () {
+    final pendingAuth = AuthTokenResponse.fromJson({
+      'is_approved': false,
+      'approval_status': 'pending',
+      'redirect_to': 'pending_approval',
+      'driver_id': 230,
+      'status_token': 'st-pending-123',
+    });
+    expect(pendingAuth.isApproved, isFalse);
+    expect(pendingAuth.isPending, isTrue);
+    expect(pendingAuth.isRejected, isFalse);
+    expect(pendingAuth.driverId, 230);
+    expect(pendingAuth.statusToken, 'st-pending-123');
+
+    final rejectedAuth = AuthTokenResponse.fromJson({
+      'is_approved': false,
+      'approval_status': 'rejected',
+      'redirect_to': 'rejected',
+      'error': 'Invalid RC document',
+      'driver_id': 231,
+      'status_token': 'st-rejected-456',
+    });
+    expect(rejectedAuth.isApproved, isFalse);
+    expect(rejectedAuth.isRejected, isTrue);
+    expect(rejectedAuth.message, 'Invalid RC document');
+    expect(rejectedAuth.statusToken, 'st-rejected-456');
+
+    final approvedStatus = CheckApprovalStatusResponse.fromJson({
+      'is_approved': true,
+      'approval_status': 'approved',
+      'redirect_to': 'home',
+      'message': 'Account approved! Login successful.',
+      'access': 'jwt-access-ok',
+      'refresh': 'jwt-refresh-ok',
+      'user': {'id': 254, 'username': 'Ra', 'email': 'ra@example.com', 'mobile': '2581473692'},
+      'driver': {'id': 230, 'username': 'Ra', 'email': 'ra@example.com', 'mobile': '2581473692', 'is_approved': true},
+    });
+    expect(approvedStatus.isApproved, isTrue);
+    expect(approvedStatus.access, 'jwt-access-ok');
+    expect(approvedStatus.refresh, 'jwt-refresh-ok');
+    expect(approvedStatus.driver?.id, 230);
+  });
+
+  test('checkApprovalStatus with statusToken omits Authorization Bearer header', () async {
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    RequestOptions? capturedReq;
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReq = options;
+      return {
+        'is_approved': false,
+        'approval_status': 'pending',
+        'redirect_to': 'pending_approval',
+      };
+    });
+
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      final res = await repo.checkApprovalStatus(statusToken: 'st-xyz');
+      expect(res.isPending, isTrue);
+      expect(capturedReq?.path, ApiEndpoints.checkApprovalStatus);
+      expect(capturedReq?.queryParameters['status_token'], 'st-xyz');
+      expect(capturedReq?.headers.containsKey('Authorization'), isFalse);
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+  });
+
+  test('Fleet owner registration serializes expected PAN and Aadhaar body and parses pending response', () {
+    const sampleImg = 'data:image/png;base64,iVBORw0KGgo=';
+    final req = DriverRegisterRequest(
+      username: 'driver_full_name',
+      email: 'driver@example.com',
+      mobile: '9888666002',
+      partnerType: 'fleet_owner',
+      profilePhoto: sampleImg,
+      bankAccountNumber: '123456789012',
+      bankName: 'HDFC Bank',
+      ifscCode: 'HDFC0001234',
+      panNumber: 'ABCDE1234F',
+      panCard: sampleImg,
+      aadhaarNumber: '1234 5678 9012',
+      aadhaarCard: sampleImg,
+      aadhaarBack: sampleImg,
+      drivingLicence: sampleImg,
+      idProof: sampleImg,
+      vehicleType: 'small_truck',
+      vehicleNumber: 'KL07As1234',
+      brand: 'Tata',
+      model: '407 Gold',
+      capacity: '2.5 Ton',
+      fuelType: 'diesel',
+      rcBookNumber: 'RC9876543210',
+      rcDocument: sampleImg,
+    );
+
+    final json = req.toJson();
+    expect(json['username'], 'driver_full_name');
+    expect(json['email'], 'driver@example.com');
+    expect(json['mobile'], '9888666002');
+    expect(json['partner_type'], 'fleet_owner');
+    expect(json['pan_number'], 'ABCDE1234F');
+    expect(json['pan_card'], sampleImg);
+    expect(json['aadhaar_number'], '1234 5678 9012');
+    expect(json['aadhaar_card'], sampleImg);
+    expect(json['aadhaar_back'], sampleImg);
+    expect(json['bank_account_number'], '123456789012');
+    expect(json['bank_name'], 'HDFC Bank');
+    expect(json['ifsc_code'], 'HDFC0001234');
+
+    final profile = DriverProfileModel.fromJson({
+      'id': 282,
+      'driver_id': 282,
+      'user_id': 307,
+      'user': {
+        'id': 307,
+        'username': 'driver_full_name',
+        'email': 'driver@example.com',
+        'mobile': '9888666002',
+      },
+      'pan_number': 'ABCDE1234F',
+      'pan_card': 'https://cooliedriver.pythonanywhere.com/media/documents/pan_card/pan_b3d2886866.png',
+      'aadhaar_number': '1234 5678 9012',
+      'aadhaar_card': 'https://cooliedriver.pythonanywhere.com/media/documents/aadhaar_card/aadhaar_d74b0f4e16.png',
+      'aadhaar_back': 'https://cooliedriver.pythonanywhere.com/media/documents/aadhaar_card/aadhaar_back_861ee258a7.png',
+      'verification_status': 'pending',
+      'approval_status': 'pending',
+      'is_approved': false,
+      'is_registered': true,
+      'redirect_to': 'pending_approval',
+      'status_token': 'eyJkcml2ZXJfaWQiOjI4MiwidXNlcl9pZCI6MzA3fQ:1xgbhM:RHr_eDYxENxMpPjgBU4p4Tbn1x1zWTwSVQEBllREM9o',
+    });
+
+    expect(profile.id, 282);
+    expect(profile.userId, 307);
+    expect(profile.panNumber, 'ABCDE1234F');
+    expect(profile.aadhaarNumber, '1234 5678 9012');
+    expect(profile.isApproved, isFalse);
+    expect(profile.approvalStatus, 'pending');
+    expect(profile.redirectTo, 'pending_approval');
+    expect(profile.statusToken, isNotEmpty);
+  });
+
+  test('getFleetDocuments calls /api/fleet/documents/?driver_id={id} and parses PAN/Aadhaar docs', () async {
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    RequestOptions? capturedReq;
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReq = options;
+      return {
+        'driver_id': 283,
+        'blackbuck_id': 283,
+        'verification_status': 'approved',
+        'approval_status': 'approved',
+        'is_approved': true,
+        'driving_licence': '',
+        'id_proof': 'https://cooliedriver.pythonanywhere.com/media/documents/id_proof/id_proof_e9ff8cdd21.jpg',
+        'pan_number': 'AAOGE2313A',
+        'pan_card': 'https://cooliedriver.pythonanywhere.com/media/documents/pan_card/pan_8d450862fb.jpg',
+        'aadhaar_number': '123412341234',
+        'aadhaar_card': 'https://cooliedriver.pythonanywhere.com/media/documents/aadhaar_card/aadhaar_fc55bb7edf.jpg',
+        'aadhaar_back': 'https://cooliedriver.pythonanywhere.com/media/documents/aadhaar_card/aadhaar_back_929c41cd18.jpg',
+        'vehicles': [],
+      };
+    });
+
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      final docs = await repo.getFleetDocuments(driverId: 283);
+
+      expect(capturedReq?.path, '/api/fleet/documents/?driver_id=283');
+      expect(capturedReq?.method, 'GET');
+      expect(docs.driverId, 283);
+      expect(docs.verificationStatus, 'approved');
+      expect(docs.panNumber, 'AAOGE2313A');
+      expect(docs.panCard, contains('pan_8d450862fb.jpg'));
+      expect(docs.aadhaarNumber, '123412341234');
+      expect(docs.aadhaarCard, contains('aadhaar_fc55bb7edf.jpg'));
+      expect(docs.aadhaarBack, contains('aadhaar_back_929c41cd18.jpg'));
     } finally {
       client.dio.httpClientAdapter = prevAdapter;
     }

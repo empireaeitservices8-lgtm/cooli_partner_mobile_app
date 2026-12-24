@@ -95,8 +95,8 @@ class BidSubmittedSuccessScreen extends ConsumerWidget {
                                   ref
                                       .read(bookingsRequestedSubTabProvider
                                           .notifier)
-                                      .state = 3;
-                                  context.go('/bookings?tab=3');
+                                      .state = 1;
+                                  context.go('/bookings?tab=1');
                                 },
                               ),
                               const SizedBox(height: 14),

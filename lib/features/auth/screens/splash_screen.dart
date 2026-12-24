@@ -40,18 +40,22 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
 
     _controller.forward();
 
-    // After 2.2 seconds, go directly to Home if a saved auth token exists,
-    // resume in-progress registration if a draft exists, otherwise Login.
+    // After 2.2 seconds, guard startup route by checking saved JWT or status_token
+    // against /api/check-approval-status/, or resume registration draft / login.
     Future.wait<dynamic>([
       Future<void>.delayed(const Duration(milliseconds: 2200)),
-      ref.read(authNotifierProvider.notifier).hasSavedSession(),
+      ref.read(authNotifierProvider.notifier).evaluateStartupSession(),
       _hasRegistrationDraft(),
     ]).then((results) {
       if (!mounted) return;
-      final hasSession = results[1] == true;
+      final startup = results[1] as ({String route, String? message});
       final hasDraft = results[2] == true;
-      if (hasSession) {
+      if (startup.route == '/home') {
         context.go('/home');
+      } else if (startup.route == '/pending-approval') {
+        context.go('/pending-approval');
+      } else if (startup.route == '/rejected') {
+        context.go('/rejected', extra: startup.message);
       } else if (hasDraft) {
         context.go('/register');
       } else {

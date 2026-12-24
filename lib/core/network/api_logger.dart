@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'api_endpoints.dart';
 
 /// Representation of a single logged API call event
 class ApiLogEntry {
@@ -68,10 +67,6 @@ class ApiConsoleLogger extends Interceptor {
 
   ApiConsoleLogger({this.enableConsoleLog = true});
 
-  static const List<String> _porterPrefixes = [
-    '/api/porter/',
-    '/api/parcel-bookings/',
-  ];
   static const List<String> _fleetPrefixes = [
     '/api/fleet/',
     '/driver/',
@@ -81,14 +76,6 @@ class ApiConsoleLogger extends Interceptor {
   String? _consoleApiLabel(RequestOptions options) {
     if (!enableConsoleLog) return null;
     final path = options.uri.path.toLowerCase();
-    if (path.endsWith(ApiEndpoints.registerDriver.toLowerCase())) {
-      return 'REGISTRATION';
-    }
-    for (final prefix in _porterPrefixes) {
-      if (path.startsWith(prefix)) {
-        return 'PORTER';
-      }
-    }
     for (final prefix in _fleetPrefixes) {
       if (path.startsWith(prefix)) {
         return 'FLEET';

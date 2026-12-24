@@ -237,7 +237,12 @@ class ApiEndpoints {
 
   // Fleet Owner Management
   static const String fleetProfile = '/driver/profile/';
-  static const String fleetDocuments = '/driver/documents/';
+  static String fleetDocuments({dynamic driverId}) {
+    final id = driverId?.toString().trim() ?? '';
+    return id.isNotEmpty
+        ? '/api/fleet/documents/?driver_id=${Uri.encodeComponent(id)}'
+        : '/api/fleet/documents/';
+  }
   static const String fleetBankAccount = '/driver/bank-account/';
   static const String fleetLogout = '/logout/';
   static const String addFleetVehicle = '/vehicles/add/';

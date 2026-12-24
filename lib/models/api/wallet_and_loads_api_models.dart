@@ -410,8 +410,10 @@ class LoadApiModel {
       weight: (json['load_weight'] ?? json['weight'] ?? '').toString(),
       quantity: int.tryParse(json['quantity']?.toString() ?? '1') ?? 1,
       vehicleRequirement: (json['truck_type_display'] ??
+              json['vehicle_type_display'] ??
               json['vehicle_requirement'] ??
               json['truck_type'] ??
+              json['vehicle_type'] ??
               '')
           .toString(),
       bodyType: json['body_type']?.toString() ?? '',
@@ -545,8 +547,7 @@ class LoadApiModel {
       material: loadType.isNotEmpty ? loadType : 'Commercial Freight',
       weightDescription: formattedWeight,
       weightTons: parsedTons,
-      vehicleRequired:
-          vehicleLabel.isNotEmpty ? vehicleLabel : 'Commercial Truck',
+      vehicleRequired: vehicleLabel,
       pickup: LocationPoint(
         latitude: pickupLat ?? 0.0,
         longitude: pickupLng ?? 0.0,

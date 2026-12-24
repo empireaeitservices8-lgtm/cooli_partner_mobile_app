@@ -184,6 +184,67 @@ class UserPreferencesService {
     }
   }
 
+  static const String keyStatusToken = 'status_token';
+  static const String keyDriverId = 'driver_id';
+  static const String keyIsApproved = 'is_approved';
+
+  static Future<void> savePendingStatusSession({
+    required String statusToken,
+    dynamic driverId,
+    String? mobile,
+    String approvalStatus = 'pending',
+    String? redirectTo,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(keyAccessToken);
+      await prefs.remove(keyRefreshToken);
+      await prefs.remove('cooli_access_token');
+      await prefs.remove('cooli_refresh_token');
+      await prefs.setBool(keyIsAuthenticated, false);
+      await prefs.setBool(keyIsApproved, false);
+      await prefs.setString(keyStatusToken, statusToken.trim());
+      if (driverId != null && driverId.toString().trim().isNotEmpty) {
+        await prefs.setString(keyDriverId, driverId.toString().trim());
+      }
+      if (mobile != null && mobile.trim().isNotEmpty) {
+        await prefs.setString(keyMobile, mobile.trim());
+      }
+      await prefs.setString(keyApprovalStatus, approvalStatus.toLowerCase());
+      if (redirectTo != null && redirectTo.trim().isNotEmpty) {
+        await prefs.setString(keyRedirectTo, redirectTo.trim().toLowerCase());
+      }
+    } catch (_) {}
+  }
+
+  static Future<String?> getStatusToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(keyStatusToken)?.trim();
+      return (token != null && token.isNotEmpty) ? token : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> clearStatusToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(keyStatusToken);
+    } catch (_) {}
+  }
+
+  static Future<void> clearJwtTokens() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(keyAccessToken);
+      await prefs.remove(keyRefreshToken);
+      await prefs.remove('cooli_access_token');
+      await prefs.remove('cooli_refresh_token');
+      await prefs.setBool(keyIsAuthenticated, false);
+    } catch (_) {}
+  }
+
   /// Returns true if approval status is 'pending'
   static Future<bool> isApprovalPending() async {
     final status = await getApprovalStatus();
@@ -208,6 +269,9 @@ class UserPreferencesService {
         'approval_status': prefs.getString(keyApprovalStatus) ?? 'pending',
         'redirect_to': prefs.getString(keyRedirectTo),
         'is_authenticated': prefs.getBool(keyIsAuthenticated) ?? false,
+        'is_approved': prefs.getBool(keyIsApproved) ?? false,
+        'status_token': prefs.getString(keyStatusToken),
+        'driver_id': prefs.getString(keyDriverId),
         'partner_role': prefs.getString(keyPartnerRole),
         'partner_city': prefs.getString(keyPartnerCity),
         'partner_vehicle_type': prefs.getString(keyPartnerVehicleType),
@@ -279,6 +343,9 @@ class UserPreferencesService {
       await prefs.remove(keyLastVerifiedAt);
       await prefs.remove(keyActiveVehicleId);
       await prefs.remove(keyActiveVehicleDriverId);
+      await prefs.remove(keyStatusToken);
+      await prefs.remove(keyDriverId);
+      await prefs.remove(keyIsApproved);
       await prefs.remove('cooli_access_token');
       await prefs.remove('cooli_refresh_token');
     } catch (_) {}

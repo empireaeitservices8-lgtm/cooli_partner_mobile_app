@@ -268,11 +268,40 @@ class AuthNotifier extends StateNotifier<AuthState> {
               otp: otp,
               otpType: otpType,
             );
-        if (apiTokenRes.access != null && apiTokenRes.access!.isNotEmpty) {
+        if (apiTokenRes.isApproved &&
+            apiTokenRes.access != null &&
+            apiTokenRes.access!.isNotEmpty) {
           await ref.read(dioClientProvider).setTokens(
                 accessToken: apiTokenRes.access!,
                 refreshToken: apiTokenRes.refresh,
               );
+        } else if (!apiTokenRes.isNewUser &&
+            apiTokenRes.redirectTo != 'registration') {
+          await ref.read(dioClientProvider).clearTokens();
+          await UserPreferencesService.clearJwtTokens();
+          final statusToken = apiTokenRes.statusToken;
+          if (statusToken != null && statusToken.isNotEmpty) {
+            await UserPreferencesService.savePendingStatusSession(
+              statusToken: statusToken,
+              driverId: apiTokenRes.driverId,
+              mobile: cleanDigits,
+              approvalStatus: apiTokenRes.approvalStatus ??
+                  (apiTokenRes.isRejected ? 'rejected' : 'pending'),
+              redirectTo: apiTokenRes.redirectTo ??
+                  (apiTokenRes.isRejected ? 'rejected' : 'pending_approval'),
+            );
+          }
+          state = state.copyWith(
+            isLoading: false,
+            isAuthenticated: false,
+            approvalStatus: apiTokenRes.approvalStatus ??
+                (apiTokenRes.isRejected ? 'rejected' : 'pending'),
+            redirectTo: apiTokenRes.redirectTo ??
+                (apiTokenRes.isRejected ? 'rejected' : 'pending_approval'),
+            lastAuthResponse: apiTokenRes,
+            errorMessage: apiTokenRes.isRejected ? apiTokenRes.message : null,
+          );
+          return apiTokenRes;
         }
       } catch (err) {
         if (err is ApiException) {
@@ -294,6 +323,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       // 3. New User -> Needs Registration
       if (apiTokenRes.isNewUser || apiTokenRes.redirectTo == 'registration') {
+        await UserPreferencesService.clearStatusToken();
         await UserPreferencesService.saveAuthDetails(
           tokenResponse: apiTokenRes,
           phone: resolvedPhone,
@@ -413,25 +443,162 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Checks driver approval status from the backend
-  Future<CheckApprovalStatusResponse?> checkApprovalStatus() async {
+  Future<CheckApprovalStatusResponse?> checkApprovalStatus({
+    String? statusToken,
+  }) async {
     try {
-      final res =
-          await ref.read(driverApiRepositoryProvider).checkApprovalStatus();
-      final isApproved = res.isApproved;
-      await UserPreferencesService.setApprovalStatus(res.approvalStatus);
+      final resolvedToken =
+          statusToken ?? await UserPreferencesService.getStatusToken();
+      final res = await ref
+          .read(driverApiRepositoryProvider)
+          .checkApprovalStatus(statusToken: resolvedToken);
+      if (res.isApproved) {
+        await completeApprovalLogin(res);
+        return res;
+      }
+      final nextStatus = res.isRejected ? 'rejected' : 'pending';
+      await UserPreferencesService.setApprovalStatus(nextStatus);
       state = state.copyWith(
+        isAuthenticated: false,
         approvalStatus: res.approvalStatus,
         redirectTo: res.redirectTo,
+        errorMessage: res.isRejected ? res.message : null,
         partner: state.partner?.copyWith(
-          status: isApproved
-              ? PartnerStatus.active
-              : PartnerStatus.pendingVerification,
+          status: PartnerStatus.pendingVerification,
         ),
       );
       return res;
     } catch (_) {
       return null;
     }
+  }
+
+  Future<void> completeApprovalLogin(CheckApprovalStatusResponse res) async {
+    final access = res.access?.trim();
+    final refresh = res.refresh?.trim();
+    if (access != null && access.isNotEmpty) {
+      await ref.read(dioClientProvider).setTokens(
+            accessToken: access,
+            refreshToken: (refresh != null && refresh.isNotEmpty)
+                ? refresh
+                : null,
+          );
+    }
+    Partner? approvedPartner = state.partner;
+    if (res.driver != null) {
+      approvedPartner = ApiAuthRepository.mapProfileToPartner(res.driver!)
+          .copyWith(status: PartnerStatus.active);
+    } else if (approvedPartner != null) {
+      approvedPartner = approvedPartner.copyWith(status: PartnerStatus.active);
+    }
+
+    if (approvedPartner != null) {
+      await UserPreferencesService.savePartnerDetails(
+        approvedPartner,
+        approvalStatus: 'approved',
+        accessToken: access,
+        refreshToken: refresh,
+        userId: res.user?.id ?? res.driver?.userId,
+        isAuthenticated: true,
+        redirectTo: 'home',
+      );
+      await ref
+          .read(partnerNotifierProvider.notifier)
+          .switchPartner(approvedPartner);
+      ref
+          .read(jobsNotifierProvider.notifier)
+          .setFilter(approvedPartner.role.associatedJobType);
+    } else {
+      await UserPreferencesService.setApprovalStatus('approved');
+    }
+    await UserPreferencesService.clearStatusToken();
+    state = state.copyWith(
+      isLoading: false,
+      isAuthenticated: true,
+      approvalStatus: 'approved',
+      redirectTo: 'home',
+      partner: approvedPartner,
+      errorMessage: null,
+    );
+  }
+
+  Future<({String route, String? message})> evaluateStartupSession() async {
+    await ensureInitialized();
+    final savedPrefs = await UserPreferencesService.getSavedAuthDetails();
+    final isUnfinishedRegistration = savedPrefs['is_authenticated'] != true &&
+        savedPrefs['redirect_to'] == 'registration';
+    if (isUnfinishedRegistration) {
+      return (route: '/login', message: null);
+    }
+
+    final dioToken = await ref.read(dioClientProvider).getStoredAccessToken();
+    final prefToken = savedPrefs['access_token'] as String?;
+    final accessToken = (dioToken != null && dioToken.isNotEmpty)
+        ? dioToken
+        : ((prefToken != null && prefToken.isNotEmpty) ? prefToken : null);
+    final statusToken = await UserPreferencesService.getStatusToken();
+
+    if (accessToken != null) {
+      try {
+        final res = await ref
+            .read(driverApiRepositoryProvider)
+            .checkApprovalStatus();
+        if (res.isApproved) {
+          await completeApprovalLogin(res);
+          return (route: '/home', message: null);
+        }
+        await ref.read(dioClientProvider).clearTokens();
+        await UserPreferencesService.clearJwtTokens();
+        final nextStatusToken = res.statusToken ?? statusToken;
+        if (nextStatusToken != null && nextStatusToken.isNotEmpty) {
+          await UserPreferencesService.savePendingStatusSession(
+            statusToken: nextStatusToken,
+            driverId: res.driverId,
+            approvalStatus: res.isRejected ? 'rejected' : 'pending',
+            redirectTo: res.redirectTo,
+          );
+          return (
+            route: res.isRejected ? '/rejected' : '/pending-approval',
+            message: res.message,
+          );
+        }
+        return (route: '/login', message: res.message);
+      } catch (_) {
+        await ref.read(dioClientProvider).clearTokens();
+        await UserPreferencesService.clearJwtTokens();
+        if (statusToken == null || statusToken.isEmpty) {
+          return (route: '/login', message: null);
+        }
+      }
+    }
+
+    if (statusToken != null && statusToken.isNotEmpty) {
+      try {
+        final res = await ref
+            .read(driverApiRepositoryProvider)
+            .checkApprovalStatus(statusToken: statusToken);
+        if (res.isApproved && res.access != null && res.access!.isNotEmpty) {
+          await completeApprovalLogin(res);
+          return (route: '/home', message: null);
+        }
+        if (res.isRejected) {
+          await UserPreferencesService.setApprovalStatus('rejected');
+          return (route: '/rejected', message: res.message);
+        }
+        await UserPreferencesService.setApprovalStatus('pending');
+        return (route: '/pending-approval', message: res.message);
+      } on ApiException catch (e) {
+        if (e.statusCode == 401 || e.statusCode == 404) {
+          await UserPreferencesService.clearStatusToken();
+          return (route: '/login', message: null);
+        }
+        return (route: '/pending-approval', message: null);
+      } catch (_) {
+        return (route: '/pending-approval', message: null);
+      }
+    }
+
+    return (route: '/login', message: null);
   }
 
   Future<bool> register({
@@ -459,6 +626,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? rcBookNumber,
     String? rcDocument,
     String? insuranceDocument,
+    String? panNumber,
+    String? panCard,
+    String? aadhaarNumber,
+    String? aadhaarCard,
+    String? aadhaarBack,
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
@@ -498,27 +670,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
                   rcBookNumber: rcBookNumber ?? '',
                   rcDocument: rcDocument ?? '',
                   insuranceDocument: insuranceDocument,
+                  panNumber: panNumber,
+                  panCard: panCard,
+                  aadhaarNumber: aadhaarNumber,
+                  aadhaarCard: aadhaarCard,
+                  aadhaarBack: aadhaarBack,
                 ),
               );
-      final resolvedAccessToken = (registeredProfile.accessToken != null &&
-              registeredProfile.accessToken!.isNotEmpty)
-          ? registeredProfile.accessToken
-          : ((await ref.read(dioClientProvider).getStoredAccessToken()) ??
-              (state.lastAuthResponse?.validToken.isNotEmpty == true
-                  ? state.lastAuthResponse!.validToken
-                  : null));
-      final resolvedRefreshToken = (registeredProfile.refreshToken != null &&
-              registeredProfile.refreshToken!.isNotEmpty)
-          ? registeredProfile.refreshToken
-          : ((await ref.read(dioClientProvider).getStoredRefreshToken()) ??
-              state.lastAuthResponse?.refresh);
-
-      if (resolvedAccessToken != null && resolvedAccessToken.isNotEmpty) {
-        await ref.read(dioClientProvider).setTokens(
-              accessToken: resolvedAccessToken,
-              refreshToken: resolvedRefreshToken,
-            );
-      }
+      final resolvedAccessToken = registeredProfile.accessToken;
+      final resolvedRefreshToken = registeredProfile.refreshToken;
+      final hasValidTokens =
+          resolvedAccessToken != null && resolvedAccessToken.isNotEmpty;
+      final normalizedApproval =
+          registeredProfile.approvalStatus?.toLowerCase() ??
+              registeredProfile.verificationStatus?.toLowerCase() ??
+              'pending';
+      final normalizedRedirect =
+          registeredProfile.redirectTo?.toLowerCase() ?? 'pending_approval';
+      final isApproved = registeredProfile.isApproved ||
+          normalizedApproval == 'approved' ||
+          normalizedRedirect == 'home';
 
       final mappedBase = ApiAuthRepository.mapProfileToPartner(
         registeredProfile,
@@ -539,51 +710,91 @@ class AuthNotifier extends StateNotifier<AuthState> {
         vehicleType: resolvedVehicleType,
       );
       final activePartner = role == PartnerRole.fleetOwner
-          ? mappedPartner.copyWith(isOnline: true)
+          ? mappedPartner.copyWith(isOnline: isApproved)
           : (role == PartnerRole.porter
               ? mappedPartner.copyWith(isOnline: false)
               : mappedPartner);
-      final approvalStatus = registeredProfile.verificationStatus ??
-          (activePartner.status == PartnerStatus.active
-              ? 'approved'
-              : activePartner.status.name);
 
-      // Save partner profile details & auth tokens to SharedPreferences
+      if (isApproved && hasValidTokens) {
+        await ref.read(dioClientProvider).setTokens(
+              accessToken: resolvedAccessToken,
+              refreshToken: resolvedRefreshToken,
+            );
+        await UserPreferencesService.clearStatusToken();
+        await UserPreferencesService.savePartnerDetails(
+          activePartner,
+          approvalStatus: 'approved',
+          accessToken: resolvedAccessToken,
+          refreshToken: resolvedRefreshToken,
+          userId: registeredProfile.userId,
+          isAuthenticated: true,
+          redirectTo: 'home',
+        );
+        if (activePartner.activeVehicleId != null &&
+            activePartner.activeVehicleId!.isNotEmpty) {
+          await UserPreferencesService.setActiveVehicleId(
+            activePartner.activeVehicleId!,
+            driverId: activePartner.id,
+          );
+        }
+
+        if (role == PartnerRole.porter) {
+          ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
+        }
+        await ref.read(partnerNotifierProvider.notifier).switchPartner(
+              role == PartnerRole.porter && registeredProfile.isOnline
+                  ? mappedPartner
+                  : activePartner,
+            );
+        ref
+            .read(jobsNotifierProvider.notifier)
+            .setFilter(activePartner.role.associatedJobType);
+
+        state = state.copyWith(
+          isLoading: false,
+          partner: activePartner,
+          isAuthenticated: true,
+          approvalStatus: 'approved',
+          redirectTo: 'home',
+        );
+        return true;
+      }
+
+      // Pending or rejected registration: clear JWT tokens and save status_token
+      await ref.read(dioClientProvider).clearTokens();
+      await UserPreferencesService.clearJwtTokens();
       await UserPreferencesService.savePartnerDetails(
-        activePartner,
-        approvalStatus: approvalStatus,
-        accessToken: resolvedAccessToken,
-        refreshToken: resolvedRefreshToken,
+        activePartner.copyWith(
+          isOnline: false,
+          status: PartnerStatus.pendingVerification,
+        ),
+        approvalStatus: normalizedApproval,
+        accessToken: null,
+        refreshToken: null,
         userId: registeredProfile.userId,
-        isAuthenticated: true,
-        redirectTo: 'home',
+        isAuthenticated: false,
+        redirectTo: normalizedRedirect,
       );
-      if (activePartner.activeVehicleId != null &&
-          activePartner.activeVehicleId!.isNotEmpty) {
-        await UserPreferencesService.setActiveVehicleId(
-          activePartner.activeVehicleId!,
-          driverId: activePartner.id,
+      final statusToken = registeredProfile.statusToken;
+      if (statusToken != null && statusToken.isNotEmpty) {
+        await UserPreferencesService.savePendingStatusSession(
+          statusToken: statusToken,
+          driverId: registeredProfile.id,
+          mobile: cleanDigits,
+          approvalStatus: normalizedApproval,
+          redirectTo: normalizedRedirect,
         );
       }
 
-      if (role == PartnerRole.porter) {
-        ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
-      }
-      await ref.read(partnerNotifierProvider.notifier).switchPartner(
-            role == PartnerRole.porter && registeredProfile.isOnline
-                ? mappedPartner
-                : activePartner,
-          );
-      ref
-          .read(jobsNotifierProvider.notifier)
-          .setFilter(activePartner.role.associatedJobType);
-
       state = state.copyWith(
         isLoading: false,
-        partner: activePartner,
-        isAuthenticated: true,
-        approvalStatus: approvalStatus,
-        redirectTo: 'home',
+        partner: activePartner.copyWith(
+          isOnline: false,
+          status: PartnerStatus.pendingVerification,
+        ),
+        isAuthenticated: false,
+        approvalStatus: normalizedApproval,
+        redirectTo: normalizedRedirect,
       );
       return true;
     } catch (e) {

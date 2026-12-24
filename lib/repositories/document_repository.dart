@@ -53,7 +53,7 @@ class ApiDocumentRepository implements DocumentRepository {
 
     try {
       final response = isFleetOwner
-          ? await _api.getFleetDocuments()
+          ? await _api.getFleetDocuments(driverId: driverId)
           : (isBlackbuck
               ? await _api.getBlackbuckDocuments(blackbuckId: driverId)
               : (isRider
@@ -81,14 +81,50 @@ class ApiDocumentRepository implements DocumentRepository {
         ));
       }
 
-      if (response.idProof.isNotEmpty) {
+      if (response.panCard.isNotEmpty || response.panNumber.isNotEmpty) {
+        docs.add(PartnerDocument(
+          id: 'pan-$partnerId',
+          partnerId: partnerId,
+          type: DocumentType.panCard,
+          title: 'PAN Card',
+          documentNumber: response.panNumber,
+          status: docStatus,
+          frontImageUrl:
+              response.panCard.isNotEmpty ? response.panCard : null,
+          updatedAt: DateTime.now(),
+        ));
+      }
+
+      if (response.aadhaarCard.isNotEmpty ||
+          response.aadhaarBack.isNotEmpty ||
+          response.aadhaarNumber.isNotEmpty) {
+        docs.add(PartnerDocument(
+          id: 'aadhaar-$partnerId',
+          partnerId: partnerId,
+          type: DocumentType.aadhaarCard,
+          title: 'Aadhaar Card',
+          documentNumber: response.aadhaarNumber,
+          status: docStatus,
+          frontImageUrl:
+              response.aadhaarCard.isNotEmpty ? response.aadhaarCard : null,
+          backImageUrl:
+              response.aadhaarBack.isNotEmpty ? response.aadhaarBack : null,
+          updatedAt: DateTime.now(),
+        ));
+      }
+
+      if (response.idProof.isNotEmpty &&
+          response.panCard.isEmpty &&
+          response.aadhaarCard.isEmpty) {
+        final idIsImage = _looksLikeImageSource(response.idProof);
         docs.add(PartnerDocument(
           id: 'id-$partnerId',
           partnerId: partnerId,
           type: DocumentType.aadhaarCard,
           title: 'Identity Proof',
-          documentNumber: response.idProof,
+          documentNumber: idIsImage ? '' : response.idProof,
           status: docStatus,
+          frontImageUrl: idIsImage ? response.idProof : null,
           updatedAt: DateTime.now(),
         ));
       }

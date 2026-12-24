@@ -115,8 +115,11 @@ class AuthTokenResponse {
   final String? refresh;
   final String? token;
   final int? userId;
+  final dynamic driverId;
+  final String? statusToken;
   final String? message;
   final bool isNewUser;
+  final bool _isApprovedFlag;
   final String? approvalStatus;
   final String? redirectTo;
   final UserModel? user;
@@ -127,20 +130,28 @@ class AuthTokenResponse {
     this.refresh,
     this.token,
     this.userId,
+    this.driverId,
+    this.statusToken,
     this.message,
     this.isNewUser = false,
+    bool isApproved = false,
     this.approvalStatus,
     this.redirectTo,
     this.user,
     this.rawData,
-  });
+  }) : _isApprovedFlag = isApproved;
 
   String get validToken => access ?? token ?? '';
-  bool get isApproved => approvalStatus == 'approved' || redirectTo == 'home';
+  bool get isApproved =>
+      _isApprovedFlag || approvalStatus == 'approved' || redirectTo == 'home';
   bool get isPending =>
-      approvalStatus == 'pending' ||
-      (redirectTo == 'pending' && approvalStatus != 'rejected');
-  bool get isRejected => approvalStatus == 'rejected';
+      !isApproved &&
+      !isRejected &&
+      (approvalStatus == 'pending' ||
+          redirectTo == 'pending_approval' ||
+          redirectTo == 'pending');
+  bool get isRejected =>
+      approvalStatus == 'rejected' || redirectTo == 'rejected';
 
   factory AuthTokenResponse.fromJson(Map<String, dynamic> json) {
     final payload = (json['data'] is Map<String, dynamic>)
@@ -157,12 +168,17 @@ class AuthTokenResponse {
     }
 
     final isNew = payload['is_new_user'] == true || json['is_new_user'] == true;
+    final isApproved =
+        payload['is_approved'] == true || json['is_approved'] == true;
     final approval = (payload['approval_status'] ?? json['approval_status'])
         ?.toString()
         .toLowerCase();
     final redirect = (payload['redirect_to'] ?? json['redirect_to'])
         ?.toString()
         .toLowerCase();
+    final statusToken =
+        (payload['status_token'] ?? json['status_token'])?.toString().trim();
+    final driverId = payload['driver_id'] ?? json['driver_id'];
 
     return AuthTokenResponse(
       access: payload['access'] ??
@@ -185,11 +201,18 @@ class AuthTokenResponse {
               : int.tryParse(payload['user_id']?.toString() ??
                   json['user_id']?.toString() ??
                   '')),
-      message: json['message'] ??
-          payload['message'] ??
-          json['detail'] ??
-          payload['detail'],
+      driverId: driverId,
+      statusToken:
+          (statusToken != null && statusToken.isNotEmpty) ? statusToken : null,
+      message: (json['error'] ??
+              payload['error'] ??
+              json['message'] ??
+              payload['message'] ??
+              json['detail'] ??
+              payload['detail'])
+          ?.toString(),
       isNewUser: isNew,
+      isApproved: isApproved,
       approvalStatus: approval,
       redirectTo: redirect,
       user: user,
@@ -199,37 +222,85 @@ class AuthTokenResponse {
 }
 
 class CheckApprovalStatusResponse {
+  final bool _isApprovedFlag;
   final String approvalStatus;
   final String redirectTo;
+  final String? message;
+  final String? access;
+  final String? refresh;
+  final String? statusToken;
+  final dynamic driverId;
   final UserModel? user;
   final DriverProfileModel? driver;
   final Map<String, dynamic>? rawData;
 
   CheckApprovalStatusResponse({
+    bool isApproved = false,
     required this.approvalStatus,
     required this.redirectTo,
+    this.message,
+    this.access,
+    this.refresh,
+    this.statusToken,
+    this.driverId,
     this.user,
     this.driver,
     this.rawData,
-  });
+  }) : _isApprovedFlag = isApproved;
 
-  bool get isApproved => approvalStatus == 'approved' || redirectTo == 'home';
+  bool get isApproved =>
+      _isApprovedFlag || approvalStatus == 'approved' || redirectTo == 'home';
   bool get isPending =>
-      approvalStatus == 'pending' ||
-      (redirectTo == 'pending' && approvalStatus != 'rejected');
-  bool get isRejected => approvalStatus == 'rejected';
+      !isApproved &&
+      !isRejected &&
+      (approvalStatus == 'pending' ||
+          redirectTo == 'pending_approval' ||
+          redirectTo == 'pending');
+  bool get isRejected =>
+      approvalStatus == 'rejected' || redirectTo == 'rejected';
 
   factory CheckApprovalStatusResponse.fromJson(Map<String, dynamic> json) {
+    final payload = (json['data'] is Map<String, dynamic>)
+        ? json['data'] as Map<String, dynamic>
+        : json;
+    final approval =
+        (payload['approval_status'] ?? json['approval_status'])
+                ?.toString()
+                .toLowerCase() ??
+            'pending';
+    final redirect = (payload['redirect_to'] ?? json['redirect_to'])
+            ?.toString()
+            .toLowerCase() ??
+        'pending_approval';
+    final isApproved =
+        payload['is_approved'] == true || json['is_approved'] == true;
+    final statusToken =
+        (payload['status_token'] ?? json['status_token'])?.toString().trim();
+
     return CheckApprovalStatusResponse(
-      approvalStatus:
-          json['approval_status']?.toString().toLowerCase() ?? 'pending',
-      redirectTo: json['redirect_to']?.toString().toLowerCase() ?? 'pending',
-      user: json['user'] is Map<String, dynamic>
-          ? UserModel.fromJson(json['user'])
-          : null,
-      driver: json['driver'] is Map<String, dynamic>
-          ? DriverProfileModel.fromJson(json['driver'])
-          : null,
+      isApproved: isApproved,
+      approvalStatus: approval,
+      redirectTo: redirect,
+      message: (payload['message'] ??
+              json['message'] ??
+              payload['error'] ??
+              json['error'])
+          ?.toString(),
+      access: (payload['access'] ?? json['access'])?.toString(),
+      refresh: (payload['refresh'] ?? json['refresh'])?.toString(),
+      statusToken:
+          (statusToken != null && statusToken.isNotEmpty) ? statusToken : null,
+      driverId: payload['driver_id'] ?? json['driver_id'],
+      user: payload['user'] is Map<String, dynamic>
+          ? UserModel.fromJson(payload['user'])
+          : (json['user'] is Map<String, dynamic>
+              ? UserModel.fromJson(json['user'])
+              : null),
+      driver: payload['driver'] is Map<String, dynamic>
+          ? DriverProfileModel.fromJson(payload['driver'])
+          : (json['driver'] is Map<String, dynamic>
+              ? DriverProfileModel.fromJson(json['driver'])
+              : null),
       rawData: json,
     );
   }
@@ -259,6 +330,11 @@ class DriverRegisterRequest {
   final String rcBookNumber;
   final String? rcDocument;
   final String? insuranceDocument;
+  final String? panNumber;
+  final String? panCard;
+  final String? aadhaarNumber;
+  final String? aadhaarCard;
+  final String? aadhaarBack;
 
   DriverRegisterRequest({
     required this.username,
@@ -283,22 +359,38 @@ class DriverRegisterRequest {
     this.rcBookNumber = '',
     this.rcDocument,
     this.insuranceDocument,
+    this.panNumber,
+    this.panCard,
+    this.aadhaarNumber,
+    this.aadhaarCard,
+    this.aadhaarBack,
   });
 
   Map<String, dynamic> toJson({String? fcmToken}) => {
         'username': username,
-        'email': email,
+        if (email.isNotEmpty) 'email': email,
         'mobile': mobile,
         'partner_type': partnerType,
         if (profilePhoto != null && profilePhoto!.isNotEmpty)
           'profile_photo': profilePhoto,
-        'driving_licence': drivingLicence,
+        if (drivingLicence.isNotEmpty) 'driving_licence': drivingLicence,
         if (idProof != null && idProof!.isNotEmpty) 'id_proof': idProof,
-        'bank_account_number': bankAccountNumber,
-        'bank_name': bankName,
-        'ifsc_code': ifscCode,
+        if (panNumber != null && panNumber!.isNotEmpty) 'pan_number': panNumber,
+        if (panCard != null && panCard!.isNotEmpty) 'pan_card': panCard,
+        if (aadhaarNumber != null && aadhaarNumber!.isNotEmpty)
+          'aadhaar_number': aadhaarNumber,
+        if (aadhaarCard != null && aadhaarCard!.isNotEmpty)
+          'aadhaar_card': aadhaarCard,
+        if (aadhaarBack != null && aadhaarBack!.isNotEmpty)
+          'aadhaar_back': aadhaarBack,
+        if (bankAccountNumber.isNotEmpty)
+          'bank_account_number': bankAccountNumber,
+        if (bankName.isNotEmpty) 'bank_name': bankName,
+        if (ifscCode.isNotEmpty) 'ifsc_code': ifscCode,
         if (vehicleType.isNotEmpty) 'vehicle_type': vehicleType,
         if (vehicleNumber.isNotEmpty) 'vehicle_number': vehicleNumber,
+        if (brand.isNotEmpty) 'brand': brand,
+        if (model.isNotEmpty) 'model': model,
         if (makeModel.isNotEmpty) 'make_model_name': makeModel,
         if (capacity.isNotEmpty) 'capacity': capacity,
         if (fuelType.isNotEmpty) 'fuel_type': fuelType,
@@ -321,8 +413,16 @@ class DriverProfileModel {
   final String? verificationStatus;
   final String? approvalStatus;
   final bool isApproved;
+  final String? statusToken;
+  final String? redirectTo;
+  final String? message;
   final String? drivingLicence;
   final String? idProof;
+  final String? panNumber;
+  final String? panCard;
+  final String? aadhaarNumber;
+  final String? aadhaarCard;
+  final String? aadhaarBack;
   final String? bankAccountNumber;
   final String? bankName;
   final String? ifscCode;
@@ -355,8 +455,16 @@ class DriverProfileModel {
     this.verificationStatus,
     this.approvalStatus,
     this.isApproved = false,
+    this.statusToken,
+    this.redirectTo,
+    this.message,
     this.drivingLicence,
     this.idProof,
+    this.panNumber,
+    this.panCard,
+    this.aadhaarNumber,
+    this.aadhaarCard,
+    this.aadhaarBack,
     this.bankAccountNumber,
     this.bankName,
     this.ifscCode,
@@ -529,6 +637,21 @@ class DriverProfileModel {
       isApproved: profileMap['is_approved'] == true ||
           dataMap['is_approved'] == true ||
           json['is_approved'] == true,
+      statusToken: firstNonEmptyString([
+        json['status_token'],
+        dataMap['status_token'],
+        profileMap['status_token'],
+      ]),
+      redirectTo: firstNonEmptyString([
+        json['redirect_to'],
+        dataMap['redirect_to'],
+        profileMap['redirect_to'],
+      ]),
+      message: firstNonEmptyString([
+        json['message'],
+        dataMap['message'],
+        profileMap['message'],
+      ]),
       drivingLicence: (profileMap['driving_licence'] ??
               docsMap?['driving_licence'] ??
               dataMap['driving_licence'])
@@ -537,6 +660,31 @@ class DriverProfileModel {
               docsMap?['id_proof'] ??
               dataMap['id_proof'])
           ?.toString(),
+      panNumber: firstNonEmptyString([
+        profileMap['pan_number'],
+        docsMap?['pan_number'],
+        dataMap['pan_number'],
+      ]),
+      panCard: firstNonEmptyString([
+        profileMap['pan_card'],
+        docsMap?['pan_card'],
+        dataMap['pan_card'],
+      ]),
+      aadhaarNumber: firstNonEmptyString([
+        profileMap['aadhaar_number'],
+        docsMap?['aadhaar_number'],
+        dataMap['aadhaar_number'],
+      ]),
+      aadhaarCard: firstNonEmptyString([
+        profileMap['aadhaar_card'],
+        docsMap?['aadhaar_card'],
+        dataMap['aadhaar_card'],
+      ]),
+      aadhaarBack: firstNonEmptyString([
+        profileMap['aadhaar_back'],
+        docsMap?['aadhaar_back'],
+        dataMap['aadhaar_back'],
+      ]),
       bankAccountNumber: (profileMap['bank_account_number'] ??
               bankMap?['bank_account_number'] ??
               dataMap['bank_account_number'])
@@ -660,6 +808,11 @@ class DriverDocumentsResponse {
   final String drivingLicence;
   final String drivingLicenceDocument;
   final String idProof;
+  final String panNumber;
+  final String panCard;
+  final String aadhaarNumber;
+  final String aadhaarCard;
+  final String aadhaarBack;
   final String rcDocument;
   final String rcBookNumber;
   final List<Map<String, dynamic>> vehiclesDocuments;
@@ -670,6 +823,11 @@ class DriverDocumentsResponse {
     this.drivingLicence = '',
     this.drivingLicenceDocument = '',
     this.idProof = '',
+    this.panNumber = '',
+    this.panCard = '',
+    this.aadhaarNumber = '',
+    this.aadhaarCard = '',
+    this.aadhaarBack = '',
     this.rcDocument = '',
     this.rcBookNumber = '',
     this.vehiclesDocuments = const [],
@@ -709,14 +867,27 @@ class DriverDocumentsResponse {
         .toString()
         .trim();
 
+    String cleanField(dynamic value) {
+      final s = value?.toString().trim() ?? '';
+      return s.toLowerCase() == 'null' ? '' : s;
+    }
+
     return DriverDocumentsResponse(
       driverId: json['driver_id'] ?? json['blackbuck_id'],
-      verificationStatus: json['verification_status']?.toString() ?? 'pending',
-      drivingLicence: json['driving_licence']?.toString().trim() ?? '',
-      drivingLicenceDocument: rawDlDoc.toLowerCase() == 'null' ? '' : rawDlDoc,
-      idProof: json['id_proof']?.toString().trim() ?? '',
-      rcDocument: rawRcDoc.toLowerCase() == 'null' ? '' : rawRcDoc,
-      rcBookNumber: rawRcNumber.toLowerCase() == 'null' ? '' : rawRcNumber,
+      verificationStatus: (json['verification_status'] ??
+                  json['approval_status'])
+              ?.toString() ??
+          'pending',
+      drivingLicence: cleanField(json['driving_licence']),
+      drivingLicenceDocument: cleanField(rawDlDoc),
+      idProof: cleanField(json['id_proof']),
+      panNumber: cleanField(json['pan_number']),
+      panCard: cleanField(json['pan_card']),
+      aadhaarNumber: cleanField(json['aadhaar_number']),
+      aadhaarCard: cleanField(json['aadhaar_card']),
+      aadhaarBack: cleanField(json['aadhaar_back']),
+      rcDocument: cleanField(rawRcDoc),
+      rcBookNumber: cleanField(rawRcNumber),
       vehiclesDocuments: vehicleDocs,
     );
   }

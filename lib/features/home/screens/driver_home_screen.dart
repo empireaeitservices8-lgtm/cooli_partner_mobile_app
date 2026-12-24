@@ -624,65 +624,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
               const ReconnectingBanner(),
-              // Pending Verification Warning Alert Banner (if applicable)
-              if (partner.status == PartnerStatus.pendingVerification)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0, vertical: 4.0),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                          color: const Color(0xFFF59E0B), width: 1.2),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.warning_amber_rounded,
-                            color: Color(0xFFD97706), size: 24),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Account Verification Pending',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                    color: Color(0xFF92400E)),
-                              ),
-                              Text(
-                                'Your documents are currently under review. Online bookings are locked until approval.',
-                                style: AppTextStyles.caption.copyWith(
-                                    color: const Color(0xFFB45309),
-                                    fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ElevatedButton(
-                          onPressed: () => context.push('/verification-status',
-                              extra: partner.phone),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFD97706),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                            minimumSize: Size.zero,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          child: const Text('STATUS',
-                              style: TextStyle(
-                                  fontSize: 10.5, fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
 
               // Online / Offline Status Toggle Banner
               if (partner.role != PartnerRole.fleetOwner)
@@ -690,36 +631,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16.0, vertical: 6.0),
                   child: OnlineStatusToggle(
-                    isOnline:
-                        isOnline && partner.status == PartnerStatus.active,
+                    isOnline: isOnline,
                     onToggle: (val) async {
-                      var currentPartner =
-                          ref.read(partnerNotifierProvider).partner;
-                      if (currentPartner.status != PartnerStatus.active) {
-                        await ref
-                            .read(partnerNotifierProvider.notifier)
-                            .loadProfile();
-                        if (!context.mounted) return;
-                        currentPartner =
-                            ref.read(partnerNotifierProvider).partner;
-                      }
-                      if (currentPartner.status != PartnerStatus.active) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Text(
-                                'Cannot go online: Account verification is pending review.'),
-                            backgroundColor: const Color(0xFFD97706),
-                            action: SnackBarAction(
-                              label: 'VIEW STATUS',
-                              textColor: Colors.white,
-                              onPressed: () => context.push(
-                                  '/verification-status',
-                                  extra: currentPartner.phone),
-                            ),
-                          ),
-                        );
-                        return;
-                      }
                       final updated = await ref
                           .read(partnerNotifierProvider.notifier)
                           .toggleOnlineStatus(isOnline: val);

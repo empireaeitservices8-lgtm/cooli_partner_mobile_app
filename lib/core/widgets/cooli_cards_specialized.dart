@@ -1249,15 +1249,32 @@ class CooliLoadCard extends StatelessWidget {
     return point.title.trim();
   }
 
+  String _formatPickupDateTime() {
+    final dateStr = load.pickupDate?.trim() ?? '';
+    final timeStr = load.pickupTime?.trim() ?? '';
+    if (dateStr.isEmpty && timeStr.isEmpty) return '—';
+    final combined = timeStr.isNotEmpty ? '${dateStr}T$timeStr' : dateStr;
+    final parsed = DateTime.tryParse(combined);
+    if (parsed != null) {
+      return timeStr.isNotEmpty
+          ? DateFormat('dd MMM yyyy, hh:mm a').format(parsed)
+          : DateFormat('dd MMM yyyy').format(parsed);
+    }
+    return [dateStr, timeStr].where((s) => s.isNotEmpty).join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasFareRange = load.expectedFareMax != null &&
         load.expectedFareMax! > load.customerOfferedPrice;
     final hasLoadCode = load.loadCode != null && load.loadCode!.trim().isNotEmpty;
-    final hasStatus =
-        load.statusDisplay != null && load.statusDisplay!.trim().isNotEmpty;
-    final hasPickupDate =
-        load.pickupDate != null && load.pickupDate!.trim().isNotEmpty;
+    final hasTruckType =
+        showTruckType && load.vehicleRequired.trim().isNotEmpty;
+    final pickupDateTimeText = _formatPickupDateTime();
+    final paymentMethodText =
+        (load.paymentMethod != null && load.paymentMethod!.trim().isNotEmpty)
+            ? load.paymentMethod!.trim()
+            : '—';
 
     final double sectionGap = isCompact ? 9 : 14;
     final double routeFontSize = isCompact ? 14 : 15.5;
@@ -1335,8 +1352,8 @@ class CooliLoadCard extends StatelessWidget {
 
           SizedBox(height: sectionGap),
 
-          // Truck Type Section (hidden when showTruckType is false)
-          if (showTruckType) ...[
+          // Truck Type Section (shown when backend provides a truck type)
+          if (hasTruckType) ...[
             Text(
               'Truck Type',
               style: AppTextStyles.caption.copyWith(
@@ -1352,10 +1369,10 @@ class CooliLoadCard extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (showTruckType)
+              if (hasTruckType)
                 _buildSpecItem(
                   icon: Icons.local_shipping_outlined,
-                  label: load.vehicleRequired,
+                  label: load.vehicleRequired.trim(),
                 ),
               _buildSpecItem(
                 icon: Icons.scale_outlined,
@@ -1386,47 +1403,44 @@ class CooliLoadCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _buildMetaField(
-                  label: 'Material',
+                  label: 'Material Type',
                   value: load.material,
+                ),
+              ),
+              if (hasLoadCode) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildMetaField(
+                    label: 'Load ID',
+                    value: load.loadCode!.trim(),
+                  ),
+                ),
+              ],
+            ],
+          ),
+
+          SizedBox(height: isCompact ? 8 : 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: _buildMetaField(
+                  label: 'Pickup Date & Time',
+                  value: pickupDateTimeText,
+                  maxLines: 2,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
+                flex: 2,
                 child: _buildMetaField(
-                  label: hasLoadCode ? 'Load ID' : 'Status',
-                  value: hasLoadCode
-                      ? load.loadCode!.trim()
-                      : (hasStatus ? load.statusDisplay!.trim() : 'Bidding'),
+                  label: 'Payment Method',
+                  value: paymentMethodText,
                 ),
               ),
             ],
           ),
-
-          if (hasStatus && hasLoadCode || hasPickupDate) ...[
-            SizedBox(height: isCompact ? 8 : 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (hasStatus && hasLoadCode)
-                  Expanded(
-                    child: _buildMetaField(
-                      label: 'Status',
-                      value: load.statusDisplay!.trim(),
-                      valueColor: AppColors.primaryBlue,
-                    ),
-                  ),
-                if (hasStatus && hasLoadCode && hasPickupDate)
-                  const SizedBox(width: 12),
-                if (hasPickupDate)
-                  Expanded(
-                    child: _buildMetaField(
-                      label: 'Pickup Date',
-                      value: load.pickupDate!.trim(),
-                    ),
-                  ),
-              ],
-            ),
-          ],
 
           SizedBox(height: sectionGap),
 
@@ -1635,6 +1649,7 @@ class CooliLoadCard extends StatelessWidget {
     required String label,
     required String value,
     Color? valueColor,
+    int maxLines = 1,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1650,8 +1665,9 @@ class CooliLoadCard extends StatelessWidget {
         SizedBox(height: isCompact ? 1.5 : 3),
         Text(
           value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: maxLines,
+          overflow:
+              maxLines > 1 ? TextOverflow.visible : TextOverflow.ellipsis,
           style: AppTextStyles.body.copyWith(
             fontSize: isCompact ? 12.5 : 14,
             fontWeight: FontWeight.w700,

@@ -1,4 +1,3 @@
-import 'package:cooli_partner/core/widgets/illustrations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -212,33 +211,26 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
     final timelineSteps = [
       TimelineStepItem(
         title: 'Booking Accepted',
-        subtitle: widget.isFleetMode
-            ? 'Order assigned to your commercial truck'
-            : 'Order assigned to your mini-truck',
         isCompleted: job.state.index > PorterState.accepted.index,
         isCurrent: job.state == PorterState.accepted,
       ),
       TimelineStepItem(
         title: 'Going to Pickup',
-        subtitle: job.pickup.title,
         isCompleted: job.state.index > PorterState.goingToPickup.index,
         isCurrent: job.state == PorterState.goingToPickup,
       ),
       TimelineStepItem(
         title: 'Goods Loaded & Secured',
-        subtitle: '${job.packageCount} Packages (${job.weightKg.toInt()} kg)',
         isCompleted: job.state.index > PorterState.goodsLoaded.index,
         isCurrent: job.state == PorterState.goodsLoaded,
       ),
       TimelineStepItem(
         title: 'In Transit to Destination',
-        subtitle: job.dropoff.title,
         isCompleted: job.state.index > PorterState.deliveryStarted.index,
         isCurrent: job.state == PorterState.deliveryStarted,
       ),
       TimelineStepItem(
         title: 'Delivery Handover',
-        subtitle: 'Receiver PIN verification',
         isCompleted: job.state == PorterState.completed,
         isCurrent: job.state == PorterState.arrivedAtDrop,
       ),
@@ -282,33 +274,24 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            RealCargoImage(
-                                materialName: job.goodsType,
-                                width: 56,
-                                height: 56),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    job.goodsType,
-                                    style: AppTextStyles.titleMedium.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    '${job.weightKg.toInt()} kg · ${job.packageCount} Packages',
-                                    style: AppTextStyles.caption.copyWith(
-                                        color: AppColors.textSecondary),
-                                  ),
-                                ],
-                              ),
+                            Text(
+                              job.goodsType,
+                              style: AppTextStyles.titleMedium.copyWith(
+                                  fontWeight: FontWeight.w800, fontSize: 16),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
+                            if (!widget.isFleetMode)
+                              Text(
+                                job.weightKg > 0
+                                    ? '${job.weightKg.toInt()} kg · ${job.packageCount} Packages'
+                                    : '${job.packageCount} Packages',
+                                style: AppTextStyles.caption
+                                    .copyWith(color: AppColors.textSecondary),
+                              ),
                           ],
                         ),
                       ),
@@ -329,29 +312,6 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                     distanceText: '${job.distanceKm} km',
                     etaText: '${job.estimatedMinutes} min',
                   ),
-
-                  if (job.loadingHelpRequired != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.handshake_outlined,
-                              size: 16, color: AppColors.textSecondary),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(job.loadingHelpRequired!,
-                                style: AppTextStyles.caption),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -388,40 +348,61 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Sender & Receiver Contact Card
+            // Sender & Receiver Contact Card (merged Shipper row in Fleet/Truck delivery)
             CooliCard(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  InfoRow(
-                    label: 'Pickup Sender',
-                    value: job.senderName.split('(').first.trim(),
-                    icon: Icons.person_outline_rounded,
-                    trailing: IconButton(
-                      icon: const Icon(Icons.call_rounded,
-                          color: AppColors.success, size: 20),
-                      onPressed: () => PhoneDialer.callPassenger(
-                        context,
-                        job.senderPhone,
+              child: widget.isFleetMode
+                  ? InfoRow(
+                      label: 'Shipper',
+                      value: (job.senderName.trim().isNotEmpty
+                              ? job.senderName
+                              : job.receiverName)
+                          .split('(')
+                          .first
+                          .trim(),
+                      icon: Icons.person_outline_rounded,
+                      trailing: IconButton(
+                        icon: const Icon(Icons.call_rounded,
+                            color: AppColors.success, size: 20),
+                        onPressed: () => PhoneDialer.callPassenger(
+                          context,
+                          job.senderPhone.trim().isNotEmpty
+                              ? job.senderPhone
+                              : job.receiverPhone,
+                        ),
                       ),
+                    )
+                  : Column(
+                      children: [
+                        InfoRow(
+                          label: 'Pickup Sender',
+                          value: job.senderName.split('(').first.trim(),
+                          icon: Icons.person_outline_rounded,
+                          trailing: IconButton(
+                            icon: const Icon(Icons.call_rounded,
+                                color: AppColors.success, size: 20),
+                            onPressed: () => PhoneDialer.callPassenger(
+                              context,
+                              job.senderPhone,
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 12),
+                        InfoRow(
+                          label: 'Drop Receiver',
+                          value: job.receiverName.split('(').first.trim(),
+                          icon: Icons.person_pin_circle_outlined,
+                          trailing: IconButton(
+                            icon: const Icon(Icons.call_rounded,
+                                color: AppColors.success, size: 20),
+                            onPressed: () => PhoneDialer.callPassenger(
+                              context,
+                              job.receiverPhone,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const Divider(height: 12),
-                  InfoRow(
-                    label: 'Drop Receiver',
-                    value: job.receiverName.split('(').first.trim(),
-                    icon: Icons.person_pin_circle_outlined,
-                    trailing: IconButton(
-                      icon: const Icon(Icons.call_rounded,
-                          color: AppColors.success, size: 20),
-                      onPressed: () => PhoneDialer.callPassenger(
-                        context,
-                        job.receiverPhone,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
             const SizedBox(height: 16),
 
