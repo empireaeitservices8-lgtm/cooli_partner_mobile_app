@@ -4,6 +4,7 @@ import '../models/api/api_models.dart';
 import 'api/driver_api_repository.dart';
 
 abstract class JobRepository {
+  Set<String> get lastCancelledBookingIds => const {};
   Future<List<Job>> getAvailableJobs({JobType? filterType});
   Future<List<Job>> getAcceptedJobs({bool isFleetOwner = false});
   Future<List<Job>> getJobHistory({JobType? filterType});
@@ -20,8 +21,12 @@ abstract class JobRepository {
 /// Strictly queries the live backend API and returns real bookings and trips.
 class ApiJobRepository implements JobRepository {
   final DriverApiRepository _api;
+  Set<String> _lastCancelledBookingIds = const {};
 
   ApiJobRepository(this._api);
+
+  @override
+  Set<String> get lastCancelledBookingIds => _lastCancelledBookingIds;
 
   @override
   Future<List<Job>> getAvailableJobs({JobType? filterType}) async {
@@ -42,10 +47,17 @@ class ApiJobRepository implements JobRepository {
     }
 
     // 2. Also check general pending requests and bookings
+    final Set<String> cancelledIds = {};
     try {
-      final pending = await _api.getPendingBookings();
-      rawBookings.addAll(pending);
+      final pollResult = await _api.getPendingBookingsPollResult();
+      rawBookings.addAll(pollResult.pendingRequests);
+      for (final id in pollResult.cancelledBookingIds) {
+        cancelledIds.add(id);
+        final digits = id.replaceAll(RegExp(r'^[^\d]+'), '');
+        if (digits.isNotEmpty) cancelledIds.add(digits);
+      }
     } catch (_) {}
+    _lastCancelledBookingIds = cancelledIds;
 
     try {
       final all = await _api.getBookings();
@@ -71,6 +83,9 @@ class ApiJobRepository implements JobRepository {
       if (sId.isNotEmpty && !seenIds.contains(sId)) {
         seenIds.add(sId);
         final job = b.toJob(overrideStatus: JobStatus.available);
+        if (cancelledIds.isNotEmpty && job.matchesBookingIds(cancelledIds)) {
+          continue;
+        }
         if (filterType == null || job.type == filterType) {
           result.add(job);
         }

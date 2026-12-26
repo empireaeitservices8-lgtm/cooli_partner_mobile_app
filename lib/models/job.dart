@@ -39,6 +39,8 @@ class Job {
   final String? instructions;
   final String? bidId;
   final String? loadCode;
+  final String? localBookingId;
+  final String? externalBookingId;
   final DateTime createdAt;
   final DateTime? acceptedAt;
   final DateTime? completedAt;
@@ -63,10 +65,42 @@ class Job {
     this.instructions,
     this.bidId,
     this.loadCode,
+    this.localBookingId,
+    this.externalBookingId,
     required this.createdAt,
     this.acceptedAt,
     this.completedAt,
   });
+
+  /// All non-empty booking IDs associated with this job (`id`, `localBookingId`, `externalBookingId`).
+  Set<String> get allBookingIds {
+    final ids = <String>{};
+    void addCandidate(String? raw) {
+      final clean = raw?.trim() ?? '';
+      if (clean.isEmpty || clean.toLowerCase() == 'null') return;
+      ids.add(clean);
+      final digits = clean.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (digits.isNotEmpty) ids.add(digits);
+    }
+
+    addCandidate(id);
+    addCandidate(localBookingId);
+    addCandidate(externalBookingId);
+    return ids;
+  }
+
+  bool matchesBookingIds(Iterable<dynamic> candidateIds) {
+    final ownIds = allBookingIds;
+    if (ownIds.isEmpty) return false;
+    for (final raw in candidateIds) {
+      final clean = raw?.toString().trim() ?? '';
+      if (clean.isEmpty || clean.toLowerCase() == 'null') continue;
+      if (ownIds.contains(clean)) return true;
+      final digits = clean.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (digits.isNotEmpty && ownIds.contains(digits)) return true;
+    }
+    return false;
+  }
 
   /// Unified price displayed on job cards and inside active/details pages.
   double get displayPrice =>
@@ -266,6 +300,8 @@ class Job {
     String? instructions,
     String? bidId,
     String? loadCode,
+    String? localBookingId,
+    String? externalBookingId,
     DateTime? createdAt,
     DateTime? acceptedAt,
     DateTime? completedAt,
@@ -290,6 +326,8 @@ class Job {
       instructions: instructions ?? this.instructions,
       bidId: bidId ?? this.bidId,
       loadCode: loadCode ?? this.loadCode,
+      localBookingId: localBookingId ?? this.localBookingId,
+      externalBookingId: externalBookingId ?? this.externalBookingId,
       createdAt: createdAt ?? this.createdAt,
       acceptedAt: acceptedAt ?? this.acceptedAt,
       completedAt: completedAt ?? this.completedAt,

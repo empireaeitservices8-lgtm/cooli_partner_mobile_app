@@ -455,8 +455,19 @@ class BookingApiModel {
           ? parsedBidId
           : null,
       loadCode: resolvedLoadCode,
+      localBookingId: _cleanOptionalId(
+        rawData['local_booking_id'] ?? rawData['local_id'],
+      ),
+      externalBookingId: _cleanOptionalId(
+        rawData['external_booking_id'] ?? rawData['booking_id'],
+      ),
       createdAt: DateTime.tryParse(createdAt ?? '') ?? DateTime.now(),
     );
+  }
+
+  static String? _cleanOptionalId(dynamic raw) {
+    final s = raw?.toString().trim() ?? '';
+    return (s.isNotEmpty && s.toLowerCase() != 'null') ? s : null;
   }
 
   TruckLoad toTruckLoad() {
@@ -1230,5 +1241,107 @@ class FleetCargoLocationResponse {
       routeStage: routeMap?['stage']?.toString() ?? '',
       raw: json,
     );
+  }
+}
+
+class BookingStatusResponse {
+  final dynamic bookingId;
+  final dynamic localBookingId;
+  final dynamic externalBookingId;
+  final String serviceType;
+  final String status;
+  final bool isCancelled;
+  final bool isAvailable;
+  final dynamic driverId;
+
+  const BookingStatusResponse({
+    this.bookingId,
+    this.localBookingId,
+    this.externalBookingId,
+    this.serviceType = '',
+    this.status = '',
+    this.isCancelled = false,
+    this.isAvailable = true,
+    this.driverId,
+  });
+
+  bool get shouldDismiss {
+    final st = status.trim().toLowerCase();
+    return isCancelled ||
+        !isAvailable ||
+        st == 'cancelled' ||
+        st == 'canceled' ||
+        st == 'taken' ||
+        st == 'driver_assigned' ||
+        st == 'accepted' ||
+        st == 'completed' ||
+        st == 'closed';
+  }
+
+  factory BookingStatusResponse.fromJson(Map<String, dynamic> json) {
+    final st = json['status']?.toString().trim().toLowerCase() ?? '';
+    final cancelledFlag = json['is_cancelled'] == true ||
+        json['is_cancelled']?.toString().toLowerCase() == 'true' ||
+        st == 'cancelled' ||
+        st == 'canceled';
+    final availableFlag = json.containsKey('is_available')
+        ? (json['is_available'] == true ||
+            json['is_available']?.toString().toLowerCase() == 'true')
+        : (!cancelledFlag &&
+            (st.isEmpty || st == 'pending' || st == 'requested'));
+
+    return BookingStatusResponse(
+      bookingId: json['booking_id'] ?? json['id'],
+      localBookingId: json['local_booking_id'],
+      externalBookingId: json['external_booking_id'],
+      serviceType: json['service_type']?.toString() ?? '',
+      status: st,
+      isCancelled: cancelledFlag,
+      isAvailable: availableFlag,
+      driverId: json['driver_id'],
+    );
+  }
+}
+
+class PendingBookingsPollResult {
+  final List<BookingApiModel> pendingRequests;
+  final List<String> cancelledBookingIds;
+
+  const PendingBookingsPollResult({
+    this.pendingRequests = const [],
+    this.cancelledBookingIds = const [],
+  });
+
+  factory PendingBookingsPollResult.fromJson(dynamic data) {
+    if (data is List) {
+      return PendingBookingsPollResult(
+        pendingRequests: data
+            .whereType<Map>()
+            .map((e) => BookingApiModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+      );
+    }
+    if (data is Map) {
+      final map = Map<String, dynamic>.from(data);
+      final rawList =
+          map['pending_requests'] ?? map['data'] ?? map['results'] ?? [];
+      final rawCancelled = map['cancelled_booking_ids'] ?? [];
+      return PendingBookingsPollResult(
+        pendingRequests: rawList is List
+            ? rawList
+                .whereType<Map>()
+                .map((e) =>
+                    BookingApiModel.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : const [],
+        cancelledBookingIds: rawCancelled is List
+            ? rawCancelled
+                .map((e) => e?.toString().trim() ?? '')
+                .where((s) => s.isNotEmpty && s.toLowerCase() != 'null')
+                .toList()
+            : const [],
+      );
+    }
+    return const PendingBookingsPollResult();
   }
 }

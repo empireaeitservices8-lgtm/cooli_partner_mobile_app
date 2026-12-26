@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import '../models/api/auth_api_models.dart';
 import '../repositories/auth_repository.dart';
+import '../services/fcm_service.dart';
 import '../services/user_preferences_service.dart';
 import '../core/network/api_endpoints.dart';
 import '../core/network/api_exceptions.dart';
@@ -432,6 +434,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         isNewUser: false,
         redirectTo: 'home',
       );
+      unawaited(FcmService.instance.initialize(ref.read(driverApiRepositoryProvider)));
       return apiTokenRes;
     } catch (e) {
       state = state.copyWith(
@@ -520,6 +523,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       partner: approvedPartner,
       errorMessage: null,
     );
+    unawaited(FcmService.instance.initialize(ref.read(driverApiRepositoryProvider)));
   }
 
   Future<({String route, String? message})> evaluateStartupSession() async {

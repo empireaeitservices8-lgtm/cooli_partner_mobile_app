@@ -7,10 +7,13 @@ import 'package:cooli_partner/core/network/api_endpoints.dart';
 import 'package:cooli_partner/core/network/connectivity_provider.dart';
 import 'package:cooli_partner/core/network/dio_client.dart';
 import 'package:cooli_partner/models/api/api_models.dart';
+import 'package:cooli_partner/models/job.dart';
+import 'package:cooli_partner/models/location_point.dart';
 import 'package:cooli_partner/models/partner.dart';
 import 'package:cooli_partner/models/vehicle.dart';
 import 'package:cooli_partner/repositories/api/driver_api_repository.dart';
 import 'package:cooli_partner/repositories/auth_repository.dart';
+import 'package:cooli_partner/services/fcm_service.dart';
 
 void main() {
   test('ApiConsoleLogger logs request, response, and error properly', () {
@@ -819,6 +822,108 @@ void main() {
       expect(docs.aadhaarNumber, '123412341234');
       expect(docs.aadhaarCard, contains('aadhaar_fc55bb7edf.jpg'));
       expect(docs.aadhaarBack, contains('aadhaar_back_929c41cd18.jpg'));
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+  });
+
+  test('FcmService parses booking_cancelled and booking_taken dismissal messages', () {
+    final cancelledEvent = FcmService.parseDismissalMessage({
+      'type': 'booking_cancelled',
+      'event': 'booking_cancelled',
+      'action': 'dismiss_booking_request',
+      'booking_id': '123',
+      'local_booking_id': '45',
+      'external_booking_id': '123',
+      'service_type': 'ride',
+      'status': 'cancelled',
+      'is_cancelled': 'true',
+      'reason': 'Customer cancelled',
+    });
+
+    expect(cancelledEvent, isNotNull);
+    expect(cancelledEvent!.isCancelled, isTrue);
+    expect(cancelledEvent.candidateIds, containsAll(['123', '45']));
+    expect(cancelledEvent.displayMessage, 'Customer cancelled');
+
+    final takenEvent = FcmService.parseDismissalMessage({
+      'type': 'booking_taken',
+      'booking_id': '999',
+    });
+    expect(takenEvent, isNotNull);
+    expect(takenEvent!.isTaken, isTrue);
+    expect(takenEvent.candidateIds, contains('999'));
+  });
+
+  test('BookingStatusResponse, PendingBookingsPollResult, and Job.matchesBookingIds reconcile cancelled rides', () async {
+    final poll = PendingBookingsPollResult.fromJson({
+      'pending_requests': [],
+      'count': 0,
+      'cancelled_booking_ids': [123, 45],
+    });
+    expect(poll.pendingRequests, isEmpty);
+    expect(poll.cancelledBookingIds, ['123', '45']);
+
+    final status = BookingStatusResponse.fromJson({
+      'booking_id': 123,
+      'local_booking_id': 45,
+      'external_booking_id': 123,
+      'service_type': 'ride',
+      'status': 'cancelled',
+      'is_cancelled': true,
+      'is_available': false,
+      'driver_id': null,
+    });
+    expect(status.shouldDismiss, isTrue);
+
+    final job = Job(
+      id: '123',
+      localBookingId: '45',
+      externalBookingId: '123',
+      type: JobType.ride,
+      status: JobStatus.available,
+      pickup: const LocationPoint(
+        latitude: 10.0,
+        longitude: 76.0,
+        title: 'Pickup',
+        address: 'Pickup',
+      ),
+      destination: const LocationPoint(
+        latitude: 10.1,
+        longitude: 76.1,
+        title: 'Drop',
+        address: 'Drop',
+      ),
+      distanceKm: 5.0,
+      estimatedMinutes: 15,
+      grossFare: 150,
+      netEarnings: 150,
+      customerName: 'Test',
+      customerPhone: '9999999999',
+      customerRating: 4.8,
+      vehicleRequired: 'Car',
+      createdAt: DateTime(2026, 12, 26),
+    );
+    expect(job.matchesBookingIds(['45']), isTrue);
+    expect(job.matchesBookingIds(['999']), isFalse);
+
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    RequestOptions? capturedReq;
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReq = options;
+      return {
+        'booking_id': 123,
+        'status': 'cancelled',
+        'is_cancelled': true,
+        'is_available': false,
+      };
+    });
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      final fetched = await repo.getBookingAvailabilityStatus('123', isRide: true);
+      expect(capturedReq?.path, '/api/rider-bookings/123/status/');
+      expect(fetched?.shouldDismiss, isTrue);
     } finally {
       client.dio.httpClientAdapter = prevAdapter;
     }

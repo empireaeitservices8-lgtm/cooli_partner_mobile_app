@@ -13,6 +13,7 @@ import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/illustrations.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
+import '../../../services/fcm_service.dart';
 
 class IncomingJobRequestScreen extends ConsumerStatefulWidget {
   const IncomingJobRequestScreen({super.key});
@@ -26,13 +27,80 @@ class _IncomingJobRequestScreenState
     extends ConsumerState<IncomingJobRequestScreen> {
   int _secondsLeft = AppConstants.jobRequestCountdownSeconds;
   Timer? _timer;
+  Timer? _statusPollTimer;
+  StreamSubscription<BookingDismissalEvent>? _fcmDismissSub;
   bool _isExpired = false;
   bool _isAccepting = false;
+  bool _isDismissed = false;
 
   @override
   void initState() {
     super.initState();
     _startTimer();
+    _fcmDismissSub = FcmService.instance.dismissalStream.listen((event) {
+      if (!mounted || _isDismissed) return;
+      ref.read(jobsNotifierProvider.notifier).removeJobByIds(event.candidateIds);
+      final currentJob = _resolveCurrentJob();
+      if (currentJob != null && currentJob.matchesBookingIds(event.candidateIds)) {
+        _dismissScreen(message: event.displayMessage);
+      }
+    });
+    _statusPollTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) async {
+        if (!mounted || _isDismissed || _isAccepting) return;
+        final currentJob = _resolveCurrentJob();
+        if (currentJob == null) return;
+        final statusRes = await ref
+            .read(driverApiRepositoryProvider)
+            .getBookingAvailabilityStatus(
+              currentJob.id,
+              isRide: currentJob.type == JobType.ride,
+            );
+        if (!mounted || _isDismissed) return;
+        if (statusRes != null && statusRes.shouldDismiss) {
+          ref
+              .read(jobsNotifierProvider.notifier)
+              .removeJobByIds(currentJob.allBookingIds);
+          _dismissScreen(
+            message: statusRes.isCancelled
+                ? 'Booking was cancelled by the customer.'
+                : 'Booking is no longer available.',
+          );
+        }
+      },
+    );
+  }
+
+  Job? _resolveCurrentJob() {
+    final jobsState = ref.read(jobsNotifierProvider);
+    final partner = ref.read(partnerNotifierProvider).partner;
+    final canReceiveRequests =
+        partner.isOnline || partner.role == PartnerRole.fleetOwner;
+    if (!canReceiveRequests) return null;
+    return jobsState.incomingRequest ??
+        (jobsState.availableJobs.isNotEmpty
+            ? jobsState.availableJobs.first
+            : null);
+  }
+
+  void _dismissScreen({String? message}) {
+    if (_isDismissed || !mounted) return;
+    _isDismissed = true;
+    _timer?.cancel();
+    _statusPollTimer?.cancel();
+    if (message != null && message.trim().isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message.trim()),
+          backgroundColor: AppColors.textPrimary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+    if (context.canPop()) {
+      context.pop();
+    }
   }
 
   void _startTimer() {
@@ -54,6 +122,8 @@ class _IncomingJobRequestScreenState
   @override
   void dispose() {
     _timer?.cancel();
+    _statusPollTimer?.cancel();
+    _fcmDismissSub?.cancel();
     super.dispose();
   }
 
@@ -334,19 +404,16 @@ class _IncomingJobRequestScreenState
                                       jobsState.lastAcceptResponse;
                                   if (!context.mounted) return;
                                   setState(() => _isAccepting = false);
-                            if (!success) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    jobsState.error ??
-                                        'Booking is no longer available.',
-                                  ),
-                                  backgroundColor: AppColors.error,
-                                ),
-                              );
-                              context.pop();
-                              return;
-                            }
+                                  if (!success) {
+                                    _dismissScreen(
+                                      message: jobsState.error ??
+                                          'Booking is no longer available.',
+                                    );
+                                    return;
+                                  }
+                                  _isDismissed = true;
+                                  _timer?.cancel();
+                                  _statusPollTimer?.cancel();
                             final acceptedJob = job.copyWith(
                               status: JobStatus.accepted,
                               acceptedAt: DateTime.now(),

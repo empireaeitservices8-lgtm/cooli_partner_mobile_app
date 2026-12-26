@@ -17,6 +17,7 @@ import '../../../core/widgets/reconnecting_banner.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
+import '../../../services/fcm_service.dart';
 
 class DriverHomeScreen extends ConsumerStatefulWidget {
   final bool isActive;
@@ -34,14 +35,30 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     with WidgetsBindingObserver {
   final Set<String> _dismissedRequestIds = {};
   bool _isRequestSheetOpen = false;
+  bool _isRequestDismissed = false;
   bool _isRestoringTrip = false;
+  Job? _activeRequestJob;
   BuildContext? _sheetContext;
   Timer? _pollingTimer;
+  Timer? _activeRequestStatusTimer;
+  StreamSubscription<BookingDismissalEvent>? _fcmDismissSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(
+      FcmService.instance.initialize(ref.read(driverApiRepositoryProvider)),
+    );
+    _fcmDismissSub = FcmService.instance.dismissalStream.listen((event) {
+      if (!mounted) return;
+      ref.read(jobsNotifierProvider.notifier).removeJobByIds(event.candidateIds);
+      if (_isRequestSheetOpen &&
+          _activeRequestJob != null &&
+          _activeRequestJob!.matchesBookingIds(event.candidateIds)) {
+        _dismissOpenRequestSheet(message: event.displayMessage);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await ref.read(partnerNotifierProvider.notifier).loadProfile();
@@ -81,6 +98,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pollingTimer?.cancel();
+    _activeRequestStatusTimer?.cancel();
+    _fcmDismissSub?.cancel();
     super.dispose();
   }
 
@@ -103,8 +122,39 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   }
 
   void _closeRequestSheetIfOpen() {
-    if (_isRequestSheetOpen && _sheetContext != null && _sheetContext!.mounted) {
+    _activeRequestStatusTimer?.cancel();
+    _activeRequestStatusTimer = null;
+    if (_isRequestSheetOpen &&
+        !_isRequestDismissed &&
+        _sheetContext != null &&
+        _sheetContext!.mounted &&
+        Navigator.of(_sheetContext!).canPop()) {
+      _isRequestDismissed = true;
       Navigator.of(_sheetContext!).pop();
+    }
+  }
+
+  void _dismissOpenRequestSheet({String? message}) {
+    if (!_isRequestSheetOpen || _isRequestDismissed) return;
+    _isRequestDismissed = true;
+    _activeRequestStatusTimer?.cancel();
+    _activeRequestStatusTimer = null;
+    if (_activeRequestJob != null) {
+      _dismissedRequestIds.add(_activeRequestJob!.id);
+    }
+    if (_sheetContext != null &&
+        _sheetContext!.mounted &&
+        Navigator.of(_sheetContext!).canPop()) {
+      Navigator.of(_sheetContext!).pop();
+    }
+    if (mounted && message != null && message.trim().isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message.trim()),
+          backgroundColor: AppColors.textPrimary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
     }
   }
 
@@ -238,10 +288,42 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   Future<void> _showRideRequestBottomSheet(Job job) async {
     if (_isRequestSheetOpen || !mounted) return;
     _isRequestSheetOpen = true;
+    _isRequestDismissed = false;
+    _activeRequestJob = job;
     bool handledAction = false;
     bool declinedAction = false;
     int secondsRemaining = 20;
     Timer? autoCloseTimer;
+
+    _activeRequestStatusTimer?.cancel();
+    _activeRequestStatusTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) async {
+        if (!mounted || !_isRequestSheetOpen || _isRequestDismissed) {
+          _activeRequestStatusTimer?.cancel();
+          return;
+        }
+        final statusRes = await ref
+            .read(driverApiRepositoryProvider)
+            .getBookingAvailabilityStatus(
+              job.id,
+              isRide: job.type == JobType.ride,
+            );
+        if (!mounted || !_isRequestSheetOpen || _isRequestDismissed) return;
+        if (statusRes != null && statusRes.shouldDismiss) {
+          autoCloseTimer?.cancel();
+          handledAction = true;
+          ref
+              .read(jobsNotifierProvider.notifier)
+              .removeJobByIds(job.allBookingIds);
+          _dismissOpenRequestSheet(
+            message: statusRes.isCancelled
+                ? 'Booking was cancelled by the customer.'
+                : 'Booking is no longer available.',
+          );
+        }
+      },
+    );
 
     await showModalBottomSheet<void>(
       context: context,
@@ -466,6 +548,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                                 ? null
                                 : () async {
                                     autoCloseTimer?.cancel();
+                                    _activeRequestStatusTimer?.cancel();
                                     handledAction = true;
                                     _dismissedRequestIds.add(job.id);
                                     setSheetState(() => isSubmitting = true);
@@ -476,7 +559,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                                         ref.read(jobsNotifierProvider);
                                     final acceptRes =
                                         jobsState.lastAcceptResponse;
-                                    if (ctx.mounted) {
+                                    if (!_isRequestDismissed &&
+                                        ctx.mounted &&
+                                        Navigator.of(ctx).canPop()) {
+                                      _isRequestDismissed = true;
                                       Navigator.of(ctx).pop();
                                     }
                                     if (!mounted) return;
@@ -534,11 +620,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     );
 
     autoCloseTimer?.cancel();
+    _activeRequestStatusTimer?.cancel();
+    _activeRequestStatusTimer = null;
     if (!handledAction) {
       _dismissedRequestIds.add(job.id);
     }
+    _activeRequestJob = null;
     _sheetContext = null;
     _isRequestSheetOpen = false;
+    _isRequestDismissed = false;
 
     if (declinedAction && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -570,7 +660,25 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
 
     ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _maybeShowPendingRequestSheet();
+        if (!mounted) return;
+        if (_isRequestSheetOpen &&
+            !_isRequestDismissed &&
+            _activeRequestJob != null) {
+          final isCancelled =
+              _activeRequestJob!.matchesBookingIds(next.cancelledBookingIds);
+          final stillAvailable = next.availableJobs.any(
+            (j) => j.matchesBookingIds(_activeRequestJob!.allBookingIds),
+          );
+          if (isCancelled || (!next.isLoading && !stillAvailable)) {
+            _dismissOpenRequestSheet(
+              message: isCancelled
+                  ? 'Booking was cancelled by the customer.'
+                  : 'Booking is no longer available.',
+            );
+            return;
+          }
+        }
+        _maybeShowPendingRequestSheet();
       });
     });
 

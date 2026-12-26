@@ -107,6 +107,12 @@ abstract class DriverApiRepository {
   Future<bool> assignDriverToVehicle(dynamic id, Map<String, dynamic> data);
 
   // Bookings
+  Future<void> syncFcmToken({String? token});
+  Future<PendingBookingsPollResult> getPendingBookingsPollResult();
+  Future<BookingStatusResponse?> getBookingAvailabilityStatus(
+    dynamic bookingId, {
+    bool isRide = true,
+  });
   Future<List<BookingApiModel>> getPendingBookings();
   Future<List<BookingApiModel>> getRiderBookings();
   Future<List<BookingApiModel>> getParcelBookings();
@@ -1476,23 +1482,89 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
 
   // ─────────────────────────── Bookings ──────────────────────────────────
   @override
-  Future<List<BookingApiModel>> getPendingBookings() async {
+  Future<void> syncFcmToken({String? token}) async {
     try {
-      final response = await _client.get(ApiEndpoints.pendingBookings);
-      final data = response.data;
-      if (data is List) {
-        return data
-            .map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-      } else if (data is Map<String, dynamic>) {
-        if (data['data'] is List) {
-          return (data['data'] as List)
-              .map((e) => BookingApiModel.fromJson(e as Map<String, dynamic>))
-              .toList();
-        }
-      }
+      final storedJwt = await _client.getStoredAccessToken();
+      if (storedJwt == null || storedJwt.isEmpty) return;
+      final resolvedToken = (token != null && token.trim().isNotEmpty)
+          ? token.trim()
+          : await _getFcmToken();
+      if (resolvedToken == null || resolvedToken.isEmpty) return;
+      await _client.post(
+        ApiEndpoints.updateFcmToken,
+        data: {'fcm_token': resolvedToken},
+      );
     } catch (_) {}
-    return [];
+  }
+
+  @override
+  Future<PendingBookingsPollResult> getPendingBookingsPollResult() async {
+    final endpoints = [
+      ApiEndpoints.pendingDriverBookings,
+      ApiEndpoints.pendingDriverRequests,
+      ApiEndpoints.pendingBookings,
+    ];
+    for (final endpoint in endpoints) {
+      try {
+        final response = await _client.get(endpoint);
+        final parsed = PendingBookingsPollResult.fromJson(response.data);
+        if (parsed.pendingRequests.isNotEmpty ||
+            parsed.cancelledBookingIds.isNotEmpty ||
+            (response.data is Map &&
+                ((response.data as Map).containsKey('pending_requests') ||
+                    (response.data as Map)
+                        .containsKey('cancelled_booking_ids')))) {
+          return parsed;
+        }
+      } catch (_) {}
+    }
+    return const PendingBookingsPollResult();
+  }
+
+  @override
+  Future<BookingStatusResponse?> getBookingAvailabilityStatus(
+    dynamic bookingId, {
+    bool isRide = true,
+  }) async {
+    final idStr = bookingId?.toString().trim() ?? '';
+    if (idStr.isEmpty) return null;
+    final cleanId = idStr.replaceAll(RegExp(r'^[^\d]+'), '');
+    final targetId = cleanId.isNotEmpty ? cleanId : idStr;
+    final endpoints = isRide
+        ? [
+            ApiEndpoints.riderBookingStatus(targetId),
+            ApiEndpoints.bookingStatus(targetId),
+          ]
+        : [
+            ApiEndpoints.bookingStatus(targetId),
+            ApiEndpoints.riderBookingStatus(targetId),
+          ];
+    for (final endpoint in endpoints) {
+      try {
+        final response = await _client.get(endpoint);
+        if (response.data is Map) {
+          return BookingStatusResponse.fromJson(
+            Map<String, dynamic>.from(response.data as Map),
+          );
+        }
+      } on ApiException catch (e) {
+        if (e.statusCode == 404 || e.statusCode == 410) {
+          return BookingStatusResponse(
+            bookingId: targetId,
+            status: 'cancelled',
+            isCancelled: true,
+            isAvailable: false,
+          );
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  @override
+  Future<List<BookingApiModel>> getPendingBookings() async {
+    final result = await getPendingBookingsPollResult();
+    return result.pendingRequests;
   }
 
   AcceptBookingResponse _parseAcceptBookingResponse(

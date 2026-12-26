@@ -15,6 +15,8 @@ class JobsState {
   final Job? incomingRequest;
   final JobType? selectedFilter;
   final AcceptBookingResponse? lastAcceptResponse;
+  final Set<String> cancelledBookingIds;
+  final bool lastAcceptWasCancelled;
   final bool isLoading;
   final String? error;
 
@@ -25,6 +27,8 @@ class JobsState {
     this.incomingRequest,
     this.selectedFilter,
     this.lastAcceptResponse,
+    this.cancelledBookingIds = const {},
+    this.lastAcceptWasCancelled = false,
     this.isLoading = false,
     this.error,
   });
@@ -39,6 +43,8 @@ class JobsState {
     bool clearFilter = false,
     AcceptBookingResponse? lastAcceptResponse,
     bool clearLastAcceptResponse = false,
+    Set<String>? cancelledBookingIds,
+    bool? lastAcceptWasCancelled,
     bool? isLoading,
     String? error,
   }) {
@@ -53,6 +59,9 @@ class JobsState {
       lastAcceptResponse: clearLastAcceptResponse
           ? null
           : (lastAcceptResponse ?? this.lastAcceptResponse),
+      cancelledBookingIds: cancelledBookingIds ?? this.cancelledBookingIds,
+      lastAcceptWasCancelled:
+          lastAcceptWasCancelled ?? this.lastAcceptWasCancelled,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -92,8 +101,15 @@ class JobsNotifier extends StateNotifier<JobsState> {
       final accepted = results[1];
       final history = results[2];
 
-      final filteredAvailable =
-          available.where((j) => !_locallyAccepted.containsKey(j.id)).toList();
+      final cancelledIds = <String>{
+        ...state.cancelledBookingIds,
+        ...jobRepo.lastCancelledBookingIds,
+      };
+      final filteredAvailable = available
+          .where((j) =>
+              !_locallyAccepted.containsKey(j.id) &&
+              !j.matchesBookingIds(cancelledIds))
+          .toList();
 
       final mergedAccepted = <Job>[...accepted];
       for (final localJob in _locallyAccepted.values) {
@@ -102,11 +118,19 @@ class JobsNotifier extends StateNotifier<JobsState> {
         }
       }
 
+      final incomingStillAvailable = state.incomingRequest != null &&
+          !state.incomingRequest!.matchesBookingIds(cancelledIds) &&
+          filteredAvailable.any(
+            (j) => j.matchesBookingIds(state.incomingRequest!.allBookingIds),
+          );
+
       state = state.copyWith(
         availableJobs: filteredAvailable,
         acceptedJobs: mergedAccepted,
         historyJobs: history,
-        clearIncoming: isOfflineRestricted,
+        cancelledBookingIds: cancelledIds,
+        clearIncoming: isOfflineRestricted ||
+            (state.incomingRequest != null && !incomingStillAvailable),
         isLoading: false,
         error: null,
       );
@@ -131,6 +155,29 @@ class JobsNotifier extends StateNotifier<JobsState> {
     final partner = ref.read(partnerNotifierProvider).partner;
     if (partner.role == PartnerRole.fleetOwner || !partner.isOnline) return;
     state = state.copyWith(incomingRequest: job);
+  }
+
+  void removeJobByIds(Iterable<String> candidateIds) {
+    final normalized = <String>{};
+    for (final raw in candidateIds) {
+      final clean = raw.trim();
+      if (clean.isEmpty) continue;
+      normalized.add(clean);
+      final digits = clean.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (digits.isNotEmpty) normalized.add(digits);
+    }
+    if (normalized.isEmpty) return;
+
+    final updatedAvailable = state.availableJobs
+        .where((j) => !j.matchesBookingIds(normalized))
+        .toList();
+    final shouldClearIncoming = state.incomingRequest != null &&
+        state.incomingRequest!.matchesBookingIds(normalized);
+    state = state.copyWith(
+      availableJobs: updatedAvailable,
+      cancelledBookingIds: {...state.cancelledBookingIds, ...normalized},
+      clearIncoming: shouldClearIncoming,
+    );
   }
 
   void dismissIncomingJob() {
@@ -214,18 +261,32 @@ class JobsNotifier extends StateNotifier<JobsState> {
       return true;
     } on ApiException catch (e) {
       _locallyAccepted.remove(jobId);
+      bool isCancelled = false;
+      if (e.data is Map) {
+        final dataMap = e.data as Map;
+        final code = dataMap['code']?.toString().trim().toUpperCase() ?? '';
+        isCancelled = code == 'BOOKING_CANCELLED' ||
+            dataMap['is_cancelled'] == true ||
+            dataMap['is_cancelled']?.toString().toLowerCase() == 'true';
+      }
       final errMsg = e.message.trim().isNotEmpty
           ? e.message.trim()
-          : 'Booking is no longer available.';
+          : (isCancelled
+              ? 'Booking was cancelled by the customer.'
+              : 'Booking is no longer available.');
       state = state.copyWith(
         availableJobs:
             state.availableJobs.where((j) => j.id != jobId).toList(),
         clearIncoming: state.incomingRequest?.id == jobId,
         clearLastAcceptResponse: true,
+        lastAcceptWasCancelled: isCancelled,
         error: errMsg,
       );
       unawaited(loadJobs().then((_) {
-        state = state.copyWith(error: errMsg);
+        state = state.copyWith(
+          lastAcceptWasCancelled: isCancelled,
+          error: errMsg,
+        );
       }));
       return false;
     } catch (_) {
