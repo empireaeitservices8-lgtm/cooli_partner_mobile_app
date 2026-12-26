@@ -146,7 +146,8 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
           title: widget.isFleetMode
               ? (isBlackbuck ? 'Delivery' : 'Fleet Cargo Delivery')
               : 'Porter Logistics',
-          onBack: () => context.pop(),
+          onBack: () =>
+              context.canPop() ? context.pop() : context.go('/home'),
         ),
         body: Center(
           child: Text(
@@ -241,7 +242,8 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
         title: widget.isFleetMode
             ? (isBlackbuck ? 'Delivery' : 'Fleet Cargo Delivery')
             : 'Porter Goods Delivery',
-        onBack: () => context.pop(),
+        onBack: () =>
+            context.canPop() ? context.pop() : context.go('/home'),
         actions: [
           IconButton(
             icon:

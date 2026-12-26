@@ -700,6 +700,58 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     final notificationState = ref.watch(notificationNotifierProvider);
     final earningsState = ref.watch(earningsNotifierProvider);
     final locationState = ref.watch(locationNotifierProvider);
+    final jobsState = ref.watch(jobsNotifierProvider);
+    final rideState = ref.watch(rideNotifierProvider);
+    final porterState = ref.watch(porterNotifierProvider);
+
+    final activeRide = rideState.ride;
+    final hasOngoingRideState = partner.role == PartnerRole.rider &&
+        activeRide != null &&
+        activeRide.state != RideState.completed &&
+        activeRide.state != RideState.paymentReceived &&
+        activeRide.state != RideState.rated &&
+        activeRide.state != RideState.cancelled;
+    final ongoingAcceptedRideJob = partner.role == PartnerRole.rider
+        ? jobsState.acceptedJobs
+            .where((j) =>
+                j.type == JobType.ride &&
+                (j.status == JobStatus.accepted ||
+                    j.status == JobStatus.active))
+            .firstOrNull
+        : null;
+
+    final activePorter = porterState.job;
+    final hasOngoingPorterState = partner.role == PartnerRole.porter &&
+        activePorter != null &&
+        activePorter.state != PorterState.completed &&
+        activePorter.state != PorterState.cancelled;
+    final ongoingAcceptedPorterJob = partner.role == PartnerRole.porter
+        ? jobsState.acceptedJobs
+            .where((j) =>
+                j.type == JobType.porter &&
+                (j.status == JobStatus.accepted ||
+                    j.status == JobStatus.active))
+            .firstOrNull
+        : null;
+
+    final hasOngoingTrip = hasOngoingRideState ||
+        ongoingAcceptedRideJob != null ||
+        hasOngoingPorterState ||
+        ongoingAcceptedPorterJob != null;
+    final ongoingTitle = partner.role == PartnerRole.rider
+        ? 'Ongoing Trip'
+        : 'Active Delivery';
+    final ongoingSubtitle = partner.role == PartnerRole.rider
+        ? (activeRide?.dropoff.title.isNotEmpty == true
+            ? '${activeRide!.pickup.title} → ${activeRide.dropoff.title}'
+            : (ongoingAcceptedRideJob != null
+                ? '${ongoingAcceptedRideJob.pickup.title} → ${ongoingAcceptedRideJob.destination.title}'
+                : 'Tap to resume your active ride'))
+        : (activePorter?.dropoff.title.isNotEmpty == true
+            ? '${activePorter!.pickup.title} → ${activePorter.dropoff.title}'
+            : (ongoingAcceptedPorterJob != null
+                ? '${ongoingAcceptedPorterJob.pickup.title} → ${ongoingAcceptedPorterJob.destination.title}'
+                : 'Tap to resume your active delivery'));
 
     return AppScaffold(
       header: AppHeader(
@@ -732,6 +784,112 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
               const ReconnectingBanner(),
+
+              if (hasOngoingTrip)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0, vertical: 4.0),
+                  child: Material(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        if (partner.role == PartnerRole.rider) {
+                          if (hasOngoingRideState) {
+                            context.push('/ride/active');
+                          } else if (ongoingAcceptedRideJob != null) {
+                            _openJobInsidePage(
+                              context,
+                              ongoingAcceptedRideJob,
+                              isAccepted: true,
+                            );
+                          }
+                        } else if (partner.role == PartnerRole.porter) {
+                          if (hasOngoingPorterState) {
+                            context.push('/porter');
+                          } else if (ongoingAcceptedPorterJob != null) {
+                            _openJobInsidePage(
+                              context,
+                              ongoingAcceptedPorterJob,
+                              isAccepted: true,
+                            );
+                          }
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.primaryBlue.withOpacity(0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlue.withOpacity(0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                partner.role == PartnerRole.rider
+                                    ? Icons.local_taxi_rounded
+                                    : Icons.local_shipping_rounded,
+                                color: AppColors.primaryBlue,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    ongoingTitle,
+                                    style: AppTextStyles.captionBold.copyWith(
+                                      color: AppColors.primaryBlue,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    ongoingSubtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlue,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'RESUME',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
 
               // Online / Offline Status Toggle Banner
               if (partner.role != PartnerRole.fleetOwner)
