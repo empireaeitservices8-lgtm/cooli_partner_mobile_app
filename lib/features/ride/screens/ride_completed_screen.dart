@@ -133,6 +133,10 @@ class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
     if (_isNavigatingHome) return;
     setState(() => _isNavigatingHome = true);
     if (!mounted) return;
+    final currentRideId = ref.read(rideNotifierProvider).ride?.id;
+    if (currentRideId != null && currentRideId.isNotEmpty) {
+      ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(currentRideId);
+    }
     ref.read(rideNotifierProvider.notifier).clearActiveRide();
     ref.read(jobsNotifierProvider.notifier).loadJobs();
     context.go('/home');
@@ -143,7 +147,6 @@ class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
     final rideState = ref.watch(rideNotifierProvider);
     final ride = rideState.ride;
     final completeRes = rideState.lastCompleteResponse;
-    final paymentQr = rideState.lastPaymentQr ?? completeRes?.paymentQr;
 
     final double totalFare = (completeRes != null && completeRes.finalAmount > 0)
         ? completeRes.finalAmount
@@ -164,17 +167,6 @@ class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
             ? ride.dropoff.title
             : ride.dropoff.address)
         : '-';
-
-    final rawStatus = (paymentQr?.isPaid == true)
-        ? 'paid'
-        : (paymentQr?.paymentStatus ?? completeRes?.paymentStatus ?? 'paid')
-            .toLowerCase();
-    final isPaid = rawStatus == 'paid' || rawStatus == 'completed';
-    final statusText = isPaid
-        ? 'Paid'
-        : (rawStatus.isEmpty
-            ? 'Pending'
-            : '${rawStatus[0].toUpperCase()}${rawStatus.substring(1)}');
 
     return AppScaffold(
       backgroundColor: const Color(0xFFF6F8FA),
@@ -432,96 +424,6 @@ class _RideCompletedScreenState extends ConsumerState<RideCompletedScreen> {
                             ],
                           ),
                         ],
-                      ),
-                    ),
-                    const Divider(height: 1, color: Color(0xFFE5E7EB)),
-
-                    // Payment Method & Payment Status (tap to open UPI Payment QR)
-                    InkWell(
-                      onTap: _onShowQrTap,
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(18),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 14),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.credit_card_rounded,
-                                  size: 20,
-                                  color: Color(0xFF4B5563),
-                                ),
-                                const SizedBox(width: 14),
-                                const Text(
-                                  'Payment Method',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: Color(0xFF374151),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const Spacer(),
-                                const Text(
-                                  'UPI',
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF111827),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                  color: Color(0xFFE67E22),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 20,
-                                  color: _emerald,
-                                ),
-                                const SizedBox(width: 14),
-                                const Text(
-                                  'Payment Status',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: Color(0xFF374151),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: isPaid
-                                        ? const Color(0xFFDCFCE7)
-                                        : const Color(0xFFFEF3C7),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    statusText,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: isPaid
-                                          ? const Color(0xFF15803D)
-                                          : const Color(0xFFB45309),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ],

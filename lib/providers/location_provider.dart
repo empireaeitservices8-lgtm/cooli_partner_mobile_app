@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import '../models/location_point.dart';
+import '../models/partner.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 
@@ -40,6 +41,8 @@ class LocationState {
 class LocationNotifier extends StateNotifier<LocationState> {
   final Ref ref;
   StreamSubscription<Position>? _positionSub;
+  DateTime? _lastLocationSentAt;
+  bool _isSendingLocation = false;
 
   LocationNotifier(this.ref) : super(const LocationState()) {
     _init();
@@ -89,11 +92,21 @@ class LocationNotifier extends StateNotifier<LocationState> {
             : state.heading,
         hasPermission: true,
       );
-      if (ref.read(partnerNotifierProvider).partner.isOnline) {
-        ref
-            .read(driverApiRepositoryProvider)
-            .updateLocation(lat: pos.latitude, lng: pos.longitude)
-            .catchError((_) => false);
+      final partner = ref.read(partnerNotifierProvider).partner;
+      if (partner.isOnline && partner.role != PartnerRole.fleetOwner) {
+        final now = DateTime.now();
+        final elapsed = _lastLocationSentAt == null
+            ? const Duration(seconds: 999)
+            : now.difference(_lastLocationSentAt!);
+        if (!_isSendingLocation && elapsed >= const Duration(seconds: 9)) {
+          _isSendingLocation = true;
+          _lastLocationSentAt = now;
+          ref
+              .read(driverApiRepositoryProvider)
+              .updateLocation(lat: pos.latitude, lng: pos.longitude)
+              .catchError((_) => false)
+              .whenComplete(() => _isSendingLocation = false);
+        }
       }
     }, onError: (_) {});
   }

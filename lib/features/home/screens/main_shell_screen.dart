@@ -10,6 +10,9 @@ import '../../vehicles/screens/vehicles_list_screen.dart';
 import '../../profile/screens/profile_screen.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
+  static final ValueNotifier<int?> requestedTab = ValueNotifier<int?>(null);
+  static bool skipNextAutoRestore = false;
+
   final int initialTab;
   final int? initialBookingsTab;
 
@@ -30,6 +33,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialTab;
+    MainShellScreen.requestedTab.addListener(_handleRequestedTab);
     if (_currentIndex == 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -42,6 +46,21 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         }
       });
     }
+  }
+
+  void _handleRequestedTab() {
+    final tab = MainShellScreen.requestedTab.value;
+    if (tab == null || !mounted) return;
+    MainShellScreen.requestedTab.value = null;
+    if (_currentIndex != tab) {
+      setState(() => _currentIndex = tab);
+    }
+  }
+
+  @override
+  void dispose() {
+    MainShellScreen.requestedTab.removeListener(_handleRequestedTab);
+    super.dispose();
   }
 
   @override

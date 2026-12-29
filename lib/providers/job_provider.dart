@@ -17,6 +17,7 @@ class JobsState {
   final AcceptBookingResponse? lastAcceptResponse;
   final Set<String> cancelledBookingIds;
   final bool lastAcceptWasCancelled;
+  final bool hasLoadedFromBackend;
   final bool isLoading;
   final String? error;
 
@@ -29,6 +30,7 @@ class JobsState {
     this.lastAcceptResponse,
     this.cancelledBookingIds = const {},
     this.lastAcceptWasCancelled = false,
+    this.hasLoadedFromBackend = false,
     this.isLoading = false,
     this.error,
   });
@@ -45,6 +47,7 @@ class JobsState {
     bool clearLastAcceptResponse = false,
     Set<String>? cancelledBookingIds,
     bool? lastAcceptWasCancelled,
+    bool? hasLoadedFromBackend,
     bool? isLoading,
     String? error,
   }) {
@@ -62,6 +65,7 @@ class JobsState {
       cancelledBookingIds: cancelledBookingIds ?? this.cancelledBookingIds,
       lastAcceptWasCancelled:
           lastAcceptWasCancelled ?? this.lastAcceptWasCancelled,
+      hasLoadedFromBackend: hasLoadedFromBackend ?? this.hasLoadedFromBackend,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -71,12 +75,15 @@ class JobsState {
 class JobsNotifier extends StateNotifier<JobsState> {
   final Ref ref;
   final Map<String, Job> _locallyAccepted = {};
+  final Set<String> _finishedBookingIds = {};
+  bool _isPollingAvailable = false;
+  bool _isLoadingJobs = false;
 
-  JobsNotifier(this.ref) : super(const JobsState()) {
-    loadJobs();
-  }
+  JobsNotifier(this.ref) : super(const JobsState());
 
   Future<void> loadJobs() async {
+    if (_isLoadingJobs) return;
+    _isLoadingJobs = true;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final jobRepo = ref.read(jobRepositoryProvider);
@@ -94,6 +101,8 @@ class JobsNotifier extends StateNotifier<JobsState> {
             : jobRepo.getAvailableJobs(filterType: effectiveFilter),
         jobRepo.getAcceptedJobs(
           isFleetOwner: partner.role == PartnerRole.fleetOwner,
+          currentDriverId: partner.id,
+          filterType: effectiveFilter,
         ),
         jobRepo.getJobHistory(filterType: effectiveFilter),
       ]);
@@ -111,11 +120,22 @@ class JobsNotifier extends StateNotifier<JobsState> {
               !j.matchesBookingIds(cancelledIds))
           .toList();
 
-      final mergedAccepted = <Job>[...accepted];
+      final historyIds = history.expand((h) => h.allBookingIds).toSet();
+      final mergedAccepted = <Job>[
+        for (final j in accepted)
+          if (!j.matchesBookingIds(_finishedBookingIds) &&
+              !j.matchesBookingIds(historyIds))
+            j,
+      ];
       for (final localJob in _locallyAccepted.values) {
-        if (!mergedAccepted.any((j) => j.id == localJob.id)) {
+        if (!localJob.matchesBookingIds(_finishedBookingIds) &&
+            !localJob.matchesBookingIds(historyIds) &&
+            !mergedAccepted.any((j) => j.id == localJob.id)) {
           mergedAccepted.insert(0, localJob);
         }
+      }
+      for (final acc in mergedAccepted) {
+        cancelledIds.removeAll(acc.allBookingIds);
       }
 
       final incomingStillAvailable = state.incomingRequest != null &&
@@ -129,6 +149,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
         acceptedJobs: mergedAccepted,
         historyJobs: history,
         cancelledBookingIds: cancelledIds,
+        hasLoadedFromBackend: true,
         clearIncoming: isOfflineRestricted ||
             (state.incomingRequest != null && !incomingStillAvailable),
         isLoading: false,
@@ -139,8 +160,101 @@ class JobsNotifier extends StateNotifier<JobsState> {
         isLoading: false,
         error: 'Failed to load jobs from API: $e',
       );
+    } finally {
+      _isLoadingJobs = false;
     }
   }
+
+  /// Lightweight background poll: calls only the single endpoint matching the
+  /// driver's role without reloading profile, trips, or history.
+  Future<void> pollAvailableJobsOnly() async {
+    if (_isPollingAvailable) return;
+    _isPollingAvailable = true;
+    try {
+      final partner = ref.read(partnerNotifierProvider).partner;
+      if (partner.role == PartnerRole.fleetOwner ||
+          !partner.isOnline ||
+          partner.status != PartnerStatus.active) {
+        return;
+      }
+
+      final api = ref.read(driverApiRepositoryProvider);
+      final effectiveFilter = partner.role.associatedJobType;
+      final Set<String> cancelledIds = {...state.cancelledBookingIds};
+      final List<Job> filteredAvailable = [];
+
+      if (effectiveFilter == JobType.truck) {
+        final loads = await api.getTruckBookings();
+        for (final b in loads) {
+          final st = b.status.toLowerCase().trim();
+          if (st.contains('cancel') ||
+              st == 'completed' ||
+              st == 'trip_completed' ||
+              st == 'expired') {
+            continue;
+          }
+          final job = b.toJob(overrideStatus: JobStatus.available);
+          if (!_locallyAccepted.containsKey(job.id) &&
+              !jMatchesCancelled(job, cancelledIds)) {
+            filteredAvailable.add(job);
+          }
+        }
+      } else {
+        final poll = await api.getPendingBookingsPollResult(
+          singleEndpointOnly: true,
+        );
+        for (final id in poll.cancelledBookingIds) {
+          cancelledIds.add(id);
+          final digits = id.replaceAll(RegExp(r'^[^\d]+'), '');
+          if (digits.isNotEmpty) cancelledIds.add(digits);
+        }
+        for (final b in poll.pendingRequests) {
+          final st = b.status.toLowerCase().trim();
+          final rawDriver = b.raw?['driver'] ?? b.raw?['driver_id'];
+          final hasAssignedDriver = rawDriver != null &&
+              rawDriver.toString().trim().isNotEmpty &&
+              rawDriver.toString().trim().toLowerCase() != 'null';
+          if (hasAssignedDriver) continue;
+          if (st.isNotEmpty &&
+              st != 'pending' &&
+              st != 'requested' &&
+              st != 'searching' &&
+              st != 'drivers_notified') {
+            continue;
+          }
+          final job = b.toJob(overrideStatus: JobStatus.available);
+          if (job.type == effectiveFilter &&
+              !_locallyAccepted.containsKey(job.id) &&
+              !jMatchesCancelled(job, cancelledIds)) {
+            filteredAvailable.add(job);
+          }
+        }
+      }
+
+      for (final acc in state.acceptedJobs) {
+        cancelledIds.removeAll(acc.allBookingIds);
+      }
+
+      final incomingStillAvailable = state.incomingRequest != null &&
+          !state.incomingRequest!.matchesBookingIds(cancelledIds) &&
+          filteredAvailable.any(
+            (j) => j.matchesBookingIds(state.incomingRequest!.allBookingIds),
+          );
+
+      state = state.copyWith(
+        availableJobs: filteredAvailable,
+        cancelledBookingIds: cancelledIds,
+        clearIncoming:
+            state.incomingRequest != null && !incomingStillAvailable,
+      );
+    } catch (_) {
+    } finally {
+      _isPollingAvailable = false;
+    }
+  }
+
+  static bool jMatchesCancelled(Job job, Set<String> cancelledIds) =>
+      cancelledIds.isNotEmpty && job.matchesBookingIds(cancelledIds);
 
   void setFilter(JobType? filter) {
     if (filter == state.selectedFilter) {
@@ -168,13 +282,20 @@ class JobsNotifier extends StateNotifier<JobsState> {
     }
     if (normalized.isEmpty) return;
 
+    _locallyAccepted.removeWhere(
+      (key, job) => normalized.contains(key) || job.matchesBookingIds(normalized),
+    );
     final updatedAvailable = state.availableJobs
+        .where((j) => !j.matchesBookingIds(normalized))
+        .toList();
+    final updatedAccepted = state.acceptedJobs
         .where((j) => !j.matchesBookingIds(normalized))
         .toList();
     final shouldClearIncoming = state.incomingRequest != null &&
         state.incomingRequest!.matchesBookingIds(normalized);
     state = state.copyWith(
       availableJobs: updatedAvailable,
+      acceptedJobs: updatedAccepted,
       cancelledBookingIds: {...state.cancelledBookingIds, ...normalized},
       clearIncoming: shouldClearIncoming,
     );
@@ -184,8 +305,26 @@ class JobsNotifier extends StateNotifier<JobsState> {
     state = state.copyWith(clearIncoming: true);
   }
 
+  void clearAllJobs() {
+    _locallyAccepted.clear();
+    _finishedBookingIds.clear();
+    state = const JobsState();
+  }
+
   void clearLocallyAccepted(String jobId) {
+    final clean = jobId.trim();
+    if (clean.isNotEmpty) {
+      _finishedBookingIds.add(clean);
+      final digits = clean.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (digits.isNotEmpty) _finishedBookingIds.add(digits);
+    }
     _locallyAccepted.remove(jobId);
+    final updatedAccepted = state.acceptedJobs
+        .where((j) => j.id != jobId && !j.matchesBookingIds(_finishedBookingIds))
+        .toList();
+    if (updatedAccepted.length != state.acceptedJobs.length) {
+      state = state.copyWith(acceptedJobs: updatedAccepted);
+    }
   }
 
   Future<bool> acceptJob(String jobId, {Job? fallbackJob}) async {
@@ -266,6 +405,8 @@ class JobsNotifier extends StateNotifier<JobsState> {
         final dataMap = e.data as Map;
         final code = dataMap['code']?.toString().trim().toUpperCase() ?? '';
         isCancelled = code == 'BOOKING_CANCELLED' ||
+            code == 'BOOKING_TIMEOUT' ||
+            code == 'BOOKING_UNAVAILABLE' ||
             dataMap['is_cancelled'] == true ||
             dataMap['is_cancelled']?.toString().toLowerCase() == 'true';
       }

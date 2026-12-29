@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +16,8 @@ import '../../../core/widgets/timeline_widget.dart';
 import '../../../core/widgets/partner_map.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
+import '../../../services/fcm_service.dart';
+import '../../home/screens/main_shell_screen.dart';
 
 class PorterDashboardScreen extends ConsumerStatefulWidget {
   final Job? initialJob;
@@ -33,6 +36,10 @@ class PorterDashboardScreen extends ConsumerStatefulWidget {
 
 class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
   final GlobalKey _mapKey = GlobalKey();
+  Timer? _cancelPollTimer;
+  StreamSubscription<BookingDismissalEvent>? _fcmDismissSub;
+  bool _handledRemoteCancel = false;
+  bool _isCheckingCancelStatus = false;
 
   @override
   void initState() {
@@ -54,8 +61,88 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       }
       if (widget.isFleetMode) {
         ref.read(porterNotifierProvider.notifier).loadFleetCargoDetails();
+      } else {
+        _startCancellationMonitor();
       }
     });
+  }
+
+  void _startCancellationMonitor() {
+    _fcmDismissSub?.cancel();
+    _fcmDismissSub = FcmService.instance.dismissalStream.listen((event) {
+      if (!mounted || _handledRemoteCancel) return;
+      final job = ref.read(porterNotifierProvider).job;
+      if (job == null ||
+          job.state == PorterState.completed ||
+          job.state == PorterState.goodsDelivered ||
+          job.state == PorterState.cancelled) {
+        return;
+      }
+      final cleanId = job.id.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (event.candidateIds.contains(job.id) ||
+          (cleanId.isNotEmpty && event.candidateIds.contains(cleanId))) {
+        _handleRemotePorterCancelled(event.displayMessage);
+      }
+    });
+
+    _cancelPollTimer?.cancel();
+    _cancelPollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (!mounted || _handledRemoteCancel || _isCheckingCancelStatus) return;
+      final job = ref.read(porterNotifierProvider).job;
+      if (job == null ||
+          job.state == PorterState.completed ||
+          job.state == PorterState.goodsDelivered ||
+          job.state == PorterState.cancelled) {
+        _cancelPollTimer?.cancel();
+        return;
+      }
+      _isCheckingCancelStatus = true;
+      try {
+        final repo = ref.read(driverApiRepositoryProvider);
+        final statusRes = await repo.getBookingAvailabilityStatus(
+          job.id,
+          isRide: false,
+          isParcel: true,
+          singleEndpointOnly: true,
+        );
+        if (!mounted || _handledRemoteCancel) return;
+        if (statusRes != null && statusRes.isCancelled) {
+          _handleRemotePorterCancelled(statusRes.displayMessage);
+        }
+      } finally {
+        _isCheckingCancelStatus = false;
+      }
+    });
+  }
+
+  void _handleRemotePorterCancelled(String message) {
+    if (_handledRemoteCancel || !mounted) return;
+    _handledRemoteCancel = true;
+    _cancelPollTimer?.cancel();
+    _fcmDismissSub?.cancel();
+    ref.read(porterNotifierProvider.notifier).notifyRemoteCancelled();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message.trim().isNotEmpty ? message.trim() : 'Ride booking cancelled'),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    MainShellScreen.skipNextAutoRestore = true;
+    MainShellScreen.requestedTab.value = 0;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/home');
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelPollTimer?.cancel();
+    _fcmDismissSub?.cancel();
+    super.dispose();
   }
 
   void _scrollToMap() {
@@ -114,6 +201,9 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       ),
     );
     if (mounted) {
+      ref.read(porterNotifierProvider.notifier).clearJob();
+      MainShellScreen.skipNextAutoRestore = true;
+      MainShellScreen.requestedTab.value = 0;
       context.go('/home');
     }
   }
@@ -146,8 +236,15 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
           title: widget.isFleetMode
               ? (isBlackbuck ? 'Delivery' : 'Fleet Cargo Delivery')
               : 'Porter Logistics',
-          onBack: () =>
-              context.canPop() ? context.pop() : context.go('/home'),
+          onBack: () {
+            MainShellScreen.skipNextAutoRestore = true;
+            MainShellScreen.requestedTab.value = 0;
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/home');
+            }
+          },
         ),
         body: Center(
           child: Text(
@@ -237,13 +334,33 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       ),
     ];
 
-    return AppScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && context.mounted) {
+          MainShellScreen.skipNextAutoRestore = true;
+          MainShellScreen.requestedTab.value = 0;
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/home');
+          }
+        }
+      },
+      child: AppScaffold(
       header: BackHeader(
         title: widget.isFleetMode
             ? (isBlackbuck ? 'Delivery' : 'Fleet Cargo Delivery')
             : 'Porter Goods Delivery',
-        onBack: () =>
-            context.canPop() ? context.pop() : context.go('/home'),
+        onBack: () {
+          MainShellScreen.skipNextAutoRestore = true;
+          MainShellScreen.requestedTab.value = 0;
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/home');
+          }
+        },
         actions: [
           IconButton(
             icon:
@@ -432,8 +549,54 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
               icon: Icons.arrow_forward_rounded,
               onPressed: onAction,
             ),
+            if (!widget.isFleetMode &&
+                job.state != PorterState.completed &&
+                job.state != PorterState.goodsDelivered &&
+                job.state != PorterState.cancelled) ...[
+              const SizedBox(height: 12),
+              CooliSecondaryButton(
+                label: 'CANCEL',
+                textColor: AppColors.error,
+                isLoading: porterState.isLoading,
+                onPressed: porterState.isLoading
+                    ? null
+                    : () async {
+                        final cancelled = await ref
+                            .read(porterNotifierProvider.notifier)
+                            .cancelDelivery();
+                        if (!context.mounted) return;
+                        if (cancelled) {
+                          ref.read(porterNotifierProvider.notifier).clearJob();
+                          MainShellScreen.skipNextAutoRestore = true;
+                          MainShellScreen.requestedTab.value = 0;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Delivery cancelled.'),
+                              backgroundColor: AppColors.textPrimary,
+                            ),
+                          );
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/home');
+                          }
+                        } else {
+                          final err = ref.read(porterNotifierProvider).error;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                err ?? 'Could not cancel delivery.',
+                              ),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                        }
+                      },
+              ),
+            ],
           ],
         ),
+      ),
       ),
     );
   }

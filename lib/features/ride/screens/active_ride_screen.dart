@@ -17,6 +17,7 @@ import '../../../core/widgets/reconnecting_banner.dart';
 import '../../../models/models.dart';
 import '../../../models/api/api_models.dart';
 import '../../../providers/providers.dart';
+import '../../home/screens/main_shell_screen.dart';
 
 class ActiveRideScreen extends ConsumerStatefulWidget {
   final Job? initialJob;
@@ -56,7 +57,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
 
   void _startCancellationMonitor() {
     _cancelPollTimer?.cancel();
-    _cancelPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+    _cancelPollTimer = Timer.periodic(const Duration(seconds: 6), (_) {
       if (!mounted || _handledRemoteCancel || _driverInitiatedCancel) return;
       ref.read(rideNotifierProvider.notifier).checkRemoteCancellation();
     });
@@ -650,7 +651,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
             () => ref.read(rideNotifierProvider.notifier).advanceToNextState();
         break;
       case RideState.arrivedAtDestination:
-        actionButtonLabel = 'COMPLETE TRIP & COLLECT PAYMENT';
+        actionButtonLabel = 'PAYMENT COLLECTED';
         onActionTap = () async {
           await ref.read(rideNotifierProvider.notifier).advanceToNextState();
           if (!mounted) return;
@@ -686,7 +687,20 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
         ride.state != RideState.cancelled &&
         ride.state.index < RideState.completed.index;
 
-    return AppScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && context.mounted) {
+          MainShellScreen.skipNextAutoRestore = true;
+          MainShellScreen.requestedTab.value = 0;
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/home');
+          }
+        }
+      },
+      child: AppScaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
           final panelWidth =
@@ -746,9 +760,15 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                         child: IconButton(
                           icon: const Icon(Icons.arrow_back_ios_new_rounded,
                               size: 20, color: AppColors.textPrimary),
-                          onPressed: () => context.canPop()
-                              ? context.pop()
-                              : context.go('/home'),
+                          onPressed: () {
+                            MainShellScreen.skipNextAutoRestore = true;
+                            MainShellScreen.requestedTab.value = 0;
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go('/home');
+                            }
+                          },
                         ),
                       ),
                       Container(
@@ -860,29 +880,10 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                                                 fontWeight: FontWeight.w800),
                                       ),
                                       const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          const Icon(Icons.star_rounded,
-                                              size: 14,
-                                              color: Color(0xFFD97706)),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            ride.passengerRating
-                                                .toStringAsFixed(1),
-                                            style: AppTextStyles.captionBold
-                                                .copyWith(
-                                                    color: const Color(
-                                                        0xFFB45309)),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            'Cash / Online',
-                                            style: AppTextStyles.caption
-                                                .copyWith(
-                                                    color: AppColors
-                                                        .textSecondary),
-                                          ),
-                                        ],
+                                      Text(
+                                        'Cash / Online',
+                                        style: AppTextStyles.caption.copyWith(
+                                            color: AppColors.textSecondary),
                                       ),
                                     ],
                                   ),
@@ -1036,6 +1037,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
             ],
           );
         },
+      ),
       ),
     );
   }

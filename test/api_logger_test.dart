@@ -526,13 +526,12 @@ void main() {
       dio.httpClientAdapter = _JsonStubAdapter();
       dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
 
-      // Non-Fleet APIs stay silent in terminal when fleet mode is off.
+      // Non-Fleet/non-Rider APIs stay silent in terminal when fleet/rider mode is off.
       ApiConsoleLogger.isFleetMode = false;
       ApiConsoleLogger.isBlackbuckMode = true;
-      ApiConsoleLogger.isRiderMode = true;
+      ApiConsoleLogger.isRiderMode = false;
       await dio.get(ApiEndpoints.availableLoads);
       await dio.get(ApiEndpoints.blackbuckEarnings);
-      await dio.get(ApiEndpoints.riderBookings);
       await dio.get(ApiEndpoints.porterEarnings);
       await dio.get(ApiEndpoints.parcelBookings);
       await dio.post(
@@ -540,6 +539,18 @@ void main() {
         data: {'username': 'jems'},
       );
       expect(printed, isEmpty);
+
+      // Rider endpoints print requests and responses.
+      await dio.get(ApiEndpoints.riderBookings);
+      expect(
+        printed.any((line) => line.contains('[RIDER API]')),
+        isTrue,
+      );
+      expect(
+        printed.any((line) => line.contains('[RIDER RESPONSE: 200]')),
+        isTrue,
+      );
+      printed.clear();
 
       // Fleet endpoints and fleet mode print requests and responses.
       await dio.post(
@@ -924,6 +935,49 @@ void main() {
       final fetched = await repo.getBookingAvailabilityStatus('123', isRide: true);
       expect(capturedReq?.path, '/api/rider-bookings/123/status/');
       expect(fetched?.shouldDismiss, isTrue);
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+  });
+
+  test('Porter booking uses exact backend amount from Accept through Completed', () {
+    final acceptBooking = BookingApiModel.fromJson({
+      'id': 501,
+      'service_type': 'goods',
+      'partner_type': 'parcel_transportation',
+      'status': 'pending',
+      'pickup_location': 'Kakkanad, Kochi',
+      'drop_location': 'Edappally, Kochi',
+      'fare_amount': 450.0,
+    });
+    final acceptJob = acceptBooking.toJob(overrideStatus: JobStatus.accepted);
+    final porterJob = acceptJob.toPorterJob();
+
+    expect(acceptJob.displayPrice, 450.0);
+    expect(acceptJob.netEarnings, 450.0);
+    expect(porterJob.netEarnings, 450.0);
+    expect(porterJob.totalFare, 450.0);
+  });
+
+  test('cancelGoodsBooking posts to /api/driver/goods/cancel/ with booking_id, driver_id, reason', () async {
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    RequestOptions? capturedReq;
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReq = options;
+      return {'status': 'cancelled', 'message': 'Booking cancelled'};
+    });
+
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      await repo.cancelGoodsBooking(116, driverId: 42, reason: 'Driver unavailable');
+      expect(capturedReq?.path, '/api/driver/goods/cancel/');
+      expect(capturedReq?.method, 'POST');
+      expect(capturedReq?.data, {
+        'booking_id': 116,
+        'driver_id': 42,
+        'reason': 'Driver unavailable',
+      });
     } finally {
       client.dio.httpClientAdapter = prevAdapter;
     }

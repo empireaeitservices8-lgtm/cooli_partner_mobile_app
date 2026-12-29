@@ -32,6 +32,7 @@ class _IncomingJobRequestScreenState
   bool _isExpired = false;
   bool _isAccepting = false;
   bool _isDismissed = false;
+  bool _isCheckingStatus = false;
 
   @override
   void initState() {
@@ -45,28 +46,33 @@ class _IncomingJobRequestScreenState
         _dismissScreen(message: event.displayMessage);
       }
     });
+    _statusPollTimer?.cancel();
     _statusPollTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      const Duration(seconds: 5),
       (_) async {
-        if (!mounted || _isDismissed || _isAccepting) return;
+        if (!mounted || _isDismissed || _isAccepting || _isCheckingStatus) {
+          return;
+        }
         final currentJob = _resolveCurrentJob();
         if (currentJob == null) return;
-        final statusRes = await ref
-            .read(driverApiRepositoryProvider)
-            .getBookingAvailabilityStatus(
-              currentJob.id,
-              isRide: currentJob.type == JobType.ride,
-            );
-        if (!mounted || _isDismissed) return;
-        if (statusRes != null && statusRes.shouldDismiss) {
-          ref
-              .read(jobsNotifierProvider.notifier)
-              .removeJobByIds(currentJob.allBookingIds);
-          _dismissScreen(
-            message: statusRes.isCancelled
-                ? 'Booking was cancelled by the customer.'
-                : 'Booking is no longer available.',
+        _isCheckingStatus = true;
+        try {
+          final repo = ref.read(driverApiRepositoryProvider);
+          final statusRes = await repo.getBookingAvailabilityStatus(
+            currentJob.id,
+            isRide: currentJob.type == JobType.ride,
+            isParcel: currentJob.type == JobType.porter,
+            singleEndpointOnly: true,
           );
+          if (!mounted || _isDismissed) return;
+          if (statusRes != null && statusRes.shouldDismiss) {
+            ref
+                .read(jobsNotifierProvider.notifier)
+                .removeJobByIds(currentJob.allBookingIds);
+            _dismissScreen(message: statusRes.displayMessage);
+          }
+        } finally {
+          _isCheckingStatus = false;
         }
       },
     );
@@ -278,8 +284,6 @@ class _IncomingJobRequestScreenState
                                   ? Icons.local_shipping_rounded
                                   : Icons.local_taxi_rounded),
                         ),
-                        const SizedBox(width: 10),
-                        RatingWidget(rating: job.customerRating),
                       ],
                     ),
                     Text(

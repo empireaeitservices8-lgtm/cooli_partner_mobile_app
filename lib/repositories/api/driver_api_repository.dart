@@ -108,10 +108,14 @@ abstract class DriverApiRepository {
 
   // Bookings
   Future<void> syncFcmToken({String? token});
-  Future<PendingBookingsPollResult> getPendingBookingsPollResult();
+  Future<PendingBookingsPollResult> getPendingBookingsPollResult({
+    bool singleEndpointOnly = false,
+  });
   Future<BookingStatusResponse?> getBookingAvailabilityStatus(
     dynamic bookingId, {
     bool isRide = true,
+    bool isParcel = false,
+    bool singleEndpointOnly = false,
   });
   Future<List<BookingApiModel>> getPendingBookings();
   Future<List<BookingApiModel>> getRiderBookings();
@@ -152,6 +156,11 @@ abstract class DriverApiRepository {
     dynamic bookingId, {
     required int userId,
     required String reason,
+  });
+  Future<dynamic> cancelGoodsBooking(
+    dynamic bookingId, {
+    dynamic driverId,
+    String reason = 'Cancelled by driver',
   });
   Future<List<BookingApiModel>> getBookings();
 
@@ -1498,17 +1507,23 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   }
 
   @override
-  Future<PendingBookingsPollResult> getPendingBookingsPollResult() async {
-    final endpoints = [
-      ApiEndpoints.pendingDriverBookings,
-      ApiEndpoints.pendingDriverRequests,
-      ApiEndpoints.pendingBookings,
-    ];
+  Future<PendingBookingsPollResult> getPendingBookingsPollResult({
+    bool singleEndpointOnly = false,
+  }) async {
+    final endpoints = singleEndpointOnly
+        ? [ApiEndpoints.pendingDriverBookings]
+        : [
+            ApiEndpoints.pendingDriverBookings,
+            ApiEndpoints.pendingDriverRequests,
+            ApiEndpoints.riderPendingRequests,
+            ApiEndpoints.pendingBookings,
+          ];
     for (final endpoint in endpoints) {
       try {
         final response = await _client.get(endpoint);
         final parsed = PendingBookingsPollResult.fromJson(response.data);
-        if (parsed.pendingRequests.isNotEmpty ||
+        if (singleEndpointOnly ||
+            parsed.pendingRequests.isNotEmpty ||
             parsed.cancelledBookingIds.isNotEmpty ||
             (response.data is Map &&
                 ((response.data as Map).containsKey('pending_requests') ||
@@ -1525,20 +1540,37 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   Future<BookingStatusResponse?> getBookingAvailabilityStatus(
     dynamic bookingId, {
     bool isRide = true,
+    bool isParcel = false,
+    bool singleEndpointOnly = false,
   }) async {
     final idStr = bookingId?.toString().trim() ?? '';
     if (idStr.isEmpty) return null;
     final cleanId = idStr.replaceAll(RegExp(r'^[^\d]+'), '');
     final targetId = cleanId.isNotEmpty ? cleanId : idStr;
-    final endpoints = isRide
+    final endpoints = singleEndpointOnly
         ? [
-            ApiEndpoints.riderBookingStatus(targetId),
-            ApiEndpoints.bookingStatus(targetId),
+            isParcel
+                ? ApiEndpoints.parcelBookingStatus(targetId)
+                : (isRide
+                    ? ApiEndpoints.riderBookingStatus(targetId)
+                    : ApiEndpoints.bookingStatus(targetId)),
           ]
-        : [
-            ApiEndpoints.bookingStatus(targetId),
-            ApiEndpoints.riderBookingStatus(targetId),
-          ];
+        : (isParcel
+            ? [
+                ApiEndpoints.parcelBookingStatus(targetId),
+                ApiEndpoints.bookingStatus(targetId),
+                ApiEndpoints.riderBookingStatus(targetId),
+              ]
+            : (isRide
+                ? [
+                    ApiEndpoints.riderBookingStatus(targetId),
+                    ApiEndpoints.bookingStatus(targetId),
+                  ]
+                : [
+                    ApiEndpoints.bookingStatus(targetId),
+                    ApiEndpoints.parcelBookingStatus(targetId),
+                    ApiEndpoints.riderBookingStatus(targetId),
+                  ]));
     for (final endpoint in endpoints) {
       try {
         final response = await _client.get(endpoint);
@@ -1817,6 +1849,46 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       return CancelBookingResponse.fromJson(Map<String, dynamic>.from(data));
     }
     return CancelBookingResponse(reason: reason);
+  }
+
+  @override
+  Future<dynamic> cancelGoodsBooking(
+    dynamic bookingId, {
+    dynamic driverId,
+    String reason = 'Cancelled by driver',
+  }) async {
+    final cleanId = bookingId.toString().replaceAll(RegExp(r'^[^\d]+'), '');
+    final targetId = cleanId.isNotEmpty ? cleanId : bookingId.toString().trim();
+    final parsedBookingId = int.tryParse(targetId) ?? targetId;
+
+    dynamic resolvedDriverId = driverId;
+    if (resolvedDriverId == null ||
+        resolvedDriverId.toString().trim().isEmpty) {
+      try {
+        final savedAuth = await UserPreferencesService.getSavedAuthDetails();
+        final rawDriverId =
+            (savedAuth['driver_id'] ?? savedAuth['partner_id'])
+                ?.toString()
+                .trim();
+        if (rawDriverId != null && rawDriverId.isNotEmpty) {
+          resolvedDriverId = int.tryParse(rawDriverId) ?? rawDriverId;
+        }
+      } catch (_) {}
+    } else {
+      resolvedDriverId =
+          int.tryParse(resolvedDriverId.toString()) ?? resolvedDriverId;
+    }
+
+    final response = await _client.post(
+      ApiEndpoints.driverGoodsCancel,
+      data: {
+        'booking_id': parsedBookingId,
+        if (resolvedDriverId != null) 'driver_id': resolvedDriverId,
+        if (reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+      options: Options(extra: const {'forceConsoleLog': true}),
+    );
+    return response.data;
   }
 
   @override

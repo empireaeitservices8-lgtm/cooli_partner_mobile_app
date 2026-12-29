@@ -84,6 +84,11 @@ class ApiConsoleLogger extends Interceptor {
     if (isFleetMode) {
       return 'FLEET';
     }
+    if (path.startsWith('/api/rider/') ||
+        path.startsWith('/api/rider-bookings/') ||
+        isRiderMode) {
+      return 'RIDER';
+    }
     return null;
   }
 

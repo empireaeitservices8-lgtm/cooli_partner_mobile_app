@@ -40,6 +40,7 @@ class ApiEndpoints {
   static const String sendOtp = '/api/send-otp/';
   static const String verifyOtp = '/api/verify-otp/';
   static const String updateFcmToken = '/api/auth/update-fcm-token/';
+  static const String driverGoodsCancel = '/api/driver/goods/cancel/';
   static const String checkApprovalStatus = '/api/check-approval-status/';
   static const String refreshToken = '/api/token/refresh/';
   static String approveDriver(dynamic driverId) =>
@@ -72,10 +73,13 @@ class ApiEndpoints {
   static const String pendingBookings = '/api/bookings/pending_requests/';
   static const String pendingDriverBookings = '/api/driver/pending-bookings/';
   static const String pendingDriverRequests = '/api/driver/requests/pending/';
+  static const String riderPendingRequests = '/api/rider-bookings/pending_requests/';
   static const String bookings = '/api/bookings/';
   static String bookingById(dynamic id) => '/api/bookings/$id/';
   static String riderBookingStatus(dynamic id) =>
       '/api/rider-bookings/$id/status/';
+  static String parcelBookingStatus(dynamic id) =>
+      '/api/parcel-bookings/$id/status/';
   static String bookingStatus(dynamic id) => '/api/bookings/$id/status/';
   static const String driverAcceptRequest = '/api/driver/request/accept/';
   static String acceptBooking(dynamic id) => '/api/bookings/$id/accept/';
@@ -87,6 +91,8 @@ class ApiEndpoints {
   static String bookingPaymentQr(dynamic id, {String upiId = ''}) =>
       '/api/bookings/$id/payment-qr/?upi_id=${Uri.encodeQueryComponent(upiId)}';
   static String cancelBooking(dynamic id) => '/api/bookings/$id/cancel/';
+  static String cancelGoodsBooking(dynamic id) =>
+      'https://coolie.pythonanywhere.com/api/goods/bookings/$id/cancel/';
 
   // Shared Trip Management
   static const String trips = '/api/trips/';

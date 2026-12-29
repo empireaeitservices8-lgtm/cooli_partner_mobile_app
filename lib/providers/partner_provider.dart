@@ -90,7 +90,7 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     if (_hasUserToggledOnline) {
       return source.copyWith(isOnline: state.partner.isOnline);
     }
-    if (source.isOnline || _hasActiveTripSession) {
+    if (_hasActiveTripSession) {
       return source.copyWith(isOnline: true);
     }
     return source.copyWith(isOnline: false);
@@ -256,10 +256,20 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
 
   void clearPartner() {
     _hasUserToggledOnline = false;
+    ref.read(rideNotifierProvider.notifier).clearRide();
+    ref.read(porterNotifierProvider.notifier).clearJob();
+    ref.read(jobsNotifierProvider.notifier).clearAllJobs();
     state = PartnerState(partner: _emptyPartner());
   }
 
   Future<void> switchPartner(Partner partner) async {
+    final previousId = state.partner.id.trim();
+    final nextId = partner.id.trim();
+    if (previousId.isNotEmpty && nextId.isNotEmpty && previousId != nextId) {
+      ref.read(rideNotifierProvider.notifier).clearRide();
+      ref.read(porterNotifierProvider.notifier).clearJob();
+      ref.read(jobsNotifierProvider.notifier).clearAllJobs();
+    }
     final effectivePartner = _resolveEffectivePartner(partner);
     ApiConsoleLogger.isFleetMode =
         effectivePartner.role == PartnerRole.fleetOwner;

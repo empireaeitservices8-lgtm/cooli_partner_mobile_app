@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import 'app_providers.dart';
@@ -54,9 +55,6 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
     final acceptedPorter = jobsState.acceptedJobs
         .where((j) => j.type == JobType.porter)
         .firstOrNull;
-    final availablePorter = jobsState.availableJobs
-        .where((j) => j.type == JobType.porter)
-        .firstOrNull;
 
     if (acceptedPorter != null &&
         (current == null || current.id == acceptedPorter.id)) {
@@ -64,9 +62,34 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
           ? current.state
           : PorterState.accepted;
       setPorterFromJob(acceptedPorter, overrideState: keepState);
-    } else if (availablePorter != null && current == null) {
-      setPorterFromJob(availablePorter, overrideState: PorterState.accepted);
+    } else if (jobsState.hasLoadedFromBackend &&
+        acceptedPorter == null &&
+        current != null &&
+        current.state != PorterState.cancelled &&
+        current.state.index < PorterState.goodsDelivered.index) {
+      state = const PorterStateWrapper();
     }
+  }
+
+  void clearJob() {
+    state = const PorterStateWrapper();
+  }
+
+  void notifyRemoteCancelled() {
+    final current = state.job;
+    if (current == null ||
+        current.state == PorterState.cancelled ||
+        current.state == PorterState.completed ||
+        current.state == PorterState.goodsDelivered) {
+      return;
+    }
+    ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(current.id);
+    unawaited(ref.read(jobsNotifierProvider.notifier).loadJobs());
+    state = state.copyWith(
+      job: current.copyWith(state: PorterState.cancelled),
+      isLoading: false,
+      error: null,
+    );
   }
 
   void setPorterFromJob(
@@ -180,6 +203,33 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
       ref
           .read(jobsNotifierProvider.notifier)
           .clearLocallyAccepted(completedJob.id);
+      unawaited(ref.read(jobsNotifierProvider.notifier).loadJobs());
+    }
+  }
+
+  Future<bool> cancelDelivery({String reason = 'Cancelled by driver'}) async {
+    final current = state.job;
+    if (current == null) return false;
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      ref
+          .read(porterRepositoryProvider)
+          .setActivePorterJob(current, isFleet: state.isFleet);
+      await ref.read(porterRepositoryProvider).cancelPorterJob(reason);
+      ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(current.id);
+      unawaited(ref.read(jobsNotifierProvider.notifier).loadJobs());
+      state = state.copyWith(
+        job: current.copyWith(state: PorterState.cancelled),
+        isLoading: false,
+        error: null,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Could not cancel delivery: $e',
+      );
+      return false;
     }
   }
 
@@ -197,6 +247,7 @@ class PorterNotifier extends StateNotifier<PorterStateWrapper> {
       final completedJob = updated ?? state.job;
       if (completedJob != null) {
         ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(completedJob.id);
+        unawaited(ref.read(jobsNotifierProvider.notifier).loadJobs());
       }
       state = state.copyWith(job: completedJob, isLoading: false);
       return true;

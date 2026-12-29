@@ -10,6 +10,8 @@ import '../core/network/api_exceptions.dart';
 import 'app_providers.dart';
 import 'partner_provider.dart';
 import 'job_provider.dart';
+import 'porter_provider.dart';
+import 'ride_provider.dart';
 
 class AuthState {
   final Partner? partner;
@@ -496,6 +498,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
 
     if (approvedPartner != null) {
+      if (approvedPartner.role != PartnerRole.fleetOwner) {
+        approvedPartner = approvedPartner.copyWith(isOnline: false);
+      }
+      ref.read(partnerNotifierProvider.notifier).resetToOfflineDefault();
       await UserPreferencesService.savePartnerDetails(
         approvedPartner,
         approvalStatus: 'approved',
@@ -851,6 +857,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     await ref.read(authRepositoryProvider).logout();
     await UserPreferencesService.clearAuthDetails();
+    ref.read(rideNotifierProvider.notifier).clearRide();
+    ref.read(porterNotifierProvider.notifier).clearJob();
+    ref.read(jobsNotifierProvider.notifier).clearAllJobs();
     state = const AuthState(isAuthenticated: false);
     return logoutMessage;
   }
@@ -863,6 +872,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await ref.read(driverApiRepositoryProvider).logout();
     await UserPreferencesService.clearAuthDetails();
     ref.read(partnerNotifierProvider.notifier).clearPartner();
+    ref.read(rideNotifierProvider.notifier).clearRide();
+    ref.read(porterNotifierProvider.notifier).clearJob();
+    ref.read(jobsNotifierProvider.notifier).clearAllJobs();
     state = const AuthState(isAuthenticated: false);
   }
 }

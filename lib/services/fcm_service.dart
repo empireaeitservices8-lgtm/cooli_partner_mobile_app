@@ -24,7 +24,7 @@ class BookingDismissalEvent {
     if (isTaken) {
       return 'Booking was accepted by another driver.';
     }
-    return 'Booking was cancelled by the customer.';
+    return 'Ride booking cancelled';
   }
 }
 
@@ -95,7 +95,9 @@ class FcmService {
         event == 'booking_taken' ||
         isCancelledFlag ||
         status == 'cancelled' ||
-        status == 'canceled';
+        status == 'canceled' ||
+        status == 'driver_assigned' ||
+        status == 'expired';
 
     if (!isDismissal) return null;
 
@@ -117,7 +119,11 @@ class FcmService {
 
     return BookingDismissalEvent(
       candidateIds: ids,
-      reason: data['reason']?.toString() ?? '',
+      reason: (data['message'] ??
+              data['cancellation_message'] ??
+              data['reason'] ??
+              '')
+          .toString(),
       isCancelled: isCancelledFlag ||
           type == 'booking_cancelled' ||
           event == 'booking_cancelled' ||

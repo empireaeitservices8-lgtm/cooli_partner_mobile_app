@@ -309,7 +309,9 @@ class BookingApiModel {
     final net = rawNet ??
         (rawCommission != null
             ? (effectiveFare - rawCommission).clamp(0.0, double.infinity)
-            : (jobType == JobType.ride ? effectiveFare : effectiveFare * 0.85));
+            : ((jobType == JobType.ride || jobType == JobType.porter)
+                ? effectiveFare
+                : effectiveFare * 0.85));
     final effectiveCommission = rawCommission ??
         (effectiveFare - net).clamp(0.0, double.infinity);
 
@@ -1251,8 +1253,11 @@ class BookingStatusResponse {
   final String serviceType;
   final String status;
   final bool isCancelled;
+  final bool isExpired;
   final bool isAvailable;
   final dynamic driverId;
+  final String? message;
+  final String? cancellationMessage;
 
   const BookingStatusResponse({
     this.bookingId,
@@ -1261,16 +1266,33 @@ class BookingStatusResponse {
     this.serviceType = '',
     this.status = '',
     this.isCancelled = false,
+    this.isExpired = false,
     this.isAvailable = true,
     this.driverId,
+    this.message,
+    this.cancellationMessage,
   });
+
+  String get displayMessage {
+    final m = message?.trim() ?? '';
+    if (m.isNotEmpty && m.toLowerCase() != 'null') return m;
+    final cm = cancellationMessage?.trim() ?? '';
+    if (cm.isNotEmpty && cm.toLowerCase() != 'null') return cm;
+    return isCancelled ? 'Ride booking cancelled' : 'Booking is no longer available.';
+  }
 
   bool get shouldDismiss {
     final st = status.trim().toLowerCase();
+    final hasDriver = driverId != null &&
+        driverId.toString().trim().isNotEmpty &&
+        driverId.toString().trim().toLowerCase() != 'null';
     return isCancelled ||
+        isExpired ||
         !isAvailable ||
+        hasDriver ||
         st == 'cancelled' ||
         st == 'canceled' ||
+        st == 'expired' ||
         st == 'taken' ||
         st == 'driver_assigned' ||
         st == 'accepted' ||
@@ -1284,11 +1306,19 @@ class BookingStatusResponse {
         json['is_cancelled']?.toString().toLowerCase() == 'true' ||
         st == 'cancelled' ||
         st == 'canceled';
+    final expiredFlag = json['is_expired'] == true ||
+        json['is_expired']?.toString().toLowerCase() == 'true' ||
+        st == 'expired';
     final availableFlag = json.containsKey('is_available')
         ? (json['is_available'] == true ||
             json['is_available']?.toString().toLowerCase() == 'true')
         : (!cancelledFlag &&
-            (st.isEmpty || st == 'pending' || st == 'requested'));
+            !expiredFlag &&
+            (st.isEmpty ||
+                st == 'pending' ||
+                st == 'requested' ||
+                st == 'searching' ||
+                st == 'drivers_notified'));
 
     return BookingStatusResponse(
       bookingId: json['booking_id'] ?? json['id'],
@@ -1297,8 +1327,11 @@ class BookingStatusResponse {
       serviceType: json['service_type']?.toString() ?? '',
       status: st,
       isCancelled: cancelledFlag,
+      isExpired: expiredFlag,
       isAvailable: availableFlag,
       driverId: json['driver_id'],
+      message: json['message']?.toString(),
+      cancellationMessage: json['cancellation_message']?.toString(),
     );
   }
 }
@@ -1306,11 +1339,33 @@ class BookingStatusResponse {
 class PendingBookingsPollResult {
   final List<BookingApiModel> pendingRequests;
   final List<String> cancelledBookingIds;
+  final List<Map<String, dynamic>> cancelledBookings;
+  final String? cancellationMessage;
+  final bool hasPendingRequestsField;
 
   const PendingBookingsPollResult({
     this.pendingRequests = const [],
     this.cancelledBookingIds = const [],
+    this.cancelledBookings = const [],
+    this.cancellationMessage,
+    this.hasPendingRequestsField = false,
   });
+
+  String? messageForBookingIds(Iterable<String> candidateIds) {
+    final targets = candidateIds.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+    for (final entry in cancelledBookings) {
+      final entryIds = <String>[
+        for (final key in const ['booking_id', 'local_booking_id', 'external_booking_id', 'id'])
+          if (entry[key] != null) entry[key].toString().trim(),
+      ];
+      if (entryIds.any(targets.contains)) {
+        final msg = entry['message']?.toString().trim() ?? '';
+        if (msg.isNotEmpty && msg.toLowerCase() != 'null') return msg;
+      }
+    }
+    final cm = cancellationMessage?.trim() ?? '';
+    return (cm.isNotEmpty && cm.toLowerCase() != 'null') ? cm : null;
+  }
 
   factory PendingBookingsPollResult.fromJson(dynamic data) {
     if (data is List) {
@@ -1319,13 +1374,39 @@ class PendingBookingsPollResult {
             .whereType<Map>()
             .map((e) => BookingApiModel.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
+        hasPendingRequestsField: true,
       );
     }
     if (data is Map) {
       final map = Map<String, dynamic>.from(data);
+      final hasPendingField = map.containsKey('pending_requests');
       final rawList =
           map['pending_requests'] ?? map['data'] ?? map['results'] ?? [];
       final rawCancelled = map['cancelled_booking_ids'] ?? [];
+      final rawCancelledMaps = map['cancelled_bookings'] ?? [];
+
+      final cancelledMaps = rawCancelledMaps is List
+          ? rawCancelledMaps
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const <Map<String, dynamic>>[];
+
+      final cancelledIds = <String>{
+        if (rawCancelled is List)
+          ...rawCancelled
+              .map((e) => e?.toString().trim() ?? '')
+              .where((s) => s.isNotEmpty && s.toLowerCase() != 'null'),
+      };
+      for (final entry in cancelledMaps) {
+        for (final key in const ['booking_id', 'local_booking_id', 'external_booking_id', 'id']) {
+          final v = entry[key]?.toString().trim() ?? '';
+          if (v.isNotEmpty && v.toLowerCase() != 'null') {
+            cancelledIds.add(v);
+          }
+        }
+      }
+
       return PendingBookingsPollResult(
         pendingRequests: rawList is List
             ? rawList
@@ -1334,12 +1415,10 @@ class PendingBookingsPollResult {
                     BookingApiModel.fromJson(Map<String, dynamic>.from(e)))
                 .toList()
             : const [],
-        cancelledBookingIds: rawCancelled is List
-            ? rawCancelled
-                .map((e) => e?.toString().trim() ?? '')
-                .where((s) => s.isNotEmpty && s.toLowerCase() != 'null')
-                .toList()
-            : const [],
+        cancelledBookingIds: cancelledIds.toList(),
+        cancelledBookings: cancelledMaps,
+        cancellationMessage: map['cancellation_message']?.toString(),
+        hasPendingRequestsField: hasPendingField,
       );
     }
     return const PendingBookingsPollResult();

@@ -74,18 +74,38 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
     final acceptedRide = jobsState.acceptedJobs
         .where((j) => j.type == JobType.ride)
         .firstOrNull;
-    final availableRide = jobsState.availableJobs
-        .where((j) => j.type == JobType.ride)
-        .firstOrNull;
+
+    if (current != null &&
+        current.state != RideState.cancelled &&
+        current.state.index < RideState.completed.index &&
+        acceptedRide?.id != current.id) {
+      final isCancelledInHistory = jobsState.historyJobs.any(
+        (j) => j.id == current.id && j.status == JobStatus.cancelled,
+      );
+      if (isCancelledInHistory) {
+        state = state.copyWith(
+          ride: current.copyWith(state: RideState.cancelled),
+        );
+        return;
+      }
+    }
 
     if (acceptedRide != null && (current == null || current.id == acceptedRide.id)) {
       final keepState = (current != null && current.id == acceptedRide.id)
           ? current.state
           : RideState.accepted;
       setRideFromJob(acceptedRide, overrideState: keepState);
-    } else if (availableRide != null && current == null) {
-      setRideFromJob(availableRide, overrideState: RideState.accepted);
+    } else if (jobsState.hasLoadedFromBackend &&
+        acceptedRide == null &&
+        current != null &&
+        current.state != RideState.cancelled &&
+        current.state.index < RideState.completed.index) {
+      state = state.copyWith(clearRide: true);
     }
+  }
+
+  void clearRide() {
+    state = const RideStateWrapper();
   }
 
   void setRideFromJob(Job bookingJob, {RideState? overrideState}) {

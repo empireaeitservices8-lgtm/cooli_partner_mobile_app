@@ -484,13 +484,17 @@ class ApiPorterRepository implements PorterRepository {
     final job = _currentJob;
     if (job == null) return;
     final parsedId = _parseId(job.id);
-    try {
-      await _api.updateBookingStatus(
-        parsedId,
-        'cancelled',
-        forceConsoleLog: true,
-      );
-    } catch (_) {}
+    if (!_isFleetMode) {
+      await _api.cancelGoodsBooking(parsedId, reason: reason);
+    } else {
+      try {
+        await _api.updateBookingStatus(
+          parsedId,
+          'cancelled',
+          forceConsoleLog: true,
+        );
+      } catch (_) {}
+    }
     _currentJob = job.copyWith(state: PorterState.cancelled);
   }
 }
