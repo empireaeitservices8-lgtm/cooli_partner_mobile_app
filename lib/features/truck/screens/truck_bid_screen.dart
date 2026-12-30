@@ -38,6 +38,16 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
   }
 
   void _submitBid() async {
+    final notifier = ref.read(truckNotifierProvider.notifier);
+    if (notifier.hasBidForLoad(widget.load)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You have already submitted a bid for this order.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
     final entered = double.tryParse(_bidController.text.trim());
     if (entered == null || entered <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -46,7 +56,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
       return;
     }
 
-    final success = await ref.read(truckNotifierProvider.notifier).submitBid(
+    final success = await notifier.submitBid(
           load: widget.load,
           yourBidAmount: entered,
         );
@@ -70,6 +80,9 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
   @override
   Widget build(BuildContext context) {
     final partner = ref.watch(partnerNotifierProvider).partner;
+    final truckState = ref.watch(truckNotifierProvider);
+    final alreadyBid =
+        ref.read(truckNotifierProvider.notifier).hasBidForLoad(widget.load);
     final isTruckDriver = partner.role == PartnerRole.truckDriver;
     final isFleetOwner = partner.role == PartnerRole.fleetOwner;
 
@@ -84,39 +97,7 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Role Permission Guidance Banner
-            if (isTruckDriver)
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.shield_outlined, color: Color(0xFFD97706), size: 22),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Truck Driver Proposal Mode',
-                            style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF92400E), fontSize: 13),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Truck drivers can make bids on loads. Your proposed rate will be routed to your Fleet Owner for approval.',
-                            style: TextStyle(color: Color(0xFF78350F), fontSize: 11.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else if (isFleetOwner)
+            if (isFleetOwner)
               Container(
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
@@ -249,10 +230,14 @@ class _TruckBidScreenState extends ConsumerState<TruckBidScreen> {
             const SizedBox(height: 36),
 
             CooliPrimaryButton(
-              label: isTruckDriver ? 'SUBMIT FOR APPROVAL' : 'SUBMIT BID TO SHIPPER',
+              label: alreadyBid
+                  ? 'BID ALREADY SUBMITTED'
+                  : (isTruckDriver
+                      ? 'SUBMIT FOR APPROVAL'
+                      : 'SUBMIT BID TO SHIPPER'),
               icon: Icons.send_rounded,
-              isLoading: ref.watch(truckNotifierProvider).isLoading,
-              onPressed: _submitBid,
+              isLoading: truckState.isLoading,
+              onPressed: (truckState.isLoading || alreadyBid) ? null : _submitBid,
             ),
           ],
         ),

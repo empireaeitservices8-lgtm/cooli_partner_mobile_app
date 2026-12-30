@@ -296,10 +296,17 @@ class _TruckLoadDetailsScreenState
                 children: [
                   Expanded(
                     child: CooliSecondaryButton(
-                      label: 'PLACE BID',
+                      label: ref
+                              .watch(truckNotifierProvider.notifier)
+                              .hasBidForLoad(load)
+                          ? 'BID SUBMITTED'
+                          : 'PLACE BID',
                       icon: Icons.gavel_rounded,
                       height: 52,
-                      onPressed: _isSubmitting
+                      onPressed: (_isSubmitting ||
+                              ref
+                                  .watch(truckNotifierProvider.notifier)
+                                  .hasBidForLoad(load))
                           ? null
                           : () => context.push('/truck/bid', extra: load),
                     ),

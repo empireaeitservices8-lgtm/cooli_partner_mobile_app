@@ -53,21 +53,62 @@ class TruckState {
 class TruckNotifier extends StateNotifier<TruckState> {
   final Ref ref;
   int _loadRequestId = 0;
+  bool _isLoadingTruckData = false;
+  final Set<String> _submittedLoadIds = {};
 
   TruckNotifier(this.ref) : super(const TruckState()) {
     ref.listen<PartnerState>(partnerNotifierProvider, (prev, next) {
       if (prev?.partner.id != next.partner.id ||
           prev?.partner.role != next.partner.role) {
+        _submittedLoadIds.clear();
         if (next.partner.role == PartnerRole.fleetOwner ||
             next.partner.role == PartnerRole.truckDriver) {
           loadTruckData();
         }
       }
     });
-    loadTruckData();
+    final initialRole = ref.read(partnerNotifierProvider).partner.role;
+    if (initialRole == PartnerRole.fleetOwner ||
+        initialRole == PartnerRole.truckDriver) {
+      loadTruckData();
+    }
   }
 
-  Future<void> loadTruckData() async {
+  bool _bidMatchesLoad(Bid bid, TruckLoad load) {
+    final loadId = load.id.trim();
+    if (loadId.isNotEmpty) {
+      if (bid.loadId.trim() == loadId) return true;
+      if (bid.loadDetails?.id.trim() == loadId) return true;
+    }
+    final loadCode = load.loadCode?.trim() ?? '';
+    if (loadCode.isNotEmpty) {
+      if (bid.loadTitle.trim() == loadCode) return true;
+      if (bid.loadDetails?.loadCode?.trim() == loadCode) return true;
+    }
+    return false;
+  }
+
+  bool hasBidForLoad(TruckLoad load) {
+    final loadId = load.id.trim();
+    if (loadId.isNotEmpty && _submittedLoadIds.contains(loadId)) {
+      return true;
+    }
+    return state.bids.any((b) => _bidMatchesLoad(b, load));
+  }
+
+  List<TruckLoad> _excludeBidLoads(List<TruckLoad> loads, List<Bid> bids) {
+    return loads.where((load) {
+      final loadId = load.id.trim();
+      if (loadId.isNotEmpty && _submittedLoadIds.contains(loadId)) {
+        return false;
+      }
+      return !bids.any((b) => _bidMatchesLoad(b, load));
+    }).toList();
+  }
+
+  Future<void> loadTruckData({bool forceRefresh = false}) async {
+    if (_isLoadingTruckData && !forceRefresh) return;
+    _isLoadingTruckData = true;
     final requestId = ++_loadRequestId;
     final partner = ref.read(partnerNotifierProvider).partner;
     if (partner.role == PartnerRole.fleetOwner) {
@@ -91,13 +132,20 @@ class TruckNotifier extends StateNotifier<TruckState> {
         );
       } catch (_) {}
       if (!mounted || requestId != _loadRequestId) return;
-      state = state.copyWith(loads: loads, bids: bids, isLoading: false);
+      final availableLoads = _excludeBidLoads(loads, bids);
+      state = state.copyWith(
+        loads: availableLoads,
+        bids: bids,
+        isLoading: false,
+      );
     } catch (_) {
       if (!mounted || requestId != _loadRequestId) return;
       state = state.copyWith(
         isLoading: false,
         error: 'Failed to load truck marketplace.',
       );
+    } finally {
+      _isLoadingTruckData = false;
     }
   }
 
@@ -140,6 +188,13 @@ class TruckNotifier extends StateNotifier<TruckState> {
     required double yourBidAmount,
     BidStatus? overrideStatus,
   }) async {
+    if (hasBidForLoad(load)) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'You have already submitted a bid for this order.',
+      );
+      return false;
+    }
     state = state.copyWith(isLoading: true, error: null);
     try {
       final partner = ref.read(partnerNotifierProvider).partner;
@@ -238,11 +293,21 @@ class TruckNotifier extends StateNotifier<TruckState> {
             status: bidStatus,
             fleetApprovalNote: note,
           );
+      final submittedLoadId = load.id.trim();
+      if (submittedLoadId.isNotEmpty) {
+        _submittedLoadIds.add(submittedLoadId);
+      }
+      final updatedBids = state.bids.any((b) => _bidMatchesLoad(b, load))
+          ? state.bids
+          : [bid, ...state.bids];
+      final updatedLoads = _excludeBidLoads(state.loads, updatedBids);
       state = state.copyWith(
+        loads: updatedLoads,
+        bids: updatedBids,
         lastSubmittedBidId: bid.id,
         lastSubmittedBidAmount: bid.yourBidAmount,
       );
-      await loadTruckData();
+      await loadTruckData(forceRefresh: true);
       return true;
     } catch (e) {
       final msg = e is ApiException ? e.message : 'Could not submit bid.';
