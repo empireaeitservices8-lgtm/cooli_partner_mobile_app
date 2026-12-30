@@ -35,9 +35,12 @@ class FcmService {
 
   final StreamController<BookingDismissalEvent> _dismissalController =
       StreamController<BookingDismissalEvent>.broadcast();
+  final StreamController<Set<String>> _newBookingController =
+      StreamController<Set<String>>.broadcast();
 
   Stream<BookingDismissalEvent> get dismissalStream =>
       _dismissalController.stream;
+  Stream<Set<String>> get newBookingStream => _newBookingController.stream;
 
   bool _initialized = false;
   StreamSubscription<String>? _tokenRefreshSub;
@@ -70,10 +73,42 @@ class FcmService {
   }
 
   void handleMessageData(Map<String, dynamic> data) {
+    debugPrint('[FCM] message data: $data');
+    final newBookingIds = parseNewBookingIds(data);
+    if (newBookingIds.isNotEmpty) {
+      _newBookingController.add(newBookingIds);
+      return;
+    }
     final event = parseDismissalMessage(data);
     if (event != null) {
       _dismissalController.add(event);
     }
+  }
+
+  static Set<String> parseNewBookingIds(Map<String, dynamic> data) {
+    if (data.isEmpty) return const {};
+    final type = data['type']?.toString().trim().toLowerCase() ?? '';
+    final event = data['event']?.toString().trim().toLowerCase() ?? '';
+    final action = data['action']?.toString().trim().toLowerCase() ?? '';
+    final isNewBooking = type == 'new_booking' ||
+        event == 'new_booking' ||
+        action == 'show_booking_request';
+    if (!isNewBooking) return const {};
+
+    final ids = <String>{};
+    for (final key in const [
+      'booking_id',
+      'local_booking_id',
+      'external_booking_id',
+      'id',
+    ]) {
+      final raw = data[key]?.toString().trim() ?? '';
+      if (raw.isEmpty || raw.toLowerCase() == 'null') continue;
+      ids.add(raw);
+      final digits = raw.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (digits.isNotEmpty) ids.add(digits);
+    }
+    return ids;
   }
 
   static BookingDismissalEvent? parseDismissalMessage(

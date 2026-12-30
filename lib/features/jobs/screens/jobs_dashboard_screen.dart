@@ -284,7 +284,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
               ),
               const SizedBox(height: 16),
               CooliPrimaryButton(
-                label: 'RETRY API',
+                label: 'RETRY',
                 icon: Icons.refresh_rounded,
                 width: 160,
                 onPressed: () =>
@@ -499,7 +499,7 @@ class _JobsDashboardScreenState extends ConsumerState<JobsDashboardScreen> {
               ),
               const SizedBox(height: 16),
               CooliPrimaryButton(
-                label: 'RETRY API',
+                label: 'RETRY',
                 icon: Icons.refresh_rounded,
                 width: 160,
                 onPressed: () =>

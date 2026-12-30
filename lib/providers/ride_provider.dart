@@ -327,7 +327,7 @@ class RideNotifier extends StateNotifier<RideStateWrapper> {
           .cancelRide(reason, userId: userId);
       final updated = currentRide?.copyWith(state: RideState.cancelled);
       if (currentRide != null) {
-        ref.read(jobsNotifierProvider.notifier).clearLocallyAccepted(currentRide.id);
+        ref.read(jobsNotifierProvider.notifier).markDriverCancelled(currentRide.id);
         ref.read(jobsNotifierProvider.notifier).loadJobs();
       }
       state = state.copyWith(ride: updated, isLoading: false);

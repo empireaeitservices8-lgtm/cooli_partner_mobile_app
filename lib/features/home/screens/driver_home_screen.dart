@@ -34,6 +34,7 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
 class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     with WidgetsBindingObserver {
   final Set<String> _dismissedRequestIds = {};
+  final Set<String> _userHandledRequestIds = {};
   bool _isRequestSheetOpen = false;
   bool _isRequestDismissed = false;
   Job? _activeRequestJob;
@@ -41,6 +42,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   Timer? _pollingTimer;
   Timer? _activeRequestStatusTimer;
   StreamSubscription<BookingDismissalEvent>? _fcmDismissSub;
+  StreamSubscription<Set<String>>? _fcmNewBookingSub;
 
   @override
   void initState() {
@@ -64,6 +66,19 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
           _activeRequestJob != null &&
           _activeRequestJob!.matchesBookingIds(event.candidateIds)) {
         _dismissOpenRequestSheet(message: event.displayMessage);
+      }
+    });
+    _fcmNewBookingSub = FcmService.instance.newBookingStream.listen((ids) {
+      if (!mounted) return;
+      _dismissedRequestIds.removeWhere(
+        (id) => ids.contains(id) && !_userHandledRequestIds.contains(id),
+      );
+      ref.read(jobsNotifierProvider.notifier).unblockBookingIds(ids);
+      final partner = ref.read(partnerNotifierProvider).partner;
+      if (partner.role != PartnerRole.fleetOwner &&
+          partner.isOnline &&
+          partner.status == PartnerStatus.active) {
+        ref.read(jobsNotifierProvider.notifier).pollAvailableJobsOnly();
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -130,6 +145,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     _pollingTimer?.cancel();
     _activeRequestStatusTimer?.cancel();
     _fcmDismissSub?.cancel();
+    _fcmNewBookingSub?.cancel();
     super.dispose();
   }
 
@@ -502,6 +518,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                                     autoCloseTimer?.cancel();
                                     handledAction = true;
                                     declinedAction = true;
+                                    _userHandledRequestIds.add(job.id);
                                     _dismissedRequestIds.add(job.id);
                                     if (ctx.mounted) {
                                       Navigator.of(ctx).pop();
@@ -538,6 +555,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                                     autoCloseTimer?.cancel();
                                     _activeRequestStatusTimer?.cancel();
                                     handledAction = true;
+                                    _userHandledRequestIds.add(job.id);
                                     _dismissedRequestIds.add(job.id);
                                     setSheetState(() => isSubmitting = true);
                                     final success = await ref
@@ -649,6 +667,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     ref.listen<JobsState>(jobsNotifierProvider, (prev, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        for (final job in next.availableJobs) {
+          if (!job.matchesBookingIds(next.cancelledBookingIds) &&
+              !_userHandledRequestIds.contains(job.id)) {
+            _dismissedRequestIds.remove(job.id);
+          }
+        }
         if (_isRequestSheetOpen &&
             !_isRequestDismissed &&
             _activeRequestJob != null) {

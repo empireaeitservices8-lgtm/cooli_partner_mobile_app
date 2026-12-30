@@ -40,6 +40,7 @@ class ApiEndpoints {
   static const String sendOtp = '/api/send-otp/';
   static const String verifyOtp = '/api/verify-otp/';
   static const String updateFcmToken = '/api/auth/update-fcm-token/';
+  static const String driverRideCancel = '/api/driver/ride/cancel/';
   static const String driverGoodsCancel = '/api/driver/goods/cancel/';
   static const String checkApprovalStatus = '/api/check-approval-status/';
   static const String refreshToken = '/api/token/refresh/';

@@ -982,6 +982,39 @@ void main() {
       client.dio.httpClientAdapter = prevAdapter;
     }
   });
+
+  test('cancelDriverRide, verifyBookingOtp leading zero, and FcmService new_booking work cleanly', () async {
+    final client = DioClient();
+    final prevAdapter = client.dio.httpClientAdapter;
+    final capturedReqs = <RequestOptions>[];
+    client.dio.httpClientAdapter = _CaptureAdapter((options) {
+      capturedReqs.add(options);
+      return {'status': 'pending', 'message': 'Ride cancelled by driver'};
+    });
+
+    try {
+      final repo = DriverApiRepositoryImpl(client: client);
+      await repo.cancelDriverRide(210, reason: 'Vehicle issue');
+      await repo.verifyBookingOtp(210, '0412');
+
+      expect(capturedReqs[0].path, '/api/driver/ride/cancel/');
+      expect(capturedReqs[0].data, {
+        'booking_id': 210,
+        'reason': 'Vehicle issue',
+      });
+      expect(capturedReqs[1].path, '/api/bookings/210/verify-otp/');
+      expect(capturedReqs[1].data, {'otp': '0412'});
+    } finally {
+      client.dio.httpClientAdapter = prevAdapter;
+    }
+
+    final newIds = FcmService.parseNewBookingIds({
+      'type': 'new_booking',
+      'booking_id': '210',
+      'local_booking_id': '55',
+    });
+    expect(newIds, containsAll(['210', '55']));
+  });
 }
 
 class _CaptureAdapter implements HttpClientAdapter {

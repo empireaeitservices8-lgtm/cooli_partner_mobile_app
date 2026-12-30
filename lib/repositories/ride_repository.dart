@@ -291,9 +291,8 @@ class ApiRideRepository implements RideRepository {
     final ride = _currentRide;
     if (ride == null) return null;
     final parsedId = _parseId(ride.id);
-    final res = await _api.cancelBooking(
+    final res = await _api.cancelDriverRide(
       parsedId,
-      userId: userId,
       reason: reason,
     );
     _currentRide = ride.copyWith(state: RideState.cancelled);

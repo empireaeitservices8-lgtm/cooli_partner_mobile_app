@@ -152,6 +152,10 @@ abstract class DriverApiRepository {
     dynamic bookingId, {
     String upiId = '',
   });
+  Future<CancelBookingResponse> cancelDriverRide(
+    dynamic bookingId, {
+    required String reason,
+  });
   Future<CancelBookingResponse> cancelBooking(
     dynamic bookingId, {
     required int userId,
@@ -1773,10 +1777,9 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
   Future<VerifyBookingOtpResponse> verifyBookingOtp(
       dynamic bookingId, String otp) async {
     final trimmed = otp.trim();
-    final dynamic otpValue = int.tryParse(trimmed) ?? trimmed;
     final response = await _client.post(
       ApiEndpoints.verifyBookingOtp(bookingId),
-      data: {'otp': otpValue},
+      data: {'otp': trimmed},
     );
     final data = response.data;
     if (data is Map<String, dynamic>) {
@@ -1826,6 +1829,30 @@ class DriverApiRepositoryImpl implements DriverApiRepository {
       return PaymentQrModel.fromJson(Map<String, dynamic>.from(data));
     }
     return const PaymentQrModel();
+  }
+
+  @override
+  Future<CancelBookingResponse> cancelDriverRide(
+    dynamic bookingId, {
+    required String reason,
+  }) async {
+    final parsedId = int.tryParse(bookingId.toString()) ?? bookingId;
+    final response = await _client.post(
+      ApiEndpoints.driverRideCancel,
+      data: {
+        'booking_id': parsedId,
+        'reason': reason,
+      },
+      options: Options(extra: const {'forceConsoleLog': true}),
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return CancelBookingResponse.fromJson(data);
+    }
+    if (data is Map) {
+      return CancelBookingResponse.fromJson(Map<String, dynamic>.from(data));
+    }
+    return CancelBookingResponse(reason: reason);
   }
 
   @override

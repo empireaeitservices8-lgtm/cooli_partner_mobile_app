@@ -76,6 +76,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
   final Ref ref;
   final Map<String, Job> _locallyAccepted = {};
   final Set<String> _finishedBookingIds = {};
+  final Set<String> _driverCancelledIds = {};
   bool _isPollingAvailable = false;
   bool _isLoadingJobs = false;
 
@@ -111,8 +112,8 @@ class JobsNotifier extends StateNotifier<JobsState> {
       final history = results[2];
 
       final cancelledIds = <String>{
-        ...state.cancelledBookingIds,
         ...jobRepo.lastCancelledBookingIds,
+        ..._driverCancelledIds,
       };
       final filteredAvailable = available
           .where((j) =>
@@ -180,7 +181,7 @@ class JobsNotifier extends StateNotifier<JobsState> {
 
       final api = ref.read(driverApiRepositoryProvider);
       final effectiveFilter = partner.role.associatedJobType;
-      final Set<String> cancelledIds = {...state.cancelledBookingIds};
+      final Set<String> cancelledIds = {..._driverCancelledIds};
       final List<Job> filteredAvailable = [];
 
       if (effectiveFilter == JobType.truck) {
@@ -308,7 +309,37 @@ class JobsNotifier extends StateNotifier<JobsState> {
   void clearAllJobs() {
     _locallyAccepted.clear();
     _finishedBookingIds.clear();
+    _driverCancelledIds.clear();
     state = const JobsState();
+  }
+
+  void markDriverCancelled(String jobId) {
+    final clean = jobId.trim();
+    if (clean.isEmpty) return;
+    _driverCancelledIds.add(clean);
+    final digits = clean.replaceAll(RegExp(r'^[^\d]+'), '');
+    if (digits.isNotEmpty) _driverCancelledIds.add(digits);
+    clearLocallyAccepted(jobId);
+  }
+
+  void unblockBookingIds(Iterable<String> candidateIds) {
+    final normalized = <String>{};
+    for (final raw in candidateIds) {
+      final clean = raw.trim();
+      if (clean.isEmpty) continue;
+      normalized.add(clean);
+      final digits = clean.replaceAll(RegExp(r'^[^\d]+'), '');
+      if (digits.isNotEmpty) normalized.add(digits);
+    }
+    normalized.removeAll(_driverCancelledIds);
+    if (normalized.isEmpty) return;
+    _finishedBookingIds.removeAll(normalized);
+    final updatedCancelled = state.cancelledBookingIds
+        .where((id) => !normalized.contains(id))
+        .toSet();
+    if (updatedCancelled.length != state.cancelledBookingIds.length) {
+      state = state.copyWith(cancelledBookingIds: updatedCancelled);
+    }
   }
 
   void clearLocallyAccepted(String jobId) {
