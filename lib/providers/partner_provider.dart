@@ -276,6 +276,7 @@ class PartnerNotifier extends StateNotifier<PartnerState> {
     ApiConsoleLogger.isBlackbuckMode =
         effectivePartner.role == PartnerRole.truckDriver;
     ApiConsoleLogger.isRiderMode = effectivePartner.role == PartnerRole.rider;
+    ApiConsoleLogger.isPorterMode = effectivePartner.role == PartnerRole.porter;
     state = state.copyWith(partner: effectivePartner);
     await _syncBackendOnlineState(partner);
     await ref

@@ -360,6 +360,54 @@ class _IncomingJobRequestScreenState
                   distanceText: '${job.distanceKm} km',
                   etaText: '${job.estimatedMinutes} min',
                 ),
+                if (job.type == JobType.porter) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: (job.helperRequirement != null &&
+                              job.helperRequirement!.isNotEmpty)
+                          ? const Color(0xFFFFFBEB)
+                          : AppColors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: (job.helperRequirement != null &&
+                                job.helperRequirement!.isNotEmpty)
+                            ? const Color(0xFFF59E0B)
+                            : AppColors.cardBorder,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.people_alt_outlined,
+                          size: 16,
+                          color: (job.helperRequirement != null &&
+                                  job.helperRequirement!.isNotEmpty)
+                              ? const Color(0xFFD97706)
+                              : AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            (job.helperRequirement != null &&
+                                    job.helperRequirement!.isNotEmpty)
+                                ? 'Helper Needed: ${job.helperRequirement}'
+                                : 'No Helper Required',
+                            style: AppTextStyles.captionBold.copyWith(
+                              color: (job.helperRequirement != null &&
+                                      job.helperRequirement!.isNotEmpty)
+                                  ? const Color(0xFF92400E)
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 24),
 

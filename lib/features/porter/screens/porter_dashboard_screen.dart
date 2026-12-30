@@ -10,6 +10,7 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/cooli_buttons.dart';
 import '../../../core/widgets/cooli_card.dart';
+import '../../../core/widgets/cooli_text_fields.dart';
 import '../../../core/widgets/info_rows.dart';
 import '../../../core/widgets/reconnecting_banner.dart';
 import '../../../core/widgets/timeline_widget.dart';
@@ -205,6 +206,117 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
       MainShellScreen.skipNextAutoRestore = true;
       MainShellScreen.requestedTab.value = 0;
       context.go('/home');
+    }
+  }
+
+  Future<void> _showCancelDialog(PorterJob job) async {
+    final reasonController = TextEditingController(text: 'Change of plan');
+    const quickReasons = [
+      'Change of plan',
+      'Customer not reachable',
+      'Vehicle issue',
+    ];
+
+    final confirmedReason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            'Cancel Delivery?',
+            style:
+                AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Select or enter a reason for cancelling this delivery:',
+                style: AppTextStyles.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: quickReasons.map((r) {
+                  final selected = reasonController.text.trim() == r;
+                  return ChoiceChip(
+                    label: Text(r),
+                    selected: selected,
+                    onSelected: (_) {
+                      setDialogState(() {
+                        reasonController.text = r;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              CooliTextField(
+                controller: reasonController,
+                hintText: 'Cancellation reason',
+                onChanged: (_) => setDialogState(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('KEEP DELIVERY'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final text = reasonController.text.trim();
+                Navigator.of(ctx).pop(text.isEmpty ? 'Change of plan' : text);
+              },
+              style:
+                  ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+              child: const Text(
+                'CANCEL DELIVERY',
+                style:
+                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    reasonController.dispose();
+
+    if (confirmedReason == null || !mounted) return;
+
+    _handledRemoteCancel = true;
+    _cancelPollTimer?.cancel();
+    final cancelled = await ref
+        .read(porterNotifierProvider.notifier)
+        .cancelDelivery(reason: confirmedReason);
+    if (!mounted) return;
+    if (cancelled) {
+      ref.read(porterNotifierProvider.notifier).clearJob();
+      MainShellScreen.skipNextAutoRestore = true;
+      MainShellScreen.requestedTab.value = 0;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Delivery cancelled: $confirmedReason'),
+          backgroundColor: AppColors.textPrimary,
+        ),
+      );
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/home');
+      }
+    } else {
+      _handledRemoteCancel = false;
+      final err = ref.read(porterNotifierProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(err ?? 'Could not cancel delivery.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
@@ -431,6 +543,56 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                     distanceText: '${job.distanceKm} km',
                     etaText: '${job.estimatedMinutes} min',
                   ),
+                  if (!widget.isFleetMode) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: (job.loadingHelpRequired != null &&
+                                job.loadingHelpRequired!.trim().isNotEmpty)
+                            ? const Color(0xFFFFFBEB)
+                            : AppColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (job.loadingHelpRequired != null &&
+                                  job.loadingHelpRequired!.trim().isNotEmpty)
+                              ? const Color(0xFFF59E0B)
+                              : AppColors.cardBorder,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.people_alt_outlined,
+                            size: 16,
+                            color: (job.loadingHelpRequired != null &&
+                                    job.loadingHelpRequired!.trim().isNotEmpty)
+                                ? const Color(0xFFD97706)
+                                : AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              (job.loadingHelpRequired != null &&
+                                      job.loadingHelpRequired!.trim().isNotEmpty)
+                                  ? 'Helper Needed: ${job.loadingHelpRequired!.trim()}'
+                                  : 'No Helper Required',
+                              style: AppTextStyles.captionBold.copyWith(
+                                color: (job.loadingHelpRequired != null &&
+                                        job.loadingHelpRequired!
+                                            .trim()
+                                            .isNotEmpty)
+                                    ? const Color(0xFF92400E)
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -553,45 +715,17 @@ class _PorterDashboardScreenState extends ConsumerState<PorterDashboardScreen> {
                 job.state != PorterState.completed &&
                 job.state != PorterState.goodsDelivered &&
                 job.state != PorterState.cancelled) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               CooliSecondaryButton(
                 label: 'CANCEL',
+                icon: Icons.cancel_outlined,
+                height: 44,
+                borderColor: AppColors.error.withOpacity(0.45),
                 textColor: AppColors.error,
                 isLoading: porterState.isLoading,
                 onPressed: porterState.isLoading
                     ? null
-                    : () async {
-                        final cancelled = await ref
-                            .read(porterNotifierProvider.notifier)
-                            .cancelDelivery();
-                        if (!context.mounted) return;
-                        if (cancelled) {
-                          ref.read(porterNotifierProvider.notifier).clearJob();
-                          MainShellScreen.skipNextAutoRestore = true;
-                          MainShellScreen.requestedTab.value = 0;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Delivery cancelled.'),
-                              backgroundColor: AppColors.textPrimary,
-                            ),
-                          );
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/home');
-                          }
-                        } else {
-                          final err = ref.read(porterNotifierProvider).error;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                err ?? 'Could not cancel delivery.',
-                              ),
-                              backgroundColor: AppColors.error,
-                            ),
-                          );
-                        }
-                      },
+                    : () => _showCancelDialog(job),
               ),
             ],
           ],

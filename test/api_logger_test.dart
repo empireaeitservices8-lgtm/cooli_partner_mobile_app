@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
+import 'package:cooli_partner/core/network/api_exceptions.dart';
 import 'package:cooli_partner/core/network/api_logger.dart';
 import 'package:cooli_partner/core/network/api_endpoints.dart';
 import 'package:cooli_partner/core/network/connectivity_provider.dart';
@@ -516,6 +517,8 @@ void main() {
     final prevDebugPrint = debugPrint;
     final prevFleetMode = ApiConsoleLogger.isFleetMode;
     final prevBlackbuckMode = ApiConsoleLogger.isBlackbuckMode;
+    final prevRiderMode = ApiConsoleLogger.isRiderMode;
+    final prevPorterMode = ApiConsoleLogger.isPorterMode;
     final printed = <String>[];
     debugPrint = (String? message, {int? wrapWidth}) {
       if (message != null) printed.add(message);
@@ -526,19 +529,31 @@ void main() {
       dio.httpClientAdapter = _JsonStubAdapter();
       dio.interceptors.add(ApiConsoleLogger(enableConsoleLog: true));
 
-      // Non-Fleet/non-Rider APIs stay silent in terminal when fleet/rider mode is off.
+      // Non-Fleet/non-Rider/non-Porter APIs stay silent in terminal when modes are off.
       ApiConsoleLogger.isFleetMode = false;
       ApiConsoleLogger.isBlackbuckMode = true;
       ApiConsoleLogger.isRiderMode = false;
+      ApiConsoleLogger.isPorterMode = false;
       await dio.get(ApiEndpoints.availableLoads);
       await dio.get(ApiEndpoints.blackbuckEarnings);
-      await dio.get(ApiEndpoints.porterEarnings);
-      await dio.get(ApiEndpoints.parcelBookings);
       await dio.post(
         ApiEndpoints.registerDriver,
         data: {'username': 'jems'},
       );
       expect(printed, isEmpty);
+
+      // Porter endpoints print requests and responses.
+      await dio.get(ApiEndpoints.porterEarnings);
+      await dio.get(ApiEndpoints.parcelBookings);
+      expect(
+        printed.any((line) => line.contains('[PORTER API]')),
+        isTrue,
+      );
+      expect(
+        printed.any((line) => line.contains('[PORTER RESPONSE: 200]')),
+        isTrue,
+      );
+      printed.clear();
 
       // Rider endpoints print requests and responses.
       await dio.get(ApiEndpoints.riderBookings);
@@ -578,9 +593,11 @@ void main() {
         isTrue,
       );
     } finally {
-      debugPrint = prevDebugPrint;
       ApiConsoleLogger.isFleetMode = prevFleetMode;
       ApiConsoleLogger.isBlackbuckMode = prevBlackbuckMode;
+      ApiConsoleLogger.isRiderMode = prevRiderMode;
+      ApiConsoleLogger.isPorterMode = prevPorterMode;
+      debugPrint = prevDebugPrint;
     }
   });
 
@@ -1014,6 +1031,134 @@ void main() {
       'local_booking_id': '55',
     });
     expect(newIds, containsAll(['210', '55']));
+  });
+
+  test('Porter helper requirement parses Loading, Unloading, Both, and None cleanly', () {
+    final loadingBooking = BookingApiModel.fromJson({
+      'id': 601,
+      'service_type': 'goods',
+      'partner_type': 'parcel_transportation',
+      'status': 'pending',
+      'pickup_location': 'A',
+      'drop_location': 'B',
+      'helper_requirement': 'loading',
+    });
+    expect(loadingBooking.toJob().helperRequirement, 'Loading');
+    expect(loadingBooking.toJob().toPorterJob().loadingHelpRequired, 'Loading');
+
+    final unloadingBooking = BookingApiModel.fromJson({
+      'id': 602,
+      'service_type': 'goods',
+      'partner_type': 'parcel_transportation',
+      'status': 'pending',
+      'pickup_location': 'A',
+      'drop_location': 'B',
+      'helper_required': 'unloading',
+    });
+    expect(unloadingBooking.toJob().helperRequirement, 'Unloading');
+
+    final bothBooking = BookingApiModel.fromJson({
+      'id': 603,
+      'service_type': 'goods',
+      'partner_type': 'parcel_transportation',
+      'status': 'pending',
+      'pickup_location': 'A',
+      'drop_location': 'B',
+      'helper_requirement': 'both',
+    });
+    expect(bothBooking.toJob().helperRequirement, 'Loading & Unloading');
+
+    final noneBooking = BookingApiModel.fromJson({
+      'id': 604,
+      'service_type': 'goods',
+      'partner_type': 'parcel_transportation',
+      'status': 'pending',
+      'pickup_location': 'A',
+      'drop_location': 'B',
+      'helper_requirement': 'none',
+    });
+    expect(noneBooking.toJob().helperRequirement, isNull);
+    expect(noneBooking.toJob().toPorterJob().loadingHelpRequired, isNull);
+
+    final boolBothBooking = BookingApiModel.fromJson({
+      'id': 605,
+      'service_type': 'goods',
+      'partner_type': 'parcel_transportation',
+      'status': 'pending',
+      'pickup_location': 'A',
+      'drop_location': 'B',
+      'loading_required': true,
+      'unloading_required': true,
+    });
+    expect(boolBothBooking.toJob().helperRequirement, 'Loading & Unloading');
+    expect(
+      boolBothBooking.toJob().toPorterJob().loadingHelpRequired,
+      'Loading & Unloading',
+    );
+  });
+
+  test('ApiException preserves valid 4xx validation messages and sanitizes HTML/5xx errors', () {
+    DioException makeBadResponse(int statusCode, dynamic data) {
+      final req = RequestOptions(path: '/api/test/');
+      return DioException(
+        requestOptions: req,
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: req,
+          statusCode: statusCode,
+          data: data,
+        ),
+      );
+    }
+
+    expect(
+      ApiException.fromDioError(makeBadResponse(400, {'error': 'Invalid OTP'})).message,
+      'Invalid OTP',
+    );
+    expect(
+      ApiException.fromDioError(
+        makeBadResponse(400, {'message': 'Phone number already registered'}),
+      ).message,
+      'Phone number already registered',
+    );
+    expect(
+      ApiException.fromDioError(
+        makeBadResponse(400, '<!doctype html><html><body>Bad Request</body></html>'),
+      ).message,
+      'Something went wrong. Please try again.',
+    );
+    expect(
+      ApiException.fromDioError(
+        makeBadResponse(404, '<html><body><h1>Not Found</h1></body></html>'),
+      ).message,
+      'Something went wrong. Please try again.',
+    );
+    expect(
+      ApiException.fromDioError(makeBadResponse(401, null)).message,
+      'Unauthorized. Please login again.',
+    );
+    expect(
+      ApiException.fromDioError(makeBadResponse(403, '')).message,
+      'You do not have permission for this action.',
+    );
+    expect(
+      ApiException.fromDioError(
+        makeBadResponse(500, '<!doctype html><html><h1>Server Error (500)</h1></html>'),
+      ).message,
+      'Server issue. Please try again later.',
+    );
+    expect(
+      ApiException.fromDioError(makeBadResponse(502, {'detail': 'Bad gateway'})).message,
+      'Server issue. Please try again later.',
+    );
+    expect(
+      ApiException.fromDioError(makeBadResponse(503, 'Service Unavailable')).message,
+      'Server issue. Please try again later.',
+    );
+    expect(
+      ApiException(message: '<html>raw</html>', statusCode: 500).message,
+      'Server issue. Please try again later.',
+    );
   });
 }
 

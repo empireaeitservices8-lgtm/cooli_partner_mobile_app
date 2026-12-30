@@ -8,11 +8,54 @@ class ApiException implements Exception {
   final String? endpoint;
 
   ApiException({
-    required this.message,
+    required String message,
     this.statusCode,
     this.data,
     this.endpoint,
-  });
+  }) : message = sanitizeMessage(message, statusCode: statusCode);
+
+  static bool looksLikeHtmlOrTechnical(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('<!doctype') ||
+        lower.contains('<html') ||
+        lower.contains('<head') ||
+        lower.contains('<body') ||
+        lower.contains('<title') ||
+        lower.contains('<div') ||
+        lower.contains('<h1') ||
+        lower.contains('<h2') ||
+        lower.contains('<p>') ||
+        lower.contains('<pre') ||
+        lower.contains('<script') ||
+        lower.contains('<style') ||
+        lower.contains('traceback (most recent call last)') ||
+        lower.contains('exception value:') ||
+        lower.contains('operationalerror') ||
+        lower.contains('programmingerror') ||
+        lower.contains('syntaxerror')) {
+      return true;
+    }
+    return false;
+  }
+
+  static String sanitizeMessage(String raw, {int? statusCode}) {
+    if (statusCode != null && statusCode >= 500 && statusCode <= 599) {
+      return 'Server issue. Please try again later.';
+    }
+    final cleaned = raw.trim();
+    if (cleaned.isEmpty || looksLikeHtmlOrTechnical(cleaned)) {
+      if (statusCode == 401) {
+        return 'Unauthorized. Please login again.';
+      }
+      if (statusCode == 403) {
+        return 'You do not have permission for this action.';
+      }
+      return 'Something went wrong. Please try again.';
+    }
+    return cleaned;
+  }
 
   factory ApiException.fromDioError(DioException dioError) {
     final endpoint = dioError.requestOptions.path;
@@ -67,7 +110,15 @@ class ApiException implements Exception {
         );
       case DioExceptionType.badResponse:
         final status = statusCode ?? 0;
-        if (backendMsg.isNotEmpty) {
+        if (status >= 500 && status <= 599) {
+          return ApiException(
+            message: 'Server issue. Please try again later.',
+            statusCode: status,
+            endpoint: endpoint,
+            data: responseData,
+          );
+        }
+        if (backendMsg.isNotEmpty && !looksLikeHtmlOrTechnical(backendMsg)) {
           return ApiException(
             message: backendMsg,
             statusCode: status,
@@ -75,14 +126,7 @@ class ApiException implements Exception {
             data: responseData,
           );
         }
-        if (status == 400) {
-          return ApiException(
-            message: 'Bad Request. Please verify your inputs.',
-            statusCode: status,
-            endpoint: endpoint,
-            data: responseData,
-          );
-        } else if (status == 401) {
+        if (status == 401) {
           return ApiException(
             message: 'Unauthorized. Please login again.',
             statusCode: status,
@@ -91,28 +135,14 @@ class ApiException implements Exception {
           );
         } else if (status == 403) {
           return ApiException(
-            message: 'Forbidden. You do not have permission for this action.',
-            statusCode: status,
-            endpoint: endpoint,
-            data: responseData,
-          );
-        } else if (status == 404) {
-          return ApiException(
-            message: 'Resource not found on server (404).',
-            statusCode: status,
-            endpoint: endpoint,
-            data: responseData,
-          );
-        } else if (status >= 500) {
-          return ApiException(
-            message: 'Server error ($status). Please try again later.',
+            message: 'You do not have permission for this action.',
             statusCode: status,
             endpoint: endpoint,
             data: responseData,
           );
         }
         return ApiException(
-          message: 'Received unexpected response: status code $status',
+          message: 'Something went wrong. Please try again.',
           statusCode: status,
           endpoint: endpoint,
           data: responseData,
@@ -131,10 +161,12 @@ class ApiException implements Exception {
         );
       case DioExceptionType.unknown:
       default:
+        final fallback = (backendMsg.isNotEmpty &&
+                !looksLikeHtmlOrTechnical(backendMsg))
+            ? backendMsg
+            : 'Something went wrong. Please try again.';
         return ApiException(
-          message: backendMsg.isNotEmpty
-              ? backendMsg
-              : (dioError.message ?? 'An unexpected network error occurred.'),
+          message: fallback,
           statusCode: statusCode,
           endpoint: endpoint,
           data: responseData,

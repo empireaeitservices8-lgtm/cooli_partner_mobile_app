@@ -64,6 +64,7 @@ class ApiConsoleLogger extends Interceptor {
   static bool isFleetMode = false;
   static bool isBlackbuckMode = false;
   static bool isRiderMode = false;
+  static bool isPorterMode = false;
 
   ApiConsoleLogger({this.enableConsoleLog = true});
 
@@ -88,6 +89,13 @@ class ApiConsoleLogger extends Interceptor {
         path.startsWith('/api/rider-bookings/') ||
         isRiderMode) {
       return 'RIDER';
+    }
+    if (path.startsWith('/api/porter/') ||
+        path.startsWith('/api/parcel-bookings/') ||
+        path.startsWith('/api/goods/') ||
+        path.startsWith('/api/driver/goods/') ||
+        isPorterMode) {
+      return 'PORTER';
     }
     return null;
   }

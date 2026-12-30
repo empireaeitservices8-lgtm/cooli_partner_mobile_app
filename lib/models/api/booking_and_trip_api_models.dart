@@ -451,6 +451,7 @@ class BookingApiModel {
       packageDetails: packageText,
       weightKg: weightKgVal,
       instructions: combinedInstructions,
+      helperRequirement: extractHelperRequirement(rawData),
       bidId: (parsedBidId != null &&
               parsedBidId.isNotEmpty &&
               parsedBidId.toLowerCase() != 'null')
@@ -465,6 +466,79 @@ class BookingApiModel {
       ),
       createdAt: DateTime.tryParse(createdAt ?? '') ?? DateTime.now(),
     );
+  }
+
+  static String? extractHelperRequirement(Map<String, dynamic> rawData) {
+    bool isTruthy(dynamic v) =>
+        v == true || v?.toString().trim().toLowerCase() == 'true';
+
+    final bookingPart = _asStringMap(rawData['booking']);
+    final loadingBool = isTruthy(rawData['loading_required']) ||
+        isTruthy(bookingPart?['loading_required']) ||
+        isTruthy(rawData['loading_helper']) ||
+        isTruthy(rawData['needs_loading']) ||
+        isTruthy(rawData['loading']) ||
+        isTruthy(rawData['is_loading_helper']);
+    final unloadingBool = isTruthy(rawData['unloading_required']) ||
+        isTruthy(bookingPart?['unloading_required']) ||
+        isTruthy(rawData['unloading_helper']) ||
+        isTruthy(rawData['needs_unloading']) ||
+        isTruthy(rawData['unloading']) ||
+        isTruthy(rawData['is_unloading_helper']);
+
+    if (loadingBool && unloadingBool) return 'Loading & Unloading';
+    if (loadingBool) return 'Loading';
+    if (unloadingBool) return 'Unloading';
+
+    for (final key in const [
+      'helper_requirement_display',
+      'helper_display',
+      'helper_requirement',
+      'helper_required',
+      'helper_type',
+      'helper_needed',
+      'helper_service',
+      'loading_unloading',
+      'loading_help',
+      'helper',
+    ]) {
+      final rawVal = rawData[key];
+      if (rawVal == null) continue;
+      if (rawVal is bool) {
+        if (rawVal) return 'Loading & Unloading';
+        continue;
+      }
+      final str = rawVal.toString().trim();
+      final lower = str.toLowerCase();
+      if (str.isEmpty ||
+          lower == 'null' ||
+          lower == 'none' ||
+          lower == 'no' ||
+          lower == 'false' ||
+          lower == 'no helper' ||
+          lower == 'no helper required' ||
+          lower == 'not required') {
+        return null;
+      }
+      if (lower == 'both' ||
+          lower.contains('loading_and_unloading') ||
+          lower.contains('loading & unloading') ||
+          (RegExp(r'\bloading\b').hasMatch(lower) &&
+              RegExp(r'\bunloading\b').hasMatch(lower))) {
+        return 'Loading & Unloading';
+      }
+      if (lower == 'loading' || lower == 'loading_only') {
+        return 'Loading';
+      }
+      if (lower == 'unloading' || lower == 'unloading_only') {
+        return 'Unloading';
+      }
+      if (lower == 'true' || lower == 'yes') {
+        return 'Loading & Unloading';
+      }
+      return str;
+    }
+    return null;
   }
 
   static String? _cleanOptionalId(dynamic raw) {

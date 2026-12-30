@@ -37,6 +37,7 @@ class Job {
   final String? packageDetails; // For Porter / Truck
   final double? weightKg; // For Porter / Truck
   final String? instructions;
+  final String? helperRequirement;
   final String? bidId;
   final String? loadCode;
   final String? localBookingId;
@@ -63,6 +64,7 @@ class Job {
     this.packageDetails,
     this.weightKg,
     this.instructions,
+    this.helperRequirement,
     this.bidId,
     this.loadCode,
     this.localBookingId,
@@ -226,7 +228,7 @@ class Job {
       netEarnings: payout,
       securityPin: '7392',
       state: mappedState,
-      loadingHelpRequired: instructions,
+      loadingHelpRequired: helperRequirement,
       createdAt: createdAt,
     );
   }
@@ -298,6 +300,7 @@ class Job {
     String? packageDetails,
     double? weightKg,
     String? instructions,
+    String? helperRequirement,
     String? bidId,
     String? loadCode,
     String? localBookingId,
@@ -324,6 +327,7 @@ class Job {
       packageDetails: packageDetails ?? this.packageDetails,
       weightKg: weightKg ?? this.weightKg,
       instructions: instructions ?? this.instructions,
+      helperRequirement: helperRequirement ?? this.helperRequirement,
       bidId: bidId ?? this.bidId,
       loadCode: loadCode ?? this.loadCode,
       localBookingId: localBookingId ?? this.localBookingId,
